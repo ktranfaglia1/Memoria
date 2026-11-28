@@ -5,7 +5,7 @@ Private household photo library. Public repo: never commit secrets, real photos,
 ## Layout
 
 - `apps/web`: Astro 7 (`output: "server"`) on Cloudflare Workers via `@astrojs/cloudflare`. Bindings come from `import { env } from "cloudflare:workers"` (`env.DB` = D1, `env.BUCKET` = R2); `Astro.locals.runtime` no longer exists.
-- `apps/agent`: Node 26 sync agent for the home Windows PC. Runs TypeScript directly (type stripping), so use only erasable syntax and `.ts` import extensions.
+- `apps/agent`: Node 26 sync agent for the home Windows PC. Each run does one sync pass and exits (Task Scheduler starts it at startup, on wake, and on demand; no background polling). Runs TypeScript directly (type stripping), so use only erasable syntax and `.ts` import extensions.
 - `packages/shared`: Zod schemas and types used by both. Shared logic gets Vitest tests next to it (`*.test.ts`).
 
 ## Commands

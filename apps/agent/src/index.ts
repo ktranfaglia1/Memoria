@@ -1,63 +1,68 @@
 /**
- * Memoria sync agent. Runs on the home Windows PC at login (Task Scheduler):
- * every few minutes it saves new photos from the cloud inbox to the library
- * drive, verifying each one's SHA-256.
+ * Memoria sync agent for the home Windows PC. Each run saves the photos waiting
+ * in the cloud inbox to the library drive, verifying each one's SHA-256, then
+ * exits. Task Scheduler starts it at startup, on wake from sleep, and on demand;
+ * nothing polls in the background.
  *
- *   node src/index.ts          keep running
- *   node src/index.ts --once   one pass, then exit (exit code 1 if any failed)
+ *   node src/index.ts   one sync pass (exit code 1 if anything failed)
  */
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { HttpAgentApi } from "./api.ts";
 import { DEFAULT_CONFIG_PATH, loadConfig, readConfigFile } from "./config.ts";
 import { readTakenAt } from "./exif.ts";
+import { acquireLock } from "./lock.ts";
 import { syncOnce } from "./sync.ts";
+
+/** Waits before each retry. Right after a wake the network is often not up yet. */
+const RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 120_000, 240_000];
 
 const log = (message: string) =>
   console.log(`${new Date().toISOString()} ${message}`);
 
-const config = loadConfig(
-  process.env,
-  readConfigFile(process.env.MEMORIA_CONFIG ?? DEFAULT_CONFIG_PATH),
-);
-const api = new HttpAgentApi(config.apiUrl, config.token);
-const once = process.argv.includes("--once");
-
-log(
-  `Memoria agent started: API ${config.apiUrl}, library ${config.libraryDir}`,
-);
-
-let stopping = false;
-const controller = new AbortController();
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => {
-    stopping = true;
-    controller.abort();
-  });
-}
-
-let failures = 0;
-while (!stopping) {
-  try {
-    const result = await syncOnce(api, config.libraryDir, readTakenAt, log);
-    if (result.saved > 0 || result.failed > 0) {
-      log(`sync done: ${result.saved} saved, ${result.failed} failed`);
-    }
-    failures = 0;
-    if (once) process.exitCode = result.failed > 0 ? 1 : 0;
-  } catch (error) {
-    // Usually offline or the PC just woke up. Back off, up to the normal interval.
-    failures++;
-    log(`sync error: ${(error as Error).message}`);
-    if (once) process.exitCode = 1;
+async function main(): Promise<number> {
+  const config = loadConfig(
+    process.env,
+    readConfigFile(process.env.MEMORIA_CONFIG ?? DEFAULT_CONFIG_PATH),
+  );
+  const release = await acquireLock(
+    join(config.libraryDir, ".memoria-agent.lock"),
+  );
+  if (!release) {
+    log("another sync is already running; nothing to do");
+    return 0;
   }
-  if (once) break;
 
-  const delayMs = Math.min(
-    config.pollMinutes * 60_000,
-    failures > 0 ? 15_000 * 2 ** failures : Infinity,
-  );
-  await sleep(delayMs, undefined, { signal: controller.signal }).catch(
-    () => {},
-  );
+  try {
+    const api = new HttpAgentApi(config.apiUrl, config.token);
+    log(`sync started: API ${config.apiUrl}, library ${config.libraryDir}`);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const result = await syncOnce(api, config.libraryDir, readTakenAt, log);
+        log(`sync done: ${result.saved} saved, ${result.failed} failed`);
+        return result.failed > 0 ? 1 : 0;
+      } catch (error) {
+        const delay = RETRY_DELAYS_MS[attempt];
+        if (delay === undefined) {
+          log(
+            `sync error: ${(error as Error).message}; giving up until the next run`,
+          );
+          return 1;
+        }
+        log(
+          `sync error: ${(error as Error).message}; retrying in ${delay / 1000}s`,
+        );
+        await sleep(delay);
+      }
+    }
+  } finally {
+    await release();
+  }
 }
-log("Memoria agent stopped");
+
+try {
+  process.exitCode = await main();
+} catch (error) {
+  log((error as Error).message);
+  process.exitCode = 1;
+}

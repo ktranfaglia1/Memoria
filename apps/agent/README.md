@@ -1,6 +1,6 @@
 # Memoria sync agent
 
-Runs on the home Windows PC. Every few minutes it asks the API for photos waiting in the cloud inbox, downloads each one, checks its SHA-256, saves it to the library folder, and reports it as saved. The PC only makes outgoing HTTPS requests; nothing on it is exposed to the internet.
+Runs on the home Windows PC. Each run asks the API for photos waiting in the cloud inbox, downloads each one, checks its SHA-256, saves it to the library folder, reports it as saved, and exits. Task Scheduler starts a run when the PC starts up or wakes from sleep, and whenever you ask; nothing polls in the background. The PC only makes outgoing HTTPS requests; nothing on it is exposed to the internet.
 
 ## What it writes
 
@@ -9,6 +9,7 @@ Runs on the home Windows PC. Every few minutes it asks the API for photos waitin
   Photos/2026/2026-11-27_<id>.heic        the original, byte for byte
   Photos/2026/2026-11-27_<id>.heic.json   sidecar: hash, original name, dates
   .memoria-tmp/                           in-progress downloads (safe to ignore)
+  .memoria-agent.lock                     present while a run is in progress
 ```
 
 Photos are filed by the date taken from their EXIF data, or by the upload date when they have none.
@@ -18,6 +19,8 @@ Photos are filed by the date taken from their EXIF data, or by the upload date w
 - A photo counts as saved only after the file on disk is read back and its SHA-256 matches the upload.
 - An existing file with different contents is never overwritten.
 - If the PC crashes or goes offline partway through, the next run finishes the job; nothing is lost or saved twice.
+- Only one run works at a time. A second run that starts meanwhile exits straight away, and a lock left by a crashed run is taken over.
+- If the network isn't up yet (common right after a wake), the run retries for about 8 minutes before giving up until the next run.
 - The cloud copy is kept. It is deleted only once a WD backup also holds the photo (Phase 2).
 
 ## Setup on Windows
@@ -28,18 +31,28 @@ Photos are filed by the date taken from their EXIF data, or by the upload date w
    pnpm --filter @memoria/agent token:new home-pc
    ```
 3. Copy `config.example.json` to `config.json` (git-ignored) and fill in `libraryDir` and `token`.
-4. Test one pass: `pnpm --filter @memoria/agent sync:once`
-5. Run it at login with Task Scheduler: **Create Task**, trigger **At log on** (your user), action **Start a program** → `scripts\run-agent.cmd` in this folder. Under **Settings**, turn off "Stop the task if it runs longer than".
+4. Test one run: `pnpm --filter @memoria/agent sync`
+5. Create the scheduled task (Task Scheduler → **Create Task**, not "Create Basic Task"):
+   - **General:** name it `Memoria Agent`. Choose **Run whether user is logged on or not** and tick **Do not store password** (the agent only uses local files and outgoing HTTPS).
+   - **Triggers:**
+     - **At startup**, with **Delay task for: 1 minute**.
+     - **On an event**: Log `System`, Source `Power-Troubleshooter`, Event ID `1`. Windows logs this event on every wake from sleep.
+   - **Actions:** Start a program → `scripts\run-agent.cmd` in this folder (full path).
+   - **Conditions:** untick **Start the task only if the computer is on AC power**.
+   - **Settings:** keep **Allow task to be run on demand**; set **Stop the task if it runs longer than** to 4 hours (stopping early is safe; the next run finishes the job); **If the task is already running:** Do not start a new instance.
+6. For a manual "Sync now", make a desktop shortcut whose target is:
+   ```
+   C:\Windows\System32\schtasks.exe /run /tn "Memoria Agent"
+   ```
 
 Logs go to `%LOCALAPPDATA%\Memoria\agent.log`.
 
 ## Configuration
 
-| `config.json` | Environment variable   | Default                              |
-| ------------- | ---------------------- | ------------------------------------ |
-| `apiUrl`      | `MEMORIA_API_URL`      | `https://memoria.kyletranfaglia.top` |
-| `libraryDir`  | `MEMORIA_LIBRARY_DIR`  | required                             |
-| `token`       | `MEMORIA_AGENT_TOKEN`  | required                             |
-| `pollMinutes` | `MEMORIA_POLL_MINUTES` | `5`                                  |
+| `config.json` | Environment variable  | Default                              |
+| ------------- | --------------------- | ------------------------------------ |
+| `apiUrl`      | `MEMORIA_API_URL`     | `https://memoria.kyletranfaglia.top` |
+| `libraryDir`  | `MEMORIA_LIBRARY_DIR` | required                             |
+| `token`       | `MEMORIA_AGENT_TOKEN` | required                             |
 
 `MEMORIA_CONFIG` points to a config file somewhere else. To revoke a token, set `revoked_at` on its row in `agent_tokens`.
