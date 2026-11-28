@@ -4,9 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/index.ts",
-    "start": "node src/index.ts",
-    "sync:once": "node src/index.ts --once",
+    "sync": "node src/index.ts",
     "token:new": "node src/new-token.ts",
     "check": "tsc --noEmit"
   },
