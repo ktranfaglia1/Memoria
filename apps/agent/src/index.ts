@@ -7,23 +7,13 @@
  *   node src/index.ts --once   one pass, then exit (exit code 1 if any failed)
  */
 import { setTimeout as sleep } from "node:timers/promises";
-import exifr from "exifr";
 import { HttpAgentApi } from "./api.ts";
 import { DEFAULT_CONFIG_PATH, loadConfig, readConfigFile } from "./config.ts";
-import { syncOnce, type ReadTakenAt } from "./sync.ts";
+import { readTakenAt } from "./exif.ts";
+import { syncOnce } from "./sync.ts";
 
 const log = (message: string) =>
   console.log(`${new Date().toISOString()} ${message}`);
-
-const readTakenAt: ReadTakenAt = async (path) => {
-  const tags = (await exifr.parse(path, {
-    pick: ["DateTimeOriginal", "CreateDate"],
-  })) as { DateTimeOriginal?: Date; CreateDate?: Date } | undefined;
-  const date = tags?.DateTimeOriginal ?? tags?.CreateDate;
-  return date instanceof Date && !Number.isNaN(date.getTime())
-    ? date.getTime()
-    : null;
-};
 
 const config = loadConfig(
   process.env,
