@@ -1,0 +1,218 @@
+import { useEffect, useRef, useState } from "react";
+import type { GalleryPhoto } from "@memoria/shared";
+
+interface Props {
+  photos: GalleryPhoto[];
+  index: number;
+  onIndex: (index: number) => void;
+  onClose: () => void;
+}
+
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "long",
+  timeStyle: "short",
+});
+
+/** Types every browser can show directly (HEIC only works in Safari). */
+const DISPLAYABLE = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+]);
+
+/** The best image available without the home PC. */
+function imageUrl(photo: GalleryPhoto): string | null {
+  if (photo.hasPreview) return `/api/photos/${photo.id}/preview`;
+  if (photo.originalInCloud && DISPLAYABLE.has(photo.contentType)) {
+    return `/api/photos/${photo.id}/original`;
+  }
+  if (photo.hasThumb) return `/api/photos/${photo.id}/thumb`;
+  return null;
+}
+
+/** Full-screen photo viewer: swipe or arrow keys to move, swipe down or Esc to close. */
+export default function Viewer({ photos, index, onIndex, onClose }: Props) {
+  const photo = photos[index]!;
+  const [loaded, setLoaded] = useState(false);
+  const [showInfo, setShowInfo] = useState(true);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const [drag, setDrag] = useState({ x: 0, y: 0 });
+
+  const prev = () => index > 0 && onIndex(index - 1);
+  const next = () => index < photos.length - 1 && onIndex(index + 1);
+
+  useEffect(() => setLoaded(false), [photo.id]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "ArrowLeft") prev();
+      else if (event.key === "ArrowRight") next();
+      else if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  });
+
+  // Fetch the neighbours' previews ahead of time, so swiping feels instant.
+  useEffect(() => {
+    for (const neighbour of [photos[index - 1], photos[index + 1]]) {
+      const url = neighbour && imageUrl(neighbour);
+      if (url) new Image().src = url;
+    }
+  }, [photos, index]);
+
+  const url = imageUrl(photo);
+  const date = `${photo.dateIsTaken ? "" : "Uploaded "}${dateFormat.format(photo.date)}`;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={photo.originalName}
+      className="fixed inset-0 z-50 flex flex-col bg-black text-white"
+      style={{ touchAction: "none" }}
+      onPointerDown={(event) => {
+        start.current = { x: event.clientX, y: event.clientY };
+      }}
+      onPointerMove={(event) => {
+        if (!start.current) return;
+        setDrag({
+          x: event.clientX - start.current.x,
+          y: Math.max(0, event.clientY - start.current.y),
+        });
+      }}
+      onPointerUp={() => {
+        if (!start.current) return;
+        const { x, y } = drag;
+        start.current = null;
+        setDrag({ x: 0, y: 0 });
+        if (y > 100 && y > Math.abs(x)) onClose();
+        else if (x < -50) next();
+        else if (x > 50) prev();
+        else if (Math.abs(x) < 8 && y < 8) setShowInfo((v) => !v);
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+        setDrag({ x: 0, y: 0 });
+      }}
+    >
+      <div className="relative min-h-0 flex-1">
+        {url ? (
+          <>
+            {photo.hasThumb && !loaded && (
+              <img
+                src={`/api/photos/${photo.id}/thumb`}
+                alt=""
+                className="absolute inset-0 size-full object-contain blur-sm"
+              />
+            )}
+            <img
+              key={photo.id}
+              src={url}
+              alt={photo.originalName}
+              draggable={false}
+              onLoad={() => setLoaded(true)}
+              className="absolute inset-0 size-full object-contain transition-opacity select-none"
+              style={{
+                opacity: loaded ? 1 : 0,
+                transform: `translate(${drag.x}px, ${drag.y}px)`,
+              }}
+            />
+          </>
+        ) : (
+          <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white/70">
+            No preview yet. The admin page can make one while the original is
+            still in the cloud.
+          </p>
+        )}
+      </div>
+
+      {showInfo && (
+        <>
+          <div className="absolute inset-x-0 top-0 flex justify-between bg-gradient-to-b from-black/70 to-transparent p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onClick={onClose}
+              className="rounded-full px-3 py-1.5 text-sm font-medium hover:bg-white/10"
+            >
+              Close
+            </button>
+            <span className="self-center text-xs text-white/70">
+              {index + 1} of {photos.length}
+            </span>
+          </div>
+
+          <div
+            className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm"
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+          >
+            <p className="font-medium">{date}</p>
+            <p className="text-white/70">
+              {photo.uploadedBy ? `Added by ${photo.uploadedBy}` : ""}
+              {photo.onDrive
+                ? " · saved on the home drive"
+                : " · waiting for the home PC"}
+            </p>
+            <div className="mt-3 flex gap-4">
+              {photo.originalInCloud ? (
+                <>
+                  <a
+                    href={`/api/photos/${photo.id}/original`}
+                    target="_blank"
+                    rel="noopener"
+                    className="font-medium underline underline-offset-2"
+                  >
+                    View original
+                  </a>
+                  <a
+                    href={`/api/photos/${photo.id}/original?download`}
+                    className="font-medium underline underline-offset-2"
+                  >
+                    Download
+                  </a>
+                </>
+              ) : (
+                <span className="text-white/70">
+                  The original is on the home PC.
+                </span>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            aria-label="Previous photo"
+            disabled={index === 0}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onClick={prev}
+            className="absolute top-1/2 left-2 hidden -translate-y-1/2 rounded-full bg-black/40 px-3 py-2 text-xl disabled:opacity-0 sm:block"
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            aria-label="Next photo"
+            disabled={index === photos.length - 1}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onClick={next}
+            className="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-full bg-black/40 px-3 py-2 text-xl disabled:opacity-0 sm:block"
+          >
+            ›
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

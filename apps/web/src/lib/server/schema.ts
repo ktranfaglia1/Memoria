@@ -96,6 +96,14 @@ export const photos = sqliteTable(
     createdAt: integer("created_at").notNull(),
     uploadedAt: integer("uploaded_at"),
     archivedAt: integer("archived_at"),
+    hasThumb: integer("has_thumb", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    hasPreview: integer("has_preview", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    width: integer("width"),
+    height: integer("height"),
   },
   (t) => [index("photos_status_idx").on(t.status, t.uploadedAt)],
 );

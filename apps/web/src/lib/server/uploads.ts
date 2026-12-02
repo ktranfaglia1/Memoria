@@ -142,6 +142,7 @@ export async function createUploads(
         originalName: file.name,
         uploadedBy: userId,
         status: "pending",
+        takenAt: file.takenAt ?? null,
         createdAt: now,
       })
       // Someone else may have started the same photo a moment ago.

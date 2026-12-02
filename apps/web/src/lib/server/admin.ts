@@ -35,6 +35,8 @@ export async function adminOverview(db: Db, now = Date.now()) {
           waiting: sql<number>`count(*) filter (where ${photos.status} = 'in_cloud')`,
           onDrive: sql<number>`count(*) filter (where ${photos.status} = 'on_drive')`,
           onDriveBytes: sql<number>`coalesce(sum(${photos.size}) filter (where ${photos.status} = 'on_drive'), 0)`,
+          withPreview: sql<number>`count(*) filter (where ${photos.hasPreview} = 1 and ${photos.hasThumb} = 1)`,
+          missingPreview: sql<number>`count(*) filter (where ${photos.status} != 'pending' and (${photos.hasPreview} = 0 or ${photos.hasThumb} = 0))`,
         })
         .from(photos)
         .get(),
@@ -113,6 +115,8 @@ export async function adminOverview(db: Db, now = Date.now()) {
       waiting: storage?.waiting ?? 0,
       onDrive: storage?.onDrive ?? 0,
       onDriveBytes: storage?.onDriveBytes ?? 0,
+      withPreview: storage?.withPreview ?? 0,
+      missingPreview: storage?.missingPreview ?? 0,
     },
     agents,
     runs: runs.map((run) => ({
