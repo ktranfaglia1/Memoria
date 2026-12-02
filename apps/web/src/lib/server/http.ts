@@ -17,6 +17,11 @@ export async function readJson<T extends z.ZodType>(
   request: Request,
   schema: T,
 ): Promise<z.infer<T> | Response> {
+  // Requiring JSON also means a plain HTML form on another site can't post here.
+  const type = request.headers.get("content-type") ?? "";
+  if (!type.toLowerCase().startsWith("application/json")) {
+    return jsonError(415, "Expected a JSON body.");
+  }
   let raw: unknown;
   try {
     raw = await request.json();

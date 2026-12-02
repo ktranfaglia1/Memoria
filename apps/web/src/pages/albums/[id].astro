@@ -1,0 +1,23 @@
+---
+import { PhotoId } from "@memoria/shared";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import AppHeader from "../../components/AppHeader.astro";
+import AlbumHeader from "../../components/AlbumHeader.tsx";
+import Gallery from "../../components/Gallery.tsx";
+import { getAlbum } from "../../lib/server/albums.ts";
+import { db } from "../../lib/server/db.ts";
+
+const id = PhotoId.safeParse(Astro.params.id);
+const album = id.success ? await getAlbum(db, id.data) : null;
+if (!album) return new Response("Album not found", { status: 404 });
+---
+
+<BaseLayout title={`${album.name} · Memoria`}>
+  <main class="mx-auto max-w-5xl px-2 py-6 sm:px-6">
+    <div class="px-2 sm:px-0">
+      <AppHeader current="albums" />
+    </div>
+    <AlbumHeader client:load album={album} />
+    <Gallery client:load albumId={album.id} />
+  </main>
+</BaseLayout>

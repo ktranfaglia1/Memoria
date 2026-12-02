@@ -1,7 +1,7 @@
 import type { GalleryPage } from "@memoria/shared";
 import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
-import { photos, users } from "./schema.ts";
+import { albumPhotos, photos, users } from "./schema.ts";
 
 export const GALLERY_PAGE_SIZE = 120;
 
@@ -20,7 +20,10 @@ export function parseCursor(
 export async function galleryPage(
   db: Db,
   cursor: string | null,
-  limit = GALLERY_PAGE_SIZE,
+  {
+    albumId,
+    limit = GALLERY_PAGE_SIZE,
+  }: { albumId?: string; limit?: number } = {},
 ): Promise<GalleryPage> {
   const after = parseCursor(cursor);
   const rows = await db
@@ -43,6 +46,9 @@ export async function galleryPage(
     .where(
       and(
         ne(photos.status, "pending"),
+        albumId
+          ? sql`${photos.id} IN (SELECT ${albumPhotos.photoId} FROM ${albumPhotos} WHERE ${albumPhotos.albumId} = ${albumId})`
+          : undefined,
         after
           ? or(
               sql`${sortDate} < ${after.date}`,

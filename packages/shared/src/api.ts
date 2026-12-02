@@ -73,6 +73,33 @@ export const GalleryPage = z.object({
 });
 export type GalleryPage = z.infer<typeof GalleryPage>;
 
+// ── Albums (browser → API) ───────────────────────────────────────────────
+
+export const AlbumName = z.string().trim().min(1).max(80);
+
+export const Album = z.object({
+  id: PhotoId,
+  name: z.string(),
+  photoCount: z.int(),
+  /** The chosen cover, else the album's newest photo with a thumbnail. */
+  coverPhotoId: PhotoId.nullable(),
+  updatedAt: z.int(),
+});
+export type Album = z.infer<typeof Album>;
+
+export const AlbumList = z.object({ albums: z.array(Album) });
+export type AlbumList = z.infer<typeof AlbumList>;
+
+export const CreateAlbumRequest = z.object({ name: AlbumName });
+export const UpdateAlbumRequest = z
+  .object({ name: AlbumName, coverPhotoId: PhotoId.nullable() })
+  .partial();
+export const AlbumPhotosRequest = z.object({
+  action: z.enum(["add", "remove"]),
+  photoIds: z.array(PhotoId).min(1).max(500),
+});
+export type AlbumPhotosRequest = z.infer<typeof AlbumPhotosRequest>;
+
 // ── Problem reports (browser → API) ──────────────────────────────────────
 
 /**
