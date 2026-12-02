@@ -2,7 +2,7 @@
 
 A private photo library for a small household. Phones upload photos to a cloud inbox that is always online, and a sync agent on a home PC pulls the originals onto a local drive whenever the PC is on. Nobody needs to know whether the PC is awake.
 
-> **Status:** Phase 1 (upload pipeline): Google sign-in, uploads, and the sync agent. The gallery, albums and backups arrive in Phase 2.
+> **Status:** Phase 2 (household MVP) in progress: gallery, viewer, albums, admin page and the home-screen app are built; backups to the WD drive are next.
 
 ## How it works
 
@@ -24,6 +24,10 @@ Home PC library drive (permanent originals) → weekly encrypted backup
 - Originals leave the cloud only once they are on the library drive **and** in a backup.
 - Thumbnails stay in R2, so the gallery works while the PC is off.
 - The home PC only makes outgoing requests; nothing on it is exposed to the internet.
+
+## Installing on iPhone
+
+Open the site in Safari, sign in, then tap **Share → Add to Home Screen**. Memoria then opens full screen from its own icon. A small service worker (`public/sw.js`) only shows an offline page when there's no connection; it never caches photos, pages or API responses.
 
 ## Repository layout
 

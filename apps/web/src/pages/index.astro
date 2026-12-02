@@ -2,12 +2,14 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import AppHeader from "../components/AppHeader.astro";
 import Gallery from "../components/Gallery.tsx";
+import InstallHint from "../components/InstallHint.tsx";
 ---
 
 <BaseLayout>
   <main class="mx-auto max-w-5xl px-2 py-6 sm:px-6">
     <div class="px-2 sm:px-0">
       <AppHeader current="gallery" />
+      <InstallHint client:idle />
     </div>
     <Gallery client:load />
   </main>
