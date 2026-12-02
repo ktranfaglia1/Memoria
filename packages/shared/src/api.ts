@@ -110,5 +110,20 @@ export const ArchivedRequest = z.object({
 });
 export type ArchivedRequest = z.infer<typeof ArchivedRequest>;
 
+/** What the agent sends after each run, so problems on the PC show on the admin page. */
+export const AgentRunReport = z.object({
+  startedAt: z.int().positive(),
+  finishedAt: z.int().positive(),
+  saved: z.int().min(0),
+  failed: z.int().min(0),
+  /** Why the whole run failed (e.g. offline), or null. */
+  error: z.string().max(1000).nullable(),
+  /** Photos that failed, with the reason. */
+  failures: z
+    .array(z.object({ photoId: PhotoId, message: z.string().max(500) }))
+    .max(50),
+});
+export type AgentRunReport = z.infer<typeof AgentRunReport>;
+
 export const ApiError = z.object({ error: z.string() });
 export type ApiError = z.infer<typeof ApiError>;

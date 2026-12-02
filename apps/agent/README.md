@@ -45,7 +45,7 @@ Photos are filed by the date taken from their EXIF data, or by the upload date w
    C:\Windows\System32\schtasks.exe /run /tn "Memoria Agent"
    ```
 
-Logs go to `%LOCALAPPDATA%\Memoria\agent.log`.
+Logs go to `%LOCALAPPDATA%\Memoria\agent.log`. After each run the agent also sends a short summary (saved, failed, and any error messages) to the server, shown on the site's admin page.
 
 ## Configuration
 

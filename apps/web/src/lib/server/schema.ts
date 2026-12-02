@@ -126,3 +126,21 @@ export const clientEvents = sqliteTable(
   },
   (t) => [index("client_events_received_at").on(t.receivedAt)],
 );
+
+export const agentRuns = sqliteTable(
+  "agent_runs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    tokenId: text("token_id")
+      .notNull()
+      .references(() => agentTokens.id, { onDelete: "cascade" }),
+    startedAt: integer("started_at").notNull(),
+    finishedAt: integer("finished_at").notNull(),
+    saved: integer("saved").notNull(),
+    failed: integer("failed").notNull(),
+    error: text("error"),
+    failures: text("failures").notNull().default("[]"),
+    receivedAt: integer("received_at").notNull(),
+  },
+  (t) => [index("agent_runs_received_at").on(t.receivedAt)],
+);
