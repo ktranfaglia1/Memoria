@@ -4,6 +4,7 @@ import type { Db } from "./db.ts";
 import {
   agentRuns,
   agentTokens,
+  backups,
   allowedEmails,
   clientEvents,
   photos,
@@ -26,87 +27,98 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Everything the admin page shows, in one round of queries. */
 export async function adminOverview(db: Db, now = Date.now()) {
-  const [storage, agents, runs, problemCounts, problems, pending, people] =
-    await Promise.all([
-      db
-        .select({
-          inCloud: sql<number>`count(*) filter (where ${photos.originalInCloud} = 1)`,
-          inCloudBytes: sql<number>`coalesce(sum(${photos.size}) filter (where ${photos.originalInCloud} = 1), 0)`,
-          waiting: sql<number>`count(*) filter (where ${photos.status} = 'in_cloud')`,
-          onDrive: sql<number>`count(*) filter (where ${photos.status} = 'on_drive')`,
-          onDriveBytes: sql<number>`coalesce(sum(${photos.size}) filter (where ${photos.status} = 'on_drive'), 0)`,
-          withPreview: sql<number>`count(*) filter (where ${photos.hasPreview} = 1 and ${photos.hasThumb} = 1)`,
-          missingPreview: sql<number>`count(*) filter (where ${photos.status} != 'pending' and (${photos.hasPreview} = 0 or ${photos.hasThumb} = 0))`,
-        })
-        .from(photos)
-        .get(),
-      db
-        .select({
-          id: agentTokens.id,
-          name: agentTokens.name,
-          lastSeenAt: agentTokens.lastSeenAt,
-          revokedAt: agentTokens.revokedAt,
-        })
-        .from(agentTokens)
-        .orderBy(desc(agentTokens.lastSeenAt))
-        .all(),
-      db
-        .select()
-        .from(agentRuns)
-        .orderBy(desc(agentRuns.finishedAt))
-        .limit(10)
-        .all(),
-      db
-        .select({ kind: clientEvents.kind, n: count() })
-        .from(clientEvents)
-        .where(gt(clientEvents.receivedAt, now - 30 * DAY_MS))
-        .groupBy(clientEvents.kind)
-        .all(),
-      db
-        .select({
-          id: clientEvents.id,
-          kind: clientEvents.kind,
-          photoId: clientEvents.photoId,
-          message: clientEvents.message,
-          detail: clientEvents.detail,
-          userAgent: clientEvents.userAgent,
-          occurredAt: clientEvents.occurredAt,
-          person: users.name,
-        })
-        .from(clientEvents)
-        .leftJoin(users, eq(users.id, clientEvents.userId))
-        .orderBy(desc(clientEvents.occurredAt))
-        .limit(25)
-        .all(),
-      db
-        .select({
-          id: photos.id,
-          originalName: photos.originalName,
-          size: photos.size,
-          createdAt: photos.createdAt,
-          person: users.name,
-        })
-        .from(photos)
-        .leftJoin(users, eq(users.id, photos.uploadedBy))
-        .where(eq(photos.status, "pending"))
-        .orderBy(desc(photos.createdAt))
-        .limit(50)
-        .all(),
-      db
-        .select({
-          email: allowedEmails.email,
-          role: allowedEmails.role,
-          name: users.name,
-          joinedAt: users.createdAt,
-        })
-        .from(allowedEmails)
-        .leftJoin(
-          users,
-          sql`${users.email} = ${allowedEmails.email} collate nocase`,
-        )
-        .orderBy(allowedEmails.createdAt)
-        .all(),
-    ]);
+  const [
+    storage,
+    agents,
+    runs,
+    problemCounts,
+    problems,
+    pending,
+    people,
+    backupRuns,
+  ] = await Promise.all([
+    db
+      .select({
+        inCloud: sql<number>`count(*) filter (where ${photos.originalInCloud} = 1)`,
+        inCloudBytes: sql<number>`coalesce(sum(${photos.size}) filter (where ${photos.originalInCloud} = 1), 0)`,
+        waiting: sql<number>`count(*) filter (where ${photos.status} = 'in_cloud')`,
+        onDrive: sql<number>`count(*) filter (where ${photos.status} = 'on_drive')`,
+        onDriveBytes: sql<number>`coalesce(sum(${photos.size}) filter (where ${photos.status} = 'on_drive'), 0)`,
+        withPreview: sql<number>`count(*) filter (where ${photos.hasPreview} = 1 and ${photos.hasThumb} = 1)`,
+        backedUp: sql<number>`count(*) filter (where ${photos.backedUpAt} is not null)`,
+        awaitingBackup: sql<number>`count(*) filter (where ${photos.status} = 'on_drive' and ${photos.backedUpAt} is null)`,
+        missingPreview: sql<number>`count(*) filter (where ${photos.status} != 'pending' and (${photos.hasPreview} = 0 or ${photos.hasThumb} = 0))`,
+      })
+      .from(photos)
+      .get(),
+    db
+      .select({
+        id: agentTokens.id,
+        name: agentTokens.name,
+        lastSeenAt: agentTokens.lastSeenAt,
+        revokedAt: agentTokens.revokedAt,
+      })
+      .from(agentTokens)
+      .orderBy(desc(agentTokens.lastSeenAt))
+      .all(),
+    db
+      .select()
+      .from(agentRuns)
+      .orderBy(desc(agentRuns.finishedAt))
+      .limit(10)
+      .all(),
+    db
+      .select({ kind: clientEvents.kind, n: count() })
+      .from(clientEvents)
+      .where(gt(clientEvents.receivedAt, now - 30 * DAY_MS))
+      .groupBy(clientEvents.kind)
+      .all(),
+    db
+      .select({
+        id: clientEvents.id,
+        kind: clientEvents.kind,
+        photoId: clientEvents.photoId,
+        message: clientEvents.message,
+        detail: clientEvents.detail,
+        userAgent: clientEvents.userAgent,
+        occurredAt: clientEvents.occurredAt,
+        person: users.name,
+      })
+      .from(clientEvents)
+      .leftJoin(users, eq(users.id, clientEvents.userId))
+      .orderBy(desc(clientEvents.occurredAt))
+      .limit(25)
+      .all(),
+    db
+      .select({
+        id: photos.id,
+        originalName: photos.originalName,
+        size: photos.size,
+        createdAt: photos.createdAt,
+        person: users.name,
+      })
+      .from(photos)
+      .leftJoin(users, eq(users.id, photos.uploadedBy))
+      .where(eq(photos.status, "pending"))
+      .orderBy(desc(photos.createdAt))
+      .limit(50)
+      .all(),
+    db
+      .select({
+        email: allowedEmails.email,
+        role: allowedEmails.role,
+        name: users.name,
+        joinedAt: users.createdAt,
+      })
+      .from(allowedEmails)
+      .leftJoin(
+        users,
+        sql`${users.email} = ${allowedEmails.email} collate nocase`,
+      )
+      .orderBy(allowedEmails.createdAt)
+      .all(),
+    db.select().from(backups).orderBy(desc(backups.finishedAt)).limit(8).all(),
+  ]);
 
   return {
     storage: {
@@ -117,7 +129,10 @@ export async function adminOverview(db: Db, now = Date.now()) {
       onDriveBytes: storage?.onDriveBytes ?? 0,
       withPreview: storage?.withPreview ?? 0,
       missingPreview: storage?.missingPreview ?? 0,
+      backedUp: storage?.backedUp ?? 0,
+      awaitingBackup: storage?.awaitingBackup ?? 0,
     },
+    backups: backupRuns,
     agents,
     runs: runs.map((run) => ({
       ...run,

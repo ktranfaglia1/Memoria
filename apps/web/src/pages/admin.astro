@@ -80,6 +80,8 @@ const device = (ua: string | null) => {
   return "Other";
 };
 const lastRun = o.runs[0];
+const lastBackup = o.backups.find((b) => b.kind === "backup");
+const lastVerify = o.backups.find((b) => b.kind === "verify");
 ---
 
 <BaseLayout title="Admin · Memoria">
@@ -160,6 +162,36 @@ const lastRun = o.runs[0];
           <code>%LOCALAPPDATA%\Memoria\agent.log</code>).
         </p>
       )}
+    </section>
+
+    <section class="mt-10" aria-labelledby="backups">
+      <h2 id="backups" class="text-lg font-semibold">
+        Backups
+      </h2>
+      <p class="mt-1 text-sm">
+        {o.storage.backedUp} photos backed up to the WD drive ·{" "}
+        <strong>{o.storage.awaitingBackup}</strong> waiting for the next backup.
+      </p>
+      {lastBackup ? (
+        <p class="mt-1 text-sm text-fg-muted">
+          Last backup {when(lastBackup.finishedAt)}
+          {lastBackup.error
+            ? ` failed: ${lastBackup.error}`
+            : ` (${lastBackup.photoCount} newly backed up)`}
+          .
+          {lastVerify
+            ? ` Last test restore ${when(lastVerify.finishedAt)}: ${lastVerify.error ? `failed: ${lastVerify.error}` : `${lastVerify.photoCount} photos matched`}.`
+            : " No test restore yet."}
+        </p>
+      ) : (
+        <p class="mt-1 text-sm text-fg-muted">
+          No backups yet. On the PC, plug in the WD drive and double-click Back
+          up now.
+        </p>
+      )}
+      <p class="mt-1 text-xs text-fg-muted">
+        Cloud originals are deleted only after a backup confirms it holds them.
+      </p>
     </section>
 
     <section class="mt-10" aria-labelledby="storage">

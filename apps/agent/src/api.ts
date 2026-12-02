@@ -1,5 +1,9 @@
 import {
   AgentQueueResponse,
+  BackupCandidatesResponse,
+  BackupReportResponse,
+  type BackupCandidate,
+  type BackupReport,
   type AgentRunReport,
   type ArchivedRequest,
   type QueuedPhoto,
@@ -13,7 +17,14 @@ export interface AgentApi {
   reportRun(report: AgentRunReport): Promise<void>;
 }
 
-export class HttpAgentApi implements AgentApi {
+/** What backups need from the server. A fake implements it in tests. */
+export interface BackupApi {
+  backupCandidates(): Promise<BackupCandidate[]>;
+  backupSample(n: number): Promise<BackupCandidate[]>;
+  reportBackup(report: BackupReport): Promise<BackupReportResponse>;
+}
+
+export class HttpAgentApi implements AgentApi, BackupApi {
   readonly #baseUrl: string;
   readonly #token: string;
 
@@ -68,5 +79,26 @@ export class HttpAgentApi implements AgentApi {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(report),
     });
+  }
+
+  async backupCandidates(): Promise<BackupCandidate[]> {
+    const response = await this.#fetch("/api/agent/backup-candidates");
+    return BackupCandidatesResponse.parse(await response.json()).photos;
+  }
+
+  async backupSample(n: number): Promise<BackupCandidate[]> {
+    const response = await this.#fetch(
+      `/api/agent/backup-candidates?sample=${n}`,
+    );
+    return BackupCandidatesResponse.parse(await response.json()).photos;
+  }
+
+  async reportBackup(report: BackupReport): Promise<BackupReportResponse> {
+    const response = await this.#fetch("/api/agent/backups", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(report),
+    });
+    return BackupReportResponse.parse(await response.json());
   }
 }

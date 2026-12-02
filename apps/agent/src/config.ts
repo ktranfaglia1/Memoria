@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
@@ -17,6 +19,21 @@ const AgentConfig = z.object({
       43,
       "token is too short: paste the whole 43-character token printed by token:new",
     ),
+  /** The restic repository on the WD drive, e.g. E:\\MemoriaBackup. Needed only for backups. */
+  backupRepo: z.string().min(1).optional(),
+  /** The backup's password file. Without this password the backup can't be read. */
+  backupPasswordFile: z
+    .string()
+    .min(1)
+    .default(
+      join(
+        process.env.LOCALAPPDATA ?? homedir(),
+        "Memoria",
+        "backup-password.txt",
+      ),
+    ),
+  /** The restic program (installed with: winget install restic.restic). */
+  resticPath: z.string().min(1).default("restic"),
 });
 
 export type AgentConfig = z.infer<typeof AgentConfig>;
@@ -47,6 +64,7 @@ export function loadConfig(
     ...(env.MEMORIA_API_URL && { apiUrl: env.MEMORIA_API_URL }),
     ...(env.MEMORIA_LIBRARY_DIR && { libraryDir: env.MEMORIA_LIBRARY_DIR }),
     ...(env.MEMORIA_AGENT_TOKEN && { token: env.MEMORIA_AGENT_TOKEN }),
+    ...(env.MEMORIA_BACKUP_REPO && { backupRepo: env.MEMORIA_BACKUP_REPO }),
   });
   if (!result.success) {
     throw new Error(`Invalid agent config:\n${z.prettifyError(result.error)}`);

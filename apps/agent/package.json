@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "sync": "node src/index.ts",
+    "backup": "node src/backup-cli.ts",
+    "backup:verify": "node src/backup-cli.ts --verify",
     "token:new": "node src/new-token.ts",
     "check": "tsc --noEmit"
   },

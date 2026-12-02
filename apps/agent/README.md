@@ -21,7 +21,7 @@ Photos are filed by the date taken from their EXIF data, or by the upload date w
 - If the PC crashes or goes offline partway through, the next run finishes the job; nothing is lost or saved twice.
 - Only one run works at a time. A second run that starts meanwhile exits straight away, and a lock left by a crashed run is taken over.
 - If the network isn't up yet (common right after a wake), the run retries for about 8 minutes before giving up until the next run.
-- The cloud copy is kept. It is deleted only once a WD backup also holds the photo (Phase 2).
+- The cloud copy is kept until a backup on the WD drive is confirmed to hold the photo (see Backups).
 
 ## Setup on Windows
 
@@ -46,6 +46,21 @@ Photos are filed by the date taken from their EXIF data, or by the upload date w
    ```
 
 Logs go to `%LOCALAPPDATA%\Memoria\agent.log`. After each run the agent also sends a short summary (saved, failed, and any error messages) to the server, shown on the site's admin page.
+
+## Backups to the WD drive
+
+Backups use [restic](https://restic.net): encrypted, deduplicated snapshots of the library's `Photos` folder on the external WD drive. Each run backs up new photos, confirms that each new photo is in the snapshot (same path and size, after checking its SHA-256 on the library drive), and reports them. The server then deletes their cloud originals; a photo whose file is missing or changed is skipped and kept in the cloud.
+
+One-time setup:
+
+1. Install restic: `winget install restic.restic` (then open a new terminal).
+2. Add `"backupRepo": "E:\\MemoriaBackup"` to `config.json`, using the WD drive's letter.
+3. Make a desktop shortcut to `scripts\backup-now.cmd` named **Back up now**, and one to `scripts\test-restore.cmd` named **Test restore**.
+4. Plug in the WD drive and double-click **Back up now**. The first run creates the repository and a random password in `%LOCALAPPDATA%\Memoria\backup-password.txt`, and shows it once: **save it in your password manager**. Without it, the backup can't be opened.
+
+Then back up weekly (the site shows how many photos are waiting), and run **Test restore** now and then: it restores a few random photos to a temporary folder, checks their SHA-256, and has restic re-read 5% of the backup's data. Results show on the admin page.
+
+To restore everything after losing the library drive: `restic -r E:\MemoriaBackup restore latest --target D:\` (it asks for the password).
 
 ## Configuration
 
