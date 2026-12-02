@@ -19,6 +19,7 @@ Private household photo library. Public repo: never commit secrets, real photos,
 
 - Schema changes go in a new numbered file in `apps/web/migrations/`; never edit an applied migration. Migrations are hand-written SQL; update `apps/web/src/lib/server/schema.ts` (Drizzle) to match.
 - `src/middleware.ts` requires a session everywhere except `/sign-in`, `/api/health` (ok/error only), `/api/auth/*` (Better Auth), and `/api/agent/*`, where every route must call `requireAgent()` first.
+- Admin-only pages and actions check `roleOf(db, email) === "admin"` (`src/lib/server/admin.ts`) and return 404 otherwise; their POST handlers also check the `Origin` header.
 - Sign-in is Google only, gated by the `allowed_emails` table (`validateUserInfo` in `auth.ts`). Never put real email addresses in code, tests or seeds.
 - The sync agent must never overwrite a different file, and marks a photo saved only after re-reading it from disk and matching its SHA-256. Cloud originals are deleted only after a WD backup (Phase 2).
 - Secrets: `wrangler secret put` in production, `apps/web/.dev.vars` locally (git-ignored). Only `*.example` files are committed.

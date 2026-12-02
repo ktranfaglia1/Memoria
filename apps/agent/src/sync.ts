@@ -123,6 +123,7 @@ export async function savePhoto(
 export interface SyncResult {
   saved: number;
   failed: number;
+  failures: { photoId: string; message: string }[];
 }
 
 /** Saves everything in the queue. A photo that fails is retried on the next run. */
@@ -132,7 +133,7 @@ export async function syncOnce(
   readTakenAt: ReadTakenAt,
   log: Log = console.log,
 ): Promise<SyncResult> {
-  const failedIds = new Set<string>();
+  const failures: SyncResult["failures"] = [];
   // Each photo is tried at most once per run, so a stuck one can't loop forever.
   const triedIds = new Set<string>();
   let saved = 0;
@@ -150,10 +151,11 @@ export async function syncOnce(
         saved++;
         log(`saved ${path}`);
       } catch (error) {
-        failedIds.add(photo.id);
-        log(`failed ${photo.id}: ${(error as Error).message}`);
+        const message = (error as Error).message;
+        failures.push({ photoId: photo.id, message });
+        log(`failed ${photo.id}: ${message}`);
       }
     }
   }
-  return { saved, failed: failedIds.size };
+  return { saved, failed: failures.length, failures };
 }

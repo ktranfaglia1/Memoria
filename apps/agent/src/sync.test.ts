@@ -53,6 +53,7 @@ class FakeApi implements AgentApi {
       },
     });
   }
+  async reportRun() {}
   async markArchived(id: string, body: ArchivedRequest) {
     if (this.failArchive) throw new Error("network down");
     this.archived.push({ id, body });
@@ -163,7 +164,10 @@ describe("syncOnce", () => {
 
     const result = await syncOnce(api, dir, noDate, silent);
 
-    expect(result).toEqual({ saved: 2, failed: 1 });
+    expect(result).toMatchObject({ saved: 2, failed: 1 });
+    expect(result.failures).toEqual([
+      { photoId: "hhhhhhhhhhhhhhhh", message: expect.any(String) },
+    ]);
     expect([...api.queued.keys()]).toEqual(["hhhhhhhhhhhhhhhh"]);
   });
 });

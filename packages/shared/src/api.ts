@@ -44,6 +44,45 @@ export type UploadSlot = z.infer<typeof UploadSlot>;
 export const UploadResponse = z.object({ slots: z.array(UploadSlot) });
 export type UploadResponse = z.infer<typeof UploadResponse>;
 
+// ── Problem reports (browser → API) ──────────────────────────────────────
+
+/**
+ * Something that went wrong (or nearly did) in the browser, reported
+ * automatically so it can be diagnosed later without asking anyone.
+ * - upload_stalled: an attempt made no progress and was restarted
+ * - upload_recovered: a photo uploaded after at least one failed attempt
+ * - upload_failed: every attempt failed; the photo was not uploaded
+ * - slots_failed: the upload couldn't start (step 1 failed)
+ */
+export const ClientEventKind = z.enum([
+  "upload_stalled",
+  "upload_recovered",
+  "upload_failed",
+  "slots_failed",
+]);
+export type ClientEventKind = z.infer<typeof ClientEventKind>;
+
+export const ClientEvent = z.object({
+  kind: ClientEventKind,
+  photoId: PhotoId.nullable(),
+  message: z.string().max(500),
+  /** When it happened on the device (ms since epoch); reports can arrive later. */
+  at: z.int().positive(),
+  attempt: z.int().min(0).max(100).optional(),
+  bytesSent: z.int().min(0).optional(),
+  fileSize: z.int().min(0).optional(),
+  contentType: z.string().max(100).optional(),
+  online: z.boolean().optional(),
+});
+export type ClientEvent = z.infer<typeof ClientEvent>;
+
+export const MAX_CLIENT_EVENTS = 50;
+
+export const ClientEventsRequest = z.object({
+  events: z.array(ClientEvent).min(1).max(MAX_CLIENT_EVENTS),
+});
+export type ClientEventsRequest = z.infer<typeof ClientEventsRequest>;
+
 // ── Sync agent (home PC → API) ───────────────────────────────────────────
 
 export const QueuedPhoto = z.object({
@@ -70,6 +109,21 @@ export const ArchivedRequest = z.object({
   takenAt: z.int().nullable(),
 });
 export type ArchivedRequest = z.infer<typeof ArchivedRequest>;
+
+/** What the agent sends after each run, so problems on the PC show on the admin page. */
+export const AgentRunReport = z.object({
+  startedAt: z.int().positive(),
+  finishedAt: z.int().positive(),
+  saved: z.int().min(0),
+  failed: z.int().min(0),
+  /** Why the whole run failed (e.g. offline), or null. */
+  error: z.string().max(1000).nullable(),
+  /** Photos that failed, with the reason. */
+  failures: z
+    .array(z.object({ photoId: PhotoId, message: z.string().max(500) }))
+    .max(50),
+});
+export type AgentRunReport = z.infer<typeof AgentRunReport>;
 
 export const ApiError = z.object({ error: z.string() });
 export type ApiError = z.infer<typeof ApiError>;

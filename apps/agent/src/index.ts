@@ -8,6 +8,7 @@
  */
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { AgentRunReport } from "@memoria/shared";
 import { HttpAgentApi } from "./api.ts";
 import { DEFAULT_CONFIG_PATH, loadConfig, readConfigFile } from "./config.ts";
 import { readTakenAt } from "./exif.ts";
@@ -33,20 +34,38 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  const api = new HttpAgentApi(config.apiUrl, config.token);
+  const startedAt = Date.now();
+  let report: AgentRunReport = {
+    startedAt,
+    finishedAt: startedAt,
+    saved: 0,
+    failed: 0,
+    error: null,
+    failures: [],
+  };
   try {
-    const api = new HttpAgentApi(config.apiUrl, config.token);
     log(`sync started: API ${config.apiUrl}, library ${config.libraryDir}`);
     for (let attempt = 0; ; attempt++) {
       try {
         const result = await syncOnce(api, config.libraryDir, readTakenAt, log);
         log(`sync done: ${result.saved} saved, ${result.failed} failed`);
+        report = {
+          ...report,
+          saved: result.saved,
+          failed: result.failed,
+          failures: result.failures.slice(0, 50).map((f) => ({
+            photoId: f.photoId,
+            message: f.message.slice(0, 500),
+          })),
+        };
         return result.failed > 0 ? 1 : 0;
       } catch (error) {
         const delay = RETRY_DELAYS_MS[attempt];
         if (delay === undefined) {
-          log(
-            `sync error: ${(error as Error).message}; giving up until the next run`,
-          );
+          const message = (error as Error).message;
+          log(`sync error: ${message}; giving up until the next run`);
+          report = { ...report, error: message.slice(0, 1000) };
           return 1;
         }
         log(
@@ -56,7 +75,17 @@ async function main(): Promise<number> {
       }
     }
   } finally {
+    await sendReport(api, { ...report, finishedAt: Date.now() });
     await release();
+  }
+}
+
+/** Best effort: if the server is unreachable, the local log still has it all. */
+async function sendReport(api: HttpAgentApi, report: AgentRunReport) {
+  try {
+    await api.reportRun(report);
+  } catch (error) {
+    log(`couldn't send the run report: ${(error as Error).message}`);
   }
 }
 

@@ -1,5 +1,6 @@
 import {
   AgentQueueResponse,
+  type AgentRunReport,
   type ArchivedRequest,
   type QueuedPhoto,
 } from "@memoria/shared";
@@ -9,6 +10,7 @@ export interface AgentApi {
   queue(): Promise<QueuedPhoto[]>;
   download(id: string): Promise<ReadableStream<Uint8Array>>;
   markArchived(id: string, body: ArchivedRequest): Promise<void>;
+  reportRun(report: AgentRunReport): Promise<void>;
 }
 
 export class HttpAgentApi implements AgentApi {
@@ -57,6 +59,14 @@ export class HttpAgentApi implements AgentApi {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+    });
+  }
+
+  async reportRun(report: AgentRunReport): Promise<void> {
+    await this.#fetch("/api/agent/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(report),
     });
   }
 }
