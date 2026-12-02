@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UploadFile } from "@memoria/shared";
+import { addDerivatives, readTakenAt } from "../lib/client/derivatives.ts";
 import { flushReports, report } from "../lib/client/report.ts";
 import {
   InterruptedError,
@@ -20,6 +21,7 @@ type Status =
   | "checking"
   | "waiting"
   | "uploading"
+  | "finishing"
   | "offline"
   | "done"
   | "duplicate"
@@ -39,6 +41,7 @@ const STATUS_LABEL: Record<Status, string> = {
   checking: "Checking…",
   waiting: "Waiting",
   uploading: "Uploading",
+  finishing: "Making preview…",
   offline: "Waiting for connection",
   done: "Uploaded",
   duplicate: "Already in library",
@@ -170,7 +173,6 @@ export default function Uploader() {
           },
         },
       );
-      update(item.id, { status: "done", progress: 1, note: undefined });
       if (lastError) {
         report({
           kind: "upload_recovered",
@@ -179,6 +181,21 @@ export default function Uploader() {
           ...details,
         });
       }
+      // The photo is safe now; the gallery thumbnail and preview come next.
+      // If they fail, the photo still counts as uploaded, and the admin page
+      // can make them later from the cloud original.
+      update(item.id, { status: "finishing", progress: 1, note: undefined });
+      try {
+        await addDerivatives(photoId, file);
+      } catch (error) {
+        report({
+          kind: "preview_failed",
+          photoId,
+          message: messageOf(error),
+          ...details,
+        });
+      }
+      update(item.id, { status: "done", progress: 1 });
     } catch (error) {
       update(item.id, { status: "failed", note: messageOf(error) });
       report({
@@ -218,6 +235,7 @@ export default function Uploader() {
           size: item.file.size,
           contentType: detectType(item.file.name, item.file.type)!,
           name: item.file.name.slice(0, 255),
+          takenAt: await readTakenAt(item.file),
         });
       }
       if (requests.length === 0) return;

@@ -16,6 +16,8 @@ export const UploadFile = z.object({
   size: z.int().positive().max(MAX_PHOTO_BYTES),
   contentType: PhotoTypeSchema,
   name: z.string().min(1).max(255),
+  /** "Date taken" from the photo's EXIF data, read in the browser (ms since epoch). */
+  takenAt: z.int().nullable().optional(),
 });
 export type UploadFile = z.infer<typeof UploadFile>;
 
@@ -44,6 +46,33 @@ export type UploadSlot = z.infer<typeof UploadSlot>;
 export const UploadResponse = z.object({ slots: z.array(UploadSlot) });
 export type UploadResponse = z.infer<typeof UploadResponse>;
 
+// ── Gallery (browser → API) ──────────────────────────────────────────────
+
+export const GalleryPhoto = z.object({
+  id: PhotoId,
+  /** Date taken, or the upload date when the photo has none (ms since epoch). */
+  date: z.int(),
+  dateIsTaken: z.boolean(),
+  width: z.int().nullable(),
+  height: z.int().nullable(),
+  hasThumb: z.boolean(),
+  hasPreview: z.boolean(),
+  /** The original can be viewed and downloaded from the cloud. */
+  originalInCloud: z.boolean(),
+  onDrive: z.boolean(),
+  contentType: z.string(),
+  originalName: z.string(),
+  uploadedBy: z.string().nullable(),
+});
+export type GalleryPhoto = z.infer<typeof GalleryPhoto>;
+
+export const GalleryPage = z.object({
+  photos: z.array(GalleryPhoto),
+  /** Pass as `?cursor=` for the next (older) page; null at the end. */
+  nextCursor: z.string().nullable(),
+});
+export type GalleryPage = z.infer<typeof GalleryPage>;
+
 // ── Problem reports (browser → API) ──────────────────────────────────────
 
 /**
@@ -53,12 +82,14 @@ export type UploadResponse = z.infer<typeof UploadResponse>;
  * - upload_recovered: a photo uploaded after at least one failed attempt
  * - upload_failed: every attempt failed; the photo was not uploaded
  * - slots_failed: the upload couldn't start (step 1 failed)
+ * - preview_failed: the photo uploaded, but its thumbnail or preview didn't
  */
 export const ClientEventKind = z.enum([
   "upload_stalled",
   "upload_recovered",
   "upload_failed",
   "slots_failed",
+  "preview_failed",
 ]);
 export type ClientEventKind = z.infer<typeof ClientEventKind>;
 

@@ -53,6 +53,23 @@ export function newPhotoId(): string {
   return id;
 }
 
+/**
+ * Small JPEGs made in the browser and kept in R2 permanently, so the gallery
+ * works while the PC is off. Re-encoding drops all EXIF data, location included.
+ * - thumb: shortest edge 400 px, for the grid
+ * - preview: longest edge 2048 px, for the viewer
+ */
+export const DERIVATIVES = {
+  thumb: { shortEdge: 400, quality: 0.75, maxBytes: 512 * 1024 },
+  preview: { longEdge: 2048, quality: 0.82, maxBytes: 4 * 1024 ** 2 },
+} as const;
+export type DerivativeKind = keyof typeof DERIVATIVES;
+export const DerivativeKind = z.enum(["thumb", "preview"]);
+
+export function derivativeKey(kind: DerivativeKind, id: string): string {
+  return `${kind === "thumb" ? "thumbs" : "previews"}/${id}.jpg`;
+}
+
 /** R2 key of a photo's original while it waits in the inbox. */
 export function inboxKey(id: string): string {
   return `inbox/${id}`;
