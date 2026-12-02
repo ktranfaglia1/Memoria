@@ -1,10 +1,11 @@
 import {
   INBOX_CAP_BYTES,
+  inboxKey,
   newPhotoId,
   type UploadFile,
   type UploadSlot,
 } from "@memoria/shared";
-import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
 import { photos } from "./schema.ts";
 
@@ -27,6 +28,37 @@ export async function inboxBytes(db: Db, now = Date.now()): Promise<number> {
     )
     .get();
   return row?.total ?? 0;
+}
+
+/**
+ * Forgets uploads that were started but never finished (the page was closed or
+ * the connection died) more than a day ago. Their R2 objects are removed too,
+ * in case the bytes arrived but the row was never updated.
+ */
+export async function clearStalePending(
+  db: Db,
+  bucket: R2Bucket,
+  now = Date.now(),
+): Promise<number> {
+  const stale = await db
+    .select({ id: photos.id })
+    .from(photos)
+    .where(
+      and(
+        eq(photos.status, "pending"),
+        lt(photos.createdAt, now - PENDING_TTL_MS),
+      ),
+    )
+    .limit(100)
+    .all();
+  if (stale.length === 0) return 0;
+
+  const ids = stale.map((row) => row.id);
+  await bucket.delete(ids.map(inboxKey));
+  await db
+    .delete(photos)
+    .where(and(inArray(photos.id, ids), eq(photos.status, "pending")));
+  return ids.length;
 }
 
 type ExistingPhoto = { id: string; sha256: string; status: string };

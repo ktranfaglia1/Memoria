@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UploadFile } from "@memoria/shared";
+import { flushReports, report } from "../lib/client/report.ts";
 import {
+  InterruptedError,
+  StalledError,
+  UPLOAD_ATTEMPTS,
+  UPLOAD_RETRY_BASE_MS,
   detectType,
   putPhoto,
   requestSlots,
   runPool,
   sha256OfFile,
   unsupportedReason,
+  waitUntilOnline,
   withRetry,
 } from "../lib/client/upload.ts";
 
@@ -14,6 +20,7 @@ type Status =
   | "checking"
   | "waiting"
   | "uploading"
+  | "offline"
   | "done"
   | "duplicate"
   | "inbox_full"
@@ -32,11 +39,12 @@ const STATUS_LABEL: Record<Status, string> = {
   checking: "Checking…",
   waiting: "Waiting",
   uploading: "Uploading",
+  offline: "Waiting for connection",
   done: "Uploaded",
   duplicate: "Already in library",
   inbox_full: "Inbox full",
   skipped: "Skipped",
-  failed: "Failed",
+  failed: "Not uploaded",
 };
 
 const PARALLEL_UPLOADS = 3;
@@ -46,6 +54,14 @@ export default function Uploader() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  // Aborted to restart in-flight uploads when the page returns from the background.
+  const interruptRef = useRef(new AbortController());
+  // Failed photos are retried automatically once when the connection comes back.
+  const autoRetriedRef = useRef(false);
 
   const update = useCallback((id: string, patch: Partial<Item>) => {
     setItems((all) =>
@@ -69,6 +85,112 @@ export default function Uploader() {
       void lock?.release();
     };
   }, [busy]);
+
+  // Send reports left over from an earlier visit.
+  useEffect(() => {
+    void flushReports();
+  }, []);
+
+  // iOS freezes uploads while Safari is in the background or the screen is
+  // locked, and the frozen connections rarely recover. Restart them on return.
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+      } else if (busyRef.current && Date.now() - hiddenAt > 3000) {
+        interruptRef.current.abort();
+        interruptRef.current = new AbortController();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  useEffect(() => {
+    const onOnline = () => {
+      void flushReports();
+      if (busyRef.current || autoRetriedRef.current) return;
+      if (itemsRef.current.some((item) => item.status === "failed")) {
+        autoRetriedRef.current = true;
+        retryFailed();
+      }
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  });
+
+  async function uploadOne(item: Item, photoId: string) {
+    const { file } = item;
+    const details = {
+      fileSize: file.size,
+      contentType: file.type || undefined,
+    };
+    let bytesSent = 0;
+    let lastError: unknown = null;
+    update(item.id, { status: "uploading", progress: 0, note: undefined });
+    try {
+      await withRetry(
+        async () => {
+          if (!navigator.onLine) {
+            update(item.id, { status: "offline" });
+            await waitUntilOnline();
+            update(item.id, { status: "uploading" });
+          }
+          return putPhoto(
+            photoId,
+            file,
+            (progress) => {
+              bytesSent = Math.round(progress * file.size);
+              update(item.id, { progress });
+            },
+            interruptRef.current.signal,
+          );
+        },
+        {
+          attempts: UPLOAD_ATTEMPTS,
+          baseDelayMs: UPLOAD_RETRY_BASE_MS,
+          isFree: (error) => error instanceof InterruptedError,
+          onRetry: (error, attempt) => {
+            lastError = error;
+            if (error instanceof StalledError) {
+              report({
+                kind: "upload_stalled",
+                photoId,
+                message: error.message,
+                attempt,
+                bytesSent: error.bytesSent,
+                ...details,
+              });
+            }
+            update(item.id, {
+              progress: 0,
+              note: "Connection trouble, retrying…",
+            });
+          },
+        },
+      );
+      update(item.id, { status: "done", progress: 1, note: undefined });
+      if (lastError) {
+        report({
+          kind: "upload_recovered",
+          photoId,
+          message: messageOf(lastError),
+          ...details,
+        });
+      }
+    } catch (error) {
+      update(item.id, { status: "failed", note: messageOf(error) });
+      report({
+        kind: "upload_failed",
+        photoId,
+        message: messageOf(error),
+        attempt: UPLOAD_ATTEMPTS,
+        bytesSent: error instanceof StalledError ? error.bytesSent : bytesSent,
+        ...details,
+      });
+    }
+  }
 
   async function start(files: File[]) {
     setNotice(null);
@@ -120,25 +242,17 @@ export default function Uploader() {
         );
       }
 
-      await runPool(toUpload, PARALLEL_UPLOADS, async ({ item, photoId }) => {
-        update(item.id, { status: "uploading", progress: 0 });
-        try {
-          await withRetry(() =>
-            putPhoto(photoId, item.file, (progress) =>
-              update(item.id, { progress }),
-            ),
-          );
-          update(item.id, { status: "done", progress: 1 });
-        } catch (error) {
-          update(item.id, {
-            status: "failed",
-            note: error instanceof Error ? error.message : "Upload failed",
-          });
-        }
-      });
+      await runPool(toUpload, PARALLEL_UPLOADS, ({ item, photoId }) =>
+        uploadOne(item, photoId),
+      );
     } catch (error) {
+      report({
+        kind: "slots_failed",
+        photoId: null,
+        message: messageOf(error),
+      });
       setNotice(
-        `Couldn't start the upload: ${error instanceof Error ? error.message : "unknown error"}.`,
+        `Couldn't start the upload: ${messageOf(error)}. Check your connection and tap Retry.`,
       );
       setItems((all) =>
         all.map((item) =>
@@ -153,7 +267,7 @@ export default function Uploader() {
   }
 
   function retryFailed() {
-    const failed = items.filter(
+    const failed = itemsRef.current.filter(
       (item) => item.status === "failed" || item.status === "inbox_full",
     );
     setItems((all) => all.filter((item) => !failed.includes(item)));
@@ -170,6 +284,7 @@ export default function Uploader() {
     "inbox_full",
   );
   const failedCount = count("failed", "inbox_full");
+  const notUploaded = count("failed");
 
   return (
     <section aria-labelledby="upload-heading" className="mt-8">
@@ -187,7 +302,9 @@ export default function Uploader() {
         onChange={(event) => {
           const files = [...(event.currentTarget.files ?? [])];
           event.currentTarget.value = "";
-          if (files.length > 0) void start(files);
+          if (files.length === 0) return;
+          autoRetriedRef.current = false;
+          void start(files);
         }}
       />
       <button
@@ -205,6 +322,20 @@ export default function Uploader() {
           className="mt-4 rounded-lg border border-line bg-surface p-3 text-sm"
         >
           {notice}
+        </p>
+      )}
+
+      {!busy && notUploaded > 0 && (
+        <p
+          role="status"
+          className="mt-4 rounded-lg border border-line bg-surface p-3 text-sm"
+        >
+          {notUploaded === 1
+            ? "1 photo wasn't"
+            : `${notUploaded} photos weren't`}{" "}
+          uploaded, probably because of a weak connection. Tap Retry, or select
+          the same photos again later: anything already in your library is
+          skipped.
         </p>
       )}
 
@@ -228,8 +359,11 @@ export default function Uploader() {
           <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
             {items.map((item) => (
               <li key={item.id} className="px-4 py-3">
-                <div className="flex justify-between gap-3 text-sm">
-                  <span className="truncate">{item.file.name}</span>
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  {item.status === "failed" && <Thumbnail file={item.file} />}
+                  <span className="min-w-0 flex-1 truncate">
+                    {item.file.name}
+                  </span>
                   <span className="shrink-0 text-fg-muted">
                     {item.status === "uploading"
                       ? `${Math.round(item.progress * 100)}%`
@@ -253,5 +387,28 @@ export default function Uploader() {
         </div>
       )}
     </section>
+  );
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : "Upload failed";
+}
+
+/** A small preview, so a photo that failed can be recognized without its file name. */
+function Thumbnail({ file }: { file: File }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+  if (!url) return null;
+  return (
+    <img
+      src={url}
+      alt=""
+      className="size-12 shrink-0 rounded-md object-cover"
+      onError={() => setUrl(null)}
+    />
   );
 }

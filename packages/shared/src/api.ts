@@ -44,6 +44,45 @@ export type UploadSlot = z.infer<typeof UploadSlot>;
 export const UploadResponse = z.object({ slots: z.array(UploadSlot) });
 export type UploadResponse = z.infer<typeof UploadResponse>;
 
+// ── Problem reports (browser → API) ──────────────────────────────────────
+
+/**
+ * Something that went wrong (or nearly did) in the browser, reported
+ * automatically so it can be diagnosed later without asking anyone.
+ * - upload_stalled: an attempt made no progress and was restarted
+ * - upload_recovered: a photo uploaded after at least one failed attempt
+ * - upload_failed: every attempt failed; the photo was not uploaded
+ * - slots_failed: the upload couldn't start (step 1 failed)
+ */
+export const ClientEventKind = z.enum([
+  "upload_stalled",
+  "upload_recovered",
+  "upload_failed",
+  "slots_failed",
+]);
+export type ClientEventKind = z.infer<typeof ClientEventKind>;
+
+export const ClientEvent = z.object({
+  kind: ClientEventKind,
+  photoId: PhotoId.nullable(),
+  message: z.string().max(500),
+  /** When it happened on the device (ms since epoch); reports can arrive later. */
+  at: z.int().positive(),
+  attempt: z.int().min(0).max(100).optional(),
+  bytesSent: z.int().min(0).optional(),
+  fileSize: z.int().min(0).optional(),
+  contentType: z.string().max(100).optional(),
+  online: z.boolean().optional(),
+});
+export type ClientEvent = z.infer<typeof ClientEvent>;
+
+export const MAX_CLIENT_EVENTS = 50;
+
+export const ClientEventsRequest = z.object({
+  events: z.array(ClientEvent).min(1).max(MAX_CLIENT_EVENTS),
+});
+export type ClientEventsRequest = z.infer<typeof ClientEventsRequest>;
+
 // ── Sync agent (home PC → API) ───────────────────────────────────────────
 
 export const QueuedPhoto = z.object({

@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { HttpError, detectType, runPool, withRetry } from "./upload.ts";
+import {
+  HttpError,
+  InterruptedError,
+  detectType,
+  runPool,
+  stallWatchdog,
+  withRetry,
+} from "./upload.ts";
 
 describe("detectType", () => {
   it("trusts a supported browser type", () => {
@@ -61,6 +68,56 @@ describe("withRetry", () => {
   });
 });
 
+describe("withRetry options", () => {
+  const sleep = vi.fn(async () => {});
+
+  it("reports each retry with the error and attempt number", async () => {
+    const onRetry = vi.fn();
+    let calls = 0;
+    await withRetry(
+      async () => {
+        if (++calls < 3) throw new Error(`fail ${calls}`);
+      },
+      { sleep, onRetry },
+    );
+    expect(
+      onRetry.mock.calls.map(([e, n]) => [(e as Error).message, n]),
+    ).toEqual([
+      ["fail 1", 1],
+      ["fail 2", 2],
+    ]);
+  });
+
+  it("retries free errors without using up attempts", async () => {
+    let calls = 0;
+    const result = await withRetry(
+      async () => {
+        calls++;
+        if (calls <= 2) throw new InterruptedError();
+        if (calls === 3) throw new Error("Network error");
+        return "ok";
+      },
+      { sleep, attempts: 2, isFree: (e) => e instanceof InterruptedError },
+    );
+    expect(result).toBe("ok");
+    expect(calls).toBe(4);
+  });
+
+  it("limits free retries", async () => {
+    let calls = 0;
+    await expect(
+      withRetry(
+        async () => {
+          calls++;
+          throw new InterruptedError();
+        },
+        { sleep, attempts: 1, isFree: () => true },
+      ),
+    ).rejects.toThrow("Interrupted");
+    expect(calls).toBe(6);
+  });
+});
+
 describe("runPool", () => {
   it("runs every item with limited concurrency", async () => {
     let active = 0;
@@ -75,5 +132,35 @@ describe("runPool", () => {
     });
     expect(done.sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(peak).toBe(3);
+  });
+});
+
+describe("stallWatchdog", () => {
+  it("fires only after the given time passes with no progress", () => {
+    vi.useFakeTimers();
+    try {
+      const onStall = vi.fn();
+      const watchdog = stallWatchdog(1000, onStall);
+      vi.advanceTimersByTime(900);
+      watchdog.poke();
+      vi.advanceTimersByTime(900);
+      expect(onStall).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(100);
+      expect(onStall).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never fires once stopped", () => {
+    vi.useFakeTimers();
+    try {
+      const onStall = vi.fn();
+      stallWatchdog(1000, onStall).stop();
+      vi.advanceTimersByTime(5000);
+      expect(onStall).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
