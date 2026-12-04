@@ -1,6 +1,12 @@
 // Drizzle view of the tables created by migrations/. Migrations are written
 // by hand (see CLAUDE.md); keep this file in step with them.
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 const ms = (name: string) => integer(name, { mode: "timestamp_ms" });
 
@@ -151,4 +157,37 @@ export const agentRuns = sqliteTable(
     receivedAt: integer("received_at").notNull(),
   },
   (t) => [index("agent_runs_received_at").on(t.receivedAt)],
+);
+
+export const albums = sqliteTable("albums", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  coverPhotoId: text("cover_photo_id").references(() => photos.id, {
+    onDelete: "set null",
+  }),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const albumPhotos = sqliteTable(
+  "album_photos",
+  {
+    albumId: text("album_id")
+      .notNull()
+      .references(() => albums.id, { onDelete: "cascade" }),
+    photoId: text("photo_id")
+      .notNull()
+      .references(() => photos.id, { onDelete: "cascade" }),
+    addedBy: text("added_by")
+      .notNull()
+      .references(() => users.id),
+    addedAt: integer("added_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.albumId, t.photoId] }),
+    index("album_photos_photo_idx").on(t.photoId),
+  ],
 );

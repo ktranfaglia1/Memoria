@@ -4,7 +4,7 @@ import { db } from "../lib/server/db.ts";
 import { roleOf } from "../lib/server/admin.ts";
 
 interface Props {
-  current: "gallery" | "upload" | "admin";
+  current: "gallery" | "albums" | "upload" | "admin";
 }
 
 const { current } = Astro.props;
@@ -12,6 +12,7 @@ const user = Astro.locals.user!;
 const isAdmin = (await roleOf(db, user.email)) === "admin";
 const links = [
   { href: "/", label: "Photos", key: "gallery" },
+  { href: "/albums", label: "Albums", key: "albums" },
   { href: "/upload", label: "Upload", key: "upload" },
   ...(isAdmin ? [{ href: "/admin", label: "Admin", key: "admin" }] : []),
 ];

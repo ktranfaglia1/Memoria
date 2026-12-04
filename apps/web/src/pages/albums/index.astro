@@ -1,0 +1,16 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import AppHeader from "../../components/AppHeader.astro";
+import Albums from "../../components/Albums.tsx";
+import { listAlbums } from "../../lib/server/albums.ts";
+import { db } from "../../lib/server/db.ts";
+
+const albums = await listAlbums(db);
+---
+
+<BaseLayout title="Albums · Memoria">
+  <main class="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+    <AppHeader current="albums" />
+    <Albums client:load albums={albums} />
+  </main>
+</BaseLayout>
