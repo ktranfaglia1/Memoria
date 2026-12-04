@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   copyFile,
@@ -40,11 +40,7 @@ function fakeRestic(
     }
     if (command === "backup") {
       const source = args[1]!;
-      latest =
-        `${(Math.random() * 1e16).toString(16).padStart(14, "0")}aa`.slice(
-          0,
-          16,
-        );
+      latest = randomBytes(8).toString("hex");
       const copy = async (dir: string) => {
         for (const entry of await readdir(dir, { withFileTypes: true })) {
           const full = join(dir, entry.name);
