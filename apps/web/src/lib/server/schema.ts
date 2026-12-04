@@ -210,3 +210,8 @@ export const backups = sqliteTable(
   },
   (t) => [index("backups_finished_at").on(t.finishedAt)],
 );
+
+export const appMeta = sqliteTable("app_meta", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});

@@ -94,6 +94,8 @@ Allow a Google account to sign in (addresses live only in D1, never in this repo
 pnpm exec wrangler d1 execute memoria --remote --command "INSERT INTO allowed_emails (email, role) VALUES ('someone@gmail.com', 'admin')"
 ```
 
+Weekly backup reminder email (Sundays 6 pm New York, to every admin in `allowed_emails`, only when photos are waiting to be backed up): in the Cloudflare dashboard, open the domain → **Email** → **Email Routing**, enable it (this adds MX and SPF records; the domain must not use email elsewhere), then under **Destination addresses** add each admin's address and confirm the verification email. Admin → Backups → **Send test email** checks it.
+
 The home PC agent has its own setup steps: [apps/agent/README.md](apps/agent/README.md).
 
 Then, in the GitHub repo settings, create an environment named `production` with two secrets:

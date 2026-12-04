@@ -4,7 +4,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "memoria",
-  "main": "@astrojs/cloudflare/entrypoints/server",
+  // Astro's request handler plus the cron handler (src/worker.ts).
+  "main": "./src/worker.ts",
   "compatibility_date": "2026-11-18",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
@@ -23,6 +24,18 @@
       "GOOGLE_CLIENT_SECRET",
     ],
   },
+  // Sunday 6 pm New York: 22:00 UTC in summer, 23:00 UTC in winter; the
+  // handler checks the local time, so exactly one of the two sends.
+  "triggers": {
+    "crons": ["0 22 * * SUN", "0 23 * * SUN"],
+  },
+  // Email Routing must be enabled on the domain, and each recipient (the
+  // admins in allowed_emails) verified there. No addresses live in this file.
+  "send_email": [
+    {
+      "name": "EMAIL",
+    },
+  ],
   "observability": {
     "enabled": true,
   },
