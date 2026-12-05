@@ -5,6 +5,7 @@ import Gallery from "../components/Gallery.tsx";
 import InstallHint from "../components/InstallHint.tsx";
 import { db } from "../lib/server/db.ts";
 import {
+  galleryYears,
   librarySpan,
   onThisDay,
   parseUserId,
@@ -16,10 +17,14 @@ const filter = {
   favorites: Astro.url.searchParams.get("show") === "favorites",
   by: parseUserId(Astro.url.searchParams.get("by")) ?? undefined,
 };
-const [span, memories, people] = await Promise.all([
+const [span, memories, people, years] = await Promise.all([
   librarySpan(db),
   onThisDay(db, user.id),
   uploaders(db),
+  galleryYears(db, user.id, {
+    favorites: filter.favorites,
+    uploadedBy: filter.by,
+  }),
 ]);
 
 // The household is in New York; the Worker's clock is UTC.
@@ -62,6 +67,12 @@ const summary =
         {summary && <p class="text-fg-muted mt-1 text-sm">{summary}</p>}
       </div>
     </div>
-    <Gallery client:load memories={memories} filter={filter} people={people} />
+    <Gallery
+      client:load
+      memories={memories}
+      filter={filter}
+      people={people}
+      years={years}
+    />
   </main>
 </BaseLayout>

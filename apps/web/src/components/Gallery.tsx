@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { GalleryPage, type GalleryPhoto } from "@memoria/shared";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { GalleryPage, cursorBefore, type GalleryPhoto } from "@memoria/shared";
 import { changeAlbumPhotos, updateAlbum } from "../lib/client/albums.ts";
 import { setFavorite } from "../lib/client/favorites.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
 import Heart from "./Heart.tsx";
+import YearScrubber from "./YearScrubber.tsx";
 import Viewer from "./Viewer.tsx";
 
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long" });
@@ -42,13 +49,19 @@ interface Props {
   filter?: { favorites?: boolean; by?: string };
   /** People who have uploaded photos, for the "Added by" chips. */
   people?: { id: string; name: string }[];
+  /** Years that have photos (newest first), for the year scrubber. */
+  years?: number[];
 }
+
+/** The cursor naming a photo: what the server pages from. */
+const keyOf = (photo: GalleryPhoto) => `${photo.date}_${photo.id}`;
 
 export default function Gallery({
   albumId,
   memories: initialMemories = [],
   filter = {},
   people = [],
+  years = [],
 }: Props) {
   const [memories, setMemories] = useState(initialMemories);
   const filtered = Boolean(filter.favorites || filter.by);
@@ -65,27 +78,46 @@ export default function Gallery({
     list: "all" | "memories";
     index: number;
   } | null>(null);
+  /** After jumping to a year: the newest photo shown, while newer ones exist. */
+  const [newerCursor, setNewerCursor] = useState<string | null>(null);
+  const [currentYear, setCurrentYear] = useState<number | null>(null);
   const loadingRef = useRef(false);
+  const loadingNewerRef = useRef(false);
+  /** Bumped by each jump, so pages requested before it are dropped. */
+  const generationRef = useRef(0);
+  /** Page height before newer photos were added above, to keep the view still. */
+  const heightBeforePrependRef = useRef<number | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const topSentinelRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
-  const loadMore = useCallback(async () => {
-    if (loadingRef.current || done) return;
-    loadingRef.current = true;
-    setLoading(true);
-    setError(null);
-    try {
-      const query = new URLSearchParams();
-      if (cursor) query.set("cursor", cursor);
+  /** Fetches one page with this gallery's filter; null if signed out. */
+  const fetchPage = useCallback(
+    async (params: Record<string, string>) => {
+      const query = new URLSearchParams(params);
       if (albumId) query.set("album", albumId);
       if (filter.favorites) query.set("favorites", "1");
       if (filter.by) query.set("by", filter.by);
       const response = await fetch(`/api/photos?${query}`);
       if (response.status === 401) {
         window.location.href = "/sign-in";
-        return;
+        return null;
       }
       if (!response.ok) throw new Error(response.statusText);
-      const page = GalleryPage.parse(await response.json());
+      return GalleryPage.parse(await response.json());
+    },
+    [albumId, filter.favorites, filter.by],
+  );
+
+  const loadMore = useCallback(async () => {
+    if (loadingRef.current || done) return;
+    loadingRef.current = true;
+    const generation = generationRef.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const page = await fetchPage(cursor ? { cursor } : {});
+      if (!page || generation !== generationRef.current) return;
       setPhotos((all) => [...all, ...page.photos]);
       setCursor(page.nextCursor);
       setDone(page.nextCursor === null);
@@ -95,7 +127,107 @@ export default function Gallery({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [cursor, done, albumId, filter.favorites, filter.by]);
+  }, [cursor, done, fetchPage]);
+
+  /** Scrolling back up after a jump: adds the next newer page above. */
+  const loadNewer = useCallback(async () => {
+    if (!newerCursor || loadingNewerRef.current || open) return;
+    loadingNewerRef.current = true;
+    const generation = generationRef.current;
+    try {
+      const page = await fetchPage({ newer: newerCursor });
+      if (!page || generation !== generationRef.current) return;
+      heightBeforePrependRef.current = document.documentElement.scrollHeight;
+      setPhotos((all) => [...page.photos, ...all]);
+      setNewerCursor(page.nextCursor);
+    } catch {
+      // Scrolling up again retries.
+    } finally {
+      loadingNewerRef.current = false;
+    }
+  }, [newerCursor, open, fetchPage]);
+
+  // Keep what's on screen in place when photos are added above it (Safari
+  // doesn't do this by itself).
+  useLayoutEffect(() => {
+    const before = heightBeforePrependRef.current;
+    if (before === null) return;
+    heightBeforePrependRef.current = null;
+    window.scrollBy(0, document.documentElement.scrollHeight - before);
+  }, [photos]);
+
+  /** Shows `year`: scrolls to it if loaded, else restarts the grid there. */
+  async function jumpTo(year: number) {
+    const loaded = gridRef.current?.querySelector<HTMLElement>(
+      `[data-year="${year}"]`,
+    );
+    if (loaded) {
+      loaded.scrollIntoView({ block: "start" });
+      return;
+    }
+    const generation = ++generationRef.current;
+    loadingRef.current = true;
+    setLoading(true);
+    setError(null);
+    try {
+      const page = await fetchPage({
+        cursor: cursorBefore(new Date(year + 1, 0, 1).getTime()),
+      });
+      if (!page || generation !== generationRef.current) return;
+      setPhotos(page.photos);
+      setCursor(page.nextCursor);
+      setDone(page.nextCursor === null);
+      setNewerCursor(page.photos[0] ? keyOf(page.photos[0]) : null);
+      requestAnimationFrame(() =>
+        gridRef.current?.scrollIntoView({ block: "start" }),
+      );
+    } catch {
+      setError("Couldn't load photos. Check your connection.");
+    } finally {
+      loadingRef.current = false;
+      setLoading(false);
+    }
+  }
+
+  // Load newer photos as the top of the grid comes back into view.
+  useEffect(() => {
+    const sentinel = topSentinelRef.current;
+    if (!sentinel || !newerCursor) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void loadNewer();
+      },
+      { rootMargin: "800px 0px" },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [loadNewer, newerCursor]);
+
+  // Which year is at the top of the screen, for the scrubber.
+  useEffect(() => {
+    if (years.length < 2) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const sections =
+        gridRef.current?.querySelectorAll<HTMLElement>("[data-year]") ?? [];
+      for (const section of sections) {
+        if (section.getBoundingClientRect().bottom > 80) {
+          setCurrentYear(Number(section.dataset.year));
+          return;
+        }
+      }
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [years.length, photos]);
 
   // Load the first page, then the next whenever the bottom comes into view.
   useEffect(() => {
@@ -272,75 +404,95 @@ export default function Gallery({
         )}
       </div>
       {empty && emptyState}
-      {byMonth(photos).map((group) => (
-        <section key={group.key} className="mt-4 first:mt-0">
-          <h2 className="sticky top-0 z-10 bg-canvas/90 px-1 pt-3 pb-2 backdrop-blur">
-            <span className="font-serif text-lg font-medium">
-              {group.month}
-            </span>{" "}
-            <span className="text-sm text-fg-muted">{group.year}</span>
-          </h2>
-          <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-6">
-            {group.items.map(({ photo, index }) => (
-              <li key={photo.id} className="relative">
-                <button
-                  type="button"
-                  onClick={() =>
-                    selecting ? toggle(photo.id) : openViewer(index)
-                  }
-                  className="block aspect-square w-full overflow-hidden rounded-[3px] bg-line"
-                  aria-label={
-                    selecting
-                      ? `Select ${photo.originalName}`
-                      : `Open ${photo.originalName}`
-                  }
-                  aria-pressed={selecting ? selected.has(photo.id) : undefined}
-                >
-                  {photo.hasThumb ? (
-                    <img
-                      src={`/api/photos/${photo.id}/thumb`}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className="size-full object-cover"
-                    />
-                  ) : (
+      <div ref={gridRef} className="scroll-mt-2">
+        <div ref={topSentinelRef} className="h-px" />
+        {newerCursor && (
+          <p className="py-4 text-center text-sm text-fg-muted">
+            Loading newer photos…
+          </p>
+        )}
+        {byMonth(photos).map((group) => (
+          <section
+            key={group.key}
+            data-year={group.year}
+            className="mt-4 scroll-mt-0 first:mt-0"
+          >
+            <h2 className="sticky top-0 z-10 bg-canvas/90 px-1 pt-3 pb-2 backdrop-blur">
+              <span className="font-serif text-lg font-medium">
+                {group.month}
+              </span>{" "}
+              <span className="text-sm text-fg-muted">{group.year}</span>
+            </h2>
+            <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-6">
+              {group.items.map(({ photo, index }) => (
+                <li key={photo.id} className="relative">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      selecting ? toggle(photo.id) : openViewer(index)
+                    }
+                    className="block aspect-square w-full overflow-hidden rounded-[3px] bg-line"
+                    aria-label={
+                      selecting
+                        ? `Select ${photo.originalName}`
+                        : `Open ${photo.originalName}`
+                    }
+                    aria-pressed={
+                      selecting ? selected.has(photo.id) : undefined
+                    }
+                  >
+                    {photo.hasThumb ? (
+                      <img
+                        src={`/api/photos/${photo.id}/thumb`}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      <span
+                        className="flex size-full items-center justify-center text-fg-muted/60"
+                        title={photo.originalName}
+                      >
+                        <PhotoGlyph />
+                      </span>
+                    )}
+                  </button>
+                  {photo.favorite && !selecting && (
                     <span
-                      className="flex size-full items-center justify-center text-fg-muted/60"
-                      title={photo.originalName}
+                      aria-label="Favorite"
+                      className="pointer-events-none absolute bottom-1 left-1.5 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)]"
                     >
-                      <PhotoGlyph />
+                      <Heart filled className="size-4" />
                     </span>
                   )}
-                </button>
-                {photo.favorite && !selecting && (
-                  <span
-                    aria-label="Favorite"
-                    className="pointer-events-none absolute bottom-1 left-1.5 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)]"
-                  >
-                    <Heart filled className="size-4" />
-                  </span>
-                )}
-                {selecting && (
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white text-xs font-bold text-white ${
-                      selected.has(photo.id) ? "bg-accent" : "bg-black/20"
-                    }`}
-                  >
-                    {selected.has(photo.id) ? "✓" : ""}
-                  </span>
-                )}
-                {selecting && selected.has(photo.id) && (
-                  <span className="pointer-events-none absolute inset-0 rounded-[3px] bg-white/25 ring-2 ring-accent ring-inset" />
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-
+                  {selecting && (
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white text-xs font-bold text-white ${
+                        selected.has(photo.id) ? "bg-accent" : "bg-black/20"
+                      }`}
+                    >
+                      {selected.has(photo.id) ? "✓" : ""}
+                    </span>
+                  )}
+                  {selecting && selected.has(photo.id) && (
+                    <span className="pointer-events-none absolute inset-0 rounded-[3px] bg-white/25 ring-2 ring-accent ring-inset" />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
       <div ref={sentinelRef} className="h-px" />
+      {years.length >= 2 && !selecting && (
+        <YearScrubber
+          years={years}
+          current={currentYear}
+          onJump={(year) => void jumpTo(year)}
+        />
+      )}
       {loading && (
         <p className="py-6 text-center text-sm text-fg-muted">Loading…</p>
       )}

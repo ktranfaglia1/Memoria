@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cursorBefore } from "@memoria/shared";
 import { dayOfYearOf, parseCursor, parseUserId } from "./gallery.ts";
 
 describe("parseCursor", () => {
@@ -38,5 +39,15 @@ describe("parseUserId", () => {
     expect(parseUserId("")).toBeNull();
     expect(parseUserId("a b")).toBeNull();
     expect(parseUserId("x".repeat(65))).toBeNull();
+  });
+});
+
+describe("cursorBefore", () => {
+  it("is a valid cursor just before the given time", () => {
+    const start2020 = Date.UTC(2020, 0, 1);
+    expect(parseCursor(cursorBefore(start2020))).toEqual({
+      date: start2020 - 1,
+      id: "zzzzzzzzzzzzzzzz",
+    });
   });
 });

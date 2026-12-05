@@ -80,15 +80,30 @@ export interface GalleryFilter {
  * One page of the library as `userId` sees it, newest first. Unfinished
  * uploads are left out.
  */
+/** Photos a filter keeps, as `userId` sees the library. */
+function filterConditions(
+  userId: string,
+  { albumId, favorites: onlyFavorites, uploadedBy }: GalleryFilter,
+) {
+  return [
+    ne(photos.status, "pending"),
+    albumId
+      ? sql`${photos.id} IN (SELECT ${albumPhotos.photoId} FROM ${albumPhotos} WHERE ${albumPhotos.albumId} = ${albumId})`
+      : undefined,
+    onlyFavorites
+      ? sql`${photos.id} IN (SELECT ${favorites.photoId} FROM ${favorites} WHERE ${favorites.userId} = ${userId})`
+      : undefined,
+    uploadedBy ? eq(photos.uploadedBy, uploadedBy) : undefined,
+  ];
+}
+
 export async function galleryPage(
   db: Db,
   userId: string,
   cursor: string | null,
   {
-    albumId,
-    favorites: onlyFavorites,
-    uploadedBy,
     limit = GALLERY_PAGE_SIZE,
+    ...filter
   }: GalleryFilter & { limit?: number } = {},
 ): Promise<GalleryPage> {
   const after = parseCursor(cursor);
@@ -98,14 +113,7 @@ export async function galleryPage(
     .leftJoin(users, eq(users.id, photos.uploadedBy))
     .where(
       and(
-        ne(photos.status, "pending"),
-        albumId
-          ? sql`${photos.id} IN (SELECT ${albumPhotos.photoId} FROM ${albumPhotos} WHERE ${albumPhotos.albumId} = ${albumId})`
-          : undefined,
-        onlyFavorites
-          ? sql`${photos.id} IN (SELECT ${favorites.photoId} FROM ${favorites} WHERE ${favorites.userId} = ${userId})`
-          : undefined,
-        uploadedBy ? eq(photos.uploadedBy, uploadedBy) : undefined,
+        ...filterConditions(userId, filter),
         after
           ? or(
               sql`${sortDate} < ${after.date}`,
@@ -127,6 +135,67 @@ export async function galleryPage(
     photos: page.map(toGalleryPhoto),
     nextCursor: rows.length > limit && last ? `${last.date}_${last.id}` : null,
   };
+}
+
+/**
+ * The page of photos just newer than `cursor` (the newest photo already
+ * shown), for scrolling back up after jumping to a year. Newest first, like
+ * galleryPage; `nextCursor` is non-null while there are newer photos still.
+ */
+export async function galleryNewer(
+  db: Db,
+  userId: string,
+  cursor: string,
+  {
+    limit = GALLERY_PAGE_SIZE,
+    ...filter
+  }: GalleryFilter & { limit?: number } = {},
+): Promise<GalleryPage> {
+  const before = parseCursor(cursor);
+  if (!before) return { photos: [], nextCursor: null };
+  const rows = await db
+    .select(photoColumns(userId))
+    .from(photos)
+    .leftJoin(users, eq(users.id, photos.uploadedBy))
+    .where(
+      and(
+        ...filterConditions(userId, filter),
+        or(
+          sql`${sortDate} > ${before.date}`,
+          and(
+            sql`${sortDate} = ${before.date}`,
+            sql`${photos.id} > ${before.id}`,
+          ),
+        ),
+      ),
+    )
+    .orderBy(sortDate, photos.id)
+    .limit(limit + 1)
+    .all();
+  const page = rows.slice(0, limit).reverse();
+  const newest = page[0];
+  return {
+    photos: page.map(toGalleryPhoto),
+    nextCursor:
+      rows.length > limit && newest ? `${newest.date}_${newest.id}` : null,
+  };
+}
+
+/** Years that have photos under a filter, newest first, for the scrubber. */
+export async function galleryYears(
+  db: Db,
+  userId: string,
+  filter: GalleryFilter = {},
+): Promise<number[]> {
+  const year = sql<number>`cast(strftime('%Y', ${sortDate} / 1000, 'unixepoch') as integer)`;
+  const rows = await db
+    .select({ year })
+    .from(photos)
+    .where(and(...filterConditions(userId, filter)))
+    .groupBy(year)
+    .orderBy(desc(year))
+    .all();
+  return rows.map((row) => row.year);
 }
 
 /** Days either side of today that still count as "this week". */

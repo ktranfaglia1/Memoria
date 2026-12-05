@@ -6,10 +6,14 @@ import AlbumHeader from "../../components/AlbumHeader.tsx";
 import Gallery from "../../components/Gallery.tsx";
 import { getAlbum } from "../../lib/server/albums.ts";
 import { db } from "../../lib/server/db.ts";
+import { galleryYears } from "../../lib/server/gallery.ts";
 
 const id = PhotoId.safeParse(Astro.params.id);
 const album = id.success ? await getAlbum(db, id.data) : null;
 if (!album) return new Response("Album not found", { status: 404 });
+const years = await galleryYears(db, Astro.locals.user!.id, {
+  albumId: album.id,
+});
 ---
 
 <BaseLayout title={`${album.name} · Memoria`}>
@@ -18,6 +22,6 @@ if (!album) return new Response("Album not found", { status: 404 });
       <AppHeader current="albums" />
     </div>
     <AlbumHeader client:load album={album} />
-    <Gallery client:load albumId={album.id} />
+    <Gallery client:load albumId={album.id} years={years} />
   </main>
 </BaseLayout>

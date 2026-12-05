@@ -75,6 +75,15 @@ export const GalleryPage = z.object({
 });
 export type GalleryPage = z.infer<typeof GalleryPage>;
 
+/**
+ * A gallery cursor that starts at the newest photo before `time` (ms), for
+ * jumping to a year: pass the first millisecond of the following year. The
+ * id part sorts above every photo id, so photos at `time - 1` are included.
+ */
+export function cursorBefore(time: number): string {
+  return `${time - 1}_zzzzzzzzzzzzzzzz`;
+}
+
 // ── Albums (browser → API) ───────────────────────────────────────────────
 
 export const AlbumName = z.string().trim().min(1).max(80);
