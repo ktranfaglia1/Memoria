@@ -63,6 +63,8 @@ export const GalleryPhoto = z.object({
   contentType: z.string(),
   originalName: z.string(),
   uploadedBy: z.string().nullable(),
+  /** The signed-in person has hearted it (favorites are per person). */
+  favorite: z.boolean(),
 });
 export type GalleryPhoto = z.infer<typeof GalleryPhoto>;
 

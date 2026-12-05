@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GalleryPage, type GalleryPhoto } from "@memoria/shared";
 import { changeAlbumPhotos, updateAlbum } from "../lib/client/albums.ts";
+import { setFavorite } from "../lib/client/favorites.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
+import Heart from "./Heart.tsx";
 import Viewer from "./Viewer.tsx";
 
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long" });
@@ -36,9 +38,20 @@ interface Props {
   albumId?: string;
   /** Photos from around this date in earlier years, shown above the grid. */
   memories?: GalleryPhoto[];
+  /** The main library's filter, from the page URL (`?show=favorites`, `?by=`). */
+  filter?: { favorites?: boolean; by?: string };
+  /** People who have uploaded photos, for the "Added by" chips. */
+  people?: { id: string; name: string }[];
 }
 
-export default function Gallery({ albumId, memories = [] }: Props) {
+export default function Gallery({
+  albumId,
+  memories: initialMemories = [],
+  filter = {},
+  people = [],
+}: Props) {
+  const [memories, setMemories] = useState(initialMemories);
+  const filtered = Boolean(filter.favorites || filter.by);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState(false);
@@ -64,6 +77,8 @@ export default function Gallery({ albumId, memories = [] }: Props) {
       const query = new URLSearchParams();
       if (cursor) query.set("cursor", cursor);
       if (albumId) query.set("album", albumId);
+      if (filter.favorites) query.set("favorites", "1");
+      if (filter.by) query.set("by", filter.by);
       const response = await fetch(`/api/photos?${query}`);
       if (response.status === 401) {
         window.location.href = "/sign-in";
@@ -80,7 +95,7 @@ export default function Gallery({ albumId, memories = [] }: Props) {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [cursor, done, albumId]);
+  }, [cursor, done, albumId, filter.favorites, filter.by]);
 
   // Load the first page, then the next whenever the bottom comes into view.
   useEffect(() => {
@@ -148,6 +163,23 @@ export default function Gallery({ albumId, memories = [] }: Props) {
     }
   }
 
+  /** Hearts or un-hearts a photo right away; puts it back if saving fails. */
+  async function toggleFavorite(id: string, favorite: boolean) {
+    const apply = (value: boolean) => {
+      const update = (list: GalleryPhoto[]) =>
+        list.map((p) => (p.id === id ? { ...p, favorite: value } : p));
+      setPhotos(update);
+      setMemories(update);
+    };
+    apply(favorite);
+    try {
+      await setFavorite(id, favorite);
+    } catch {
+      apply(!favorite);
+      flash("Couldn't save that. Check your connection and try again.");
+    }
+  }
+
   async function setCover() {
     if (!albumId || selected.size !== 1) return;
     try {
@@ -161,45 +193,57 @@ export default function Gallery({ albumId, memories = [] }: Props) {
 
   const viewing = open?.list === "memories" ? memories : photos;
 
-  if (done && photos.length === 0) {
-    return albumId ? (
-      <div className="mt-16 text-center">
-        <p className="font-serif text-xl">Nothing in this album yet.</p>
-        <p className="mt-2 text-sm text-fg-muted">
-          In Photos, tap Select, choose photos, then Add to album.
-        </p>
-        <a
-          href="/"
-          className="mt-4 inline-block rounded-xl bg-accent px-5 py-3 font-semibold text-on-accent"
-        >
-          Go to Photos
-        </a>
-      </div>
-    ) : (
-      <div className="mt-16 text-center">
-        <p className="font-serif text-xl">The first photos go here.</p>
-        <p className="mt-2 text-sm text-fg-muted">
-          Add some from your phone and everyone will see them.
-        </p>
-        <a
-          href="/upload"
-          className="mt-4 inline-block rounded-xl bg-accent px-5 py-3 font-semibold text-on-accent"
-        >
-          Upload photos
-        </a>
-      </div>
-    );
-  }
+  const empty = done && photos.length === 0;
+  const emptyState = albumId ? (
+    <div className="mt-16 text-center">
+      <p className="font-serif text-xl">Nothing in this album yet.</p>
+      <p className="mt-2 text-sm text-fg-muted">
+        In Photos, tap Select, choose photos, then Add to album.
+      </p>
+      <a
+        href="/"
+        className="mt-4 inline-block rounded-xl bg-accent px-5 py-3 font-semibold text-on-accent"
+      >
+        Go to Photos
+      </a>
+    </div>
+  ) : filter.favorites ? (
+    <div className="mt-16 text-center">
+      <p className="font-serif text-xl">No favorites yet.</p>
+      <p className="mx-auto mt-2 max-w-xs text-sm text-fg-muted">
+        Open a photo and tap the heart to keep it here. Only you see your
+        favorites.
+      </p>
+    </div>
+  ) : filtered ? (
+    <p className="mt-16 text-center font-serif text-xl">No photos here.</p>
+  ) : (
+    <div className="mt-16 text-center">
+      <p className="font-serif text-xl">The first photos go here.</p>
+      <p className="mt-2 text-sm text-fg-muted">
+        Add some from your phone and everyone will see them.
+      </p>
+      <a
+        href="/upload"
+        className="mt-4 inline-block rounded-xl bg-accent px-5 py-3 font-semibold text-on-accent"
+      >
+        Upload photos
+      </a>
+    </div>
+  );
 
   return (
     <>
-      {memories.length > 0 && !albumId && (
+      {memories.length > 0 && !albumId && !filtered && (
         <Memories
           photos={memories}
           onOpen={(index) => openViewer(index, "memories")}
         />
       )}
       <div className="mt-4 flex items-center justify-end gap-4 px-1 text-sm">
+        {!albumId && !selecting && (photos.length > 0 || filtered) && (
+          <FilterChips filter={filter} people={people} />
+        )}
         {selecting ? (
           <>
             <span className="mr-auto text-fg-muted" aria-live="polite">
@@ -227,6 +271,7 @@ export default function Gallery({ albumId, memories = [] }: Props) {
           )
         )}
       </div>
+      {empty && emptyState}
       {byMonth(photos).map((group) => (
         <section key={group.key} className="mt-4 first:mt-0">
           <h2 className="sticky top-0 z-10 bg-canvas/90 px-1 pt-3 pb-2 backdrop-blur">
@@ -268,6 +313,14 @@ export default function Gallery({ albumId, memories = [] }: Props) {
                     </span>
                   )}
                 </button>
+                {photo.favorite && !selecting && (
+                  <span
+                    aria-label="Favorite"
+                    className="pointer-events-none absolute bottom-1 left-1.5 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)]"
+                  >
+                    <Heart filled className="size-4" />
+                  </span>
+                )}
                 {selecting && (
                   <span
                     aria-hidden="true"
@@ -366,6 +419,9 @@ export default function Gallery({ albumId, memories = [] }: Props) {
             }
           }}
           onClose={closeViewer}
+          onFavorite={(photo, favorite) =>
+            void toggleFavorite(photo.id, favorite)
+          }
         />
       )}
     </>
@@ -437,5 +493,55 @@ function Memories({
         ))}
       </ul>
     </section>
+  );
+}
+
+/** All · Favorites · one chip per person who has added photos. */
+function FilterChips({
+  filter,
+  people,
+}: {
+  filter: { favorites?: boolean; by?: string };
+  people: { id: string; name: string }[];
+}) {
+  const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+  const chips = [
+    { href: "/", label: "All", active: !filter.favorites && !filter.by },
+    {
+      href: "/?show=favorites",
+      label: "Favorites",
+      active: Boolean(filter.favorites),
+    },
+    // Only worth offering once more than one person adds photos.
+    ...(people.length > 1
+      ? people.map((person) => ({
+          href: `/?by=${encodeURIComponent(person.id)}`,
+          label: `By ${firstName(person.name)}`,
+          title: `Added by ${person.name}`,
+          active: filter.by === person.id,
+        }))
+      : []),
+  ];
+  return (
+    <nav
+      aria-label="Show"
+      className="mr-auto -ml-1 flex min-w-0 gap-1.5 overflow-x-auto py-0.5 pl-1"
+    >
+      {chips.map((chip) => (
+        <a
+          key={chip.href}
+          href={chip.href}
+          title={"title" in chip ? chip.title : undefined}
+          aria-current={chip.active ? "page" : undefined}
+          className={`shrink-0 rounded-full border px-3 py-1 ${
+            chip.active
+              ? "border-transparent bg-accent-soft font-medium text-fg"
+              : "border-line text-fg-muted hover:text-fg"
+          }`}
+        >
+          {chip.label}
+        </a>
+      ))}
+    </nav>
   );
 }

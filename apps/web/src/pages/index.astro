@@ -4,10 +4,23 @@ import AppHeader from "../components/AppHeader.astro";
 import Gallery from "../components/Gallery.tsx";
 import InstallHint from "../components/InstallHint.tsx";
 import { db } from "../lib/server/db.ts";
-import { librarySpan, onThisDay } from "../lib/server/gallery.ts";
+import {
+  librarySpan,
+  onThisDay,
+  parseUserId,
+  uploaders,
+} from "../lib/server/gallery.ts";
 
 const user = Astro.locals.user!;
-const [span, memories] = await Promise.all([librarySpan(db), onThisDay(db)]);
+const filter = {
+  favorites: Astro.url.searchParams.get("show") === "favorites",
+  by: parseUserId(Astro.url.searchParams.get("by")) ?? undefined,
+};
+const [span, memories, people] = await Promise.all([
+  librarySpan(db),
+  onThisDay(db, user.id),
+  uploaders(db),
+]);
 
 // The household is in New York; the Worker's clock is UTC.
 const hour = Number(
@@ -49,6 +62,6 @@ const summary =
         {summary && <p class="text-fg-muted mt-1 text-sm">{summary}</p>}
       </div>
     </div>
-    <Gallery client:load memories={memories} />
+    <Gallery client:load memories={memories} filter={filter} people={people} />
   </main>
 </BaseLayout>

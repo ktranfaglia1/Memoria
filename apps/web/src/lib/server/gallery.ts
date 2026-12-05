@@ -1,15 +1,15 @@
 import type { GalleryPage, GalleryPhoto } from "@memoria/shared";
 import { and, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
-import { albumPhotos, photos, users } from "./schema.ts";
+import { albumPhotos, favorites, photos, users } from "./schema.ts";
 
 export const GALLERY_PAGE_SIZE = 120;
 
 /** The gallery's sort key: date taken, else when it was uploaded. */
 const sortDate = sql<number>`coalesce(${photos.takenAt}, ${photos.uploadedAt}, ${photos.createdAt})`;
 
-/** The columns behind a GalleryPhoto. */
-const photoColumns = {
+/** The columns behind a GalleryPhoto, as seen by `userId`. */
+const photoColumns = (userId: string) => ({
   id: photos.id,
   date: sortDate,
   takenAt: photos.takenAt,
@@ -22,7 +22,8 @@ const photoColumns = {
   contentType: photos.contentType,
   originalName: photos.originalName,
   uploadedBy: users.name,
-};
+  favorite: sql<number>`exists (SELECT 1 FROM ${favorites} WHERE ${favorites.userId} = ${userId} AND ${favorites.photoId} = ${photos.id})`,
+});
 
 interface PhotoRow {
   id: string;
@@ -37,6 +38,7 @@ interface PhotoRow {
   contentType: string;
   originalName: string;
   uploadedBy: string | null;
+  favorite: number | boolean;
 }
 
 function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
@@ -53,6 +55,7 @@ function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
     contentType: row.contentType,
     originalName: row.originalName,
     uploadedBy: row.uploadedBy,
+    favorite: Boolean(row.favorite),
   };
 }
 
@@ -64,18 +67,33 @@ export function parseCursor(
   return match ? { date: Number(match[1]), id: match[2]! } : null;
 }
 
-/** One page of the library, newest first. Unfinished uploads are left out. */
+export interface GalleryFilter {
+  /** Only this album's photos. */
+  albumId?: string;
+  /** Only photos the viewer has hearted. */
+  favorites?: boolean;
+  /** Only photos this person uploaded (a user id). */
+  uploadedBy?: string;
+}
+
+/**
+ * One page of the library as `userId` sees it, newest first. Unfinished
+ * uploads are left out.
+ */
 export async function galleryPage(
   db: Db,
+  userId: string,
   cursor: string | null,
   {
     albumId,
+    favorites: onlyFavorites,
+    uploadedBy,
     limit = GALLERY_PAGE_SIZE,
-  }: { albumId?: string; limit?: number } = {},
+  }: GalleryFilter & { limit?: number } = {},
 ): Promise<GalleryPage> {
   const after = parseCursor(cursor);
   const rows = await db
-    .select(photoColumns)
+    .select(photoColumns(userId))
     .from(photos)
     .leftJoin(users, eq(users.id, photos.uploadedBy))
     .where(
@@ -84,6 +102,10 @@ export async function galleryPage(
         albumId
           ? sql`${photos.id} IN (SELECT ${albumPhotos.photoId} FROM ${albumPhotos} WHERE ${albumPhotos.albumId} = ${albumId})`
           : undefined,
+        onlyFavorites
+          ? sql`${photos.id} IN (SELECT ${favorites.photoId} FROM ${favorites} WHERE ${favorites.userId} = ${userId})`
+          : undefined,
+        uploadedBy ? eq(photos.uploadedBy, uploadedBy) : undefined,
         after
           ? or(
               sql`${sortDate} < ${after.date}`,
@@ -117,6 +139,7 @@ export const ON_THIS_DAY_WINDOW = 3;
  */
 export async function onThisDay(
   db: Db,
+  userId: string,
   now: Date = new Date(),
   limit = 24,
 ): Promise<GalleryPhoto[]> {
@@ -128,7 +151,7 @@ export async function onThisDay(
   const takenYear = sql<number>`cast(strftime('%Y', ${photos.takenAt} / 1000, 'unixepoch') as integer)`;
 
   const rows = await db
-    .select(photoColumns)
+    .select(photoColumns(userId))
     .from(photos)
     .leftJoin(users, eq(users.id, photos.uploadedBy))
     .where(
@@ -173,4 +196,49 @@ export async function librarySpan(
     count: row?.count ?? 0,
     since: row?.oldest == null ? null : new Date(row.oldest).getUTCFullYear(),
   };
+}
+
+/** People who have uploaded at least one photo, for the "Added by" filter. */
+export async function uploaders(
+  db: Db,
+): Promise<{ id: string; name: string }[]> {
+  return db
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .where(
+      sql`exists (SELECT 1 FROM ${photos} WHERE ${photos.uploadedBy} = ${users.id} AND ${photos.status} != 'pending')`,
+    )
+    .orderBy(users.name)
+    .all();
+}
+
+/** Hearts or un-hearts a photo for one person. False if the photo doesn't exist. */
+export async function setFavorite(
+  db: Db,
+  userId: string,
+  photoId: string,
+  favorite: boolean,
+): Promise<boolean> {
+  const photo = await db
+    .select({ id: photos.id })
+    .from(photos)
+    .where(and(eq(photos.id, photoId), ne(photos.status, "pending")))
+    .get();
+  if (!photo) return false;
+  if (favorite) {
+    await db
+      .insert(favorites)
+      .values({ userId, photoId, createdAt: Date.now() })
+      .onConflictDoNothing();
+  } else {
+    await db
+      .delete(favorites)
+      .where(and(eq(favorites.userId, userId), eq(favorites.photoId, photoId)));
+  }
+  return true;
+}
+
+/** A user id from a query string (Better Auth ids are short URL-safe strings). */
+export function parseUserId(value: string | null): string | null {
+  return value && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null;
 }

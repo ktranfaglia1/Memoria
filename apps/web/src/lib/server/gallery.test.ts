@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayOfYearOf, parseCursor } from "./gallery.ts";
+import { dayOfYearOf, parseCursor, parseUserId } from "./gallery.ts";
 
 describe("parseCursor", () => {
   it("reads the date and id of the last photo", () => {
@@ -26,5 +26,17 @@ describe("dayOfYearOf", () => {
     expect(dayOfYearOf(new Date("2026-01-01T12:00:00Z"))).toBe(1);
     expect(dayOfYearOf(new Date("2026-12-31T00:00:00Z"))).toBe(365);
     expect(dayOfYearOf(new Date("2024-12-31T23:59:00Z"))).toBe(366);
+  });
+});
+
+describe("parseUserId", () => {
+  it("accepts URL-safe ids", () => {
+    expect(parseUserId("aZ09_-x")).toBe("aZ09_-x");
+  });
+  it("rejects anything else", () => {
+    expect(parseUserId(null)).toBeNull();
+    expect(parseUserId("")).toBeNull();
+    expect(parseUserId("a b")).toBeNull();
+    expect(parseUserId("x".repeat(65))).toBeNull();
   });
 });

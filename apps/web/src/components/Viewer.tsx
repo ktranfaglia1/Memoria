@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { GalleryPhoto } from "@memoria/shared";
+import Heart from "./Heart.tsx";
 
 interface Props {
   photos: GalleryPhoto[];
   index: number;
   onIndex: (index: number) => void;
   onClose: () => void;
+  onFavorite: (photo: GalleryPhoto, favorite: boolean) => void;
 }
 
 const dateFormat = new Intl.DateTimeFormat("en-US", {
@@ -33,7 +35,13 @@ function imageUrl(photo: GalleryPhoto): string | null {
 }
 
 /** Full-screen photo viewer: swipe or arrow keys to move, swipe down or Esc to close. */
-export default function Viewer({ photos, index, onIndex, onClose }: Props) {
+export default function Viewer({
+  photos,
+  index,
+  onIndex,
+  onClose,
+  onFavorite,
+}: Props) {
   const photo = photos[index]!;
   const [loaded, setLoaded] = useState(false);
   const [showInfo, setShowInfo] = useState(true);
@@ -156,7 +164,22 @@ export default function Viewer({ photos, index, onIndex, onClose }: Props) {
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
           >
-            <p className="font-serif text-lg font-medium">{date}</p>
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-serif text-lg font-medium">{date}</p>
+              <button
+                type="button"
+                onClick={() => onFavorite(photo, !photo.favorite)}
+                aria-pressed={photo.favorite}
+                aria-label={
+                  photo.favorite ? "Remove from favorites" : "Add to favorites"
+                }
+                className={`-m-2 rounded-full p-2 transition-transform active:scale-90 ${
+                  photo.favorite ? "text-heart" : "text-white"
+                }`}
+              >
+                <Heart filled={photo.favorite} className="size-7" />
+              </button>
+            </div>
             <p className="text-white/70">
               {photo.uploadedBy ? `Added by ${photo.uploadedBy}` : ""}
               {photo.onDrive

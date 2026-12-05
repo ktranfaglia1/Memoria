@@ -21,6 +21,8 @@
   /* Fixed colours for the photo viewer, the same in light and dark mode. */
   --color-black: #000000;
   --color-white: #ffffff;
+  /* A favorite's heart on a photo. */
+  --color-heart: #f08a7a;
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "Fraunces Variable", ui-serif, Georgia, serif;
