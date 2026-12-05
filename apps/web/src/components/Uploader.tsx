@@ -329,7 +329,7 @@ export default function Uploader() {
         type="button"
         disabled={busy}
         onClick={() => inputRef.current?.click()}
-        className="w-full rounded-xl bg-accent px-5 py-4 text-lg font-semibold text-canvas disabled:opacity-60"
+        className="w-full rounded-xl bg-accent px-5 py-4 text-lg font-semibold text-on-accent disabled:opacity-60"
       >
         {busy ? "Uploading… keep this screen open" : "Choose photos"}
       </button>

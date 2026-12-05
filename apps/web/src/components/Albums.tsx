@@ -9,38 +9,61 @@ export default function Albums({ albums }: { albums: Album[] }) {
 
   return (
     <>
-      <div className="mt-6 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Albums</h1>
+      <div className="mt-7 flex items-center justify-between">
+        <h1 className="font-serif text-3xl font-medium">Albums</h1>
         <button
           type="button"
           onClick={() => setNaming(true)}
-          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-canvas"
+          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent"
         >
           New album
         </button>
       </div>
 
       {albums.length === 0 ? (
-        <p className="mt-10 text-center text-fg-muted">
-          No albums yet. Create one here, or in Photos tap Select, choose
-          photos, then Add to album.
-        </p>
+        <div className="mt-14 text-center">
+          <p className="font-serif text-xl">No albums yet.</p>
+          <p className="mx-auto mt-2 max-w-xs text-sm text-fg-muted">
+            Gather photos from a trip, a birthday or a season. Create one here,
+            or in Photos tap Select, choose photos, then Add to album.
+          </p>
+        </div>
       ) : (
-        <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+        <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-8 px-1 sm:grid-cols-3 md:grid-cols-4">
           {albums.map((album) => (
             <li key={album.id}>
-              <a href={`/albums/${album.id}`} className="block">
-                <span className="block aspect-square overflow-hidden rounded-xl bg-line">
-                  {album.coverPhotoId && (
-                    <img
-                      src={`/api/photos/${album.coverPhotoId}/thumb`}
-                      alt=""
-                      loading="lazy"
-                      className="size-full object-cover"
-                    />
-                  )}
+              <a href={`/albums/${album.id}`} className="group block">
+                <span
+                  className={`block ${album.photoCount > 1 ? "print-stack" : ""}`}
+                >
+                  <span className="block print transition-transform group-hover:-translate-y-0.5">
+                    {album.coverPhotoId ? (
+                      <img
+                        src={`/api/photos/${album.coverPhotoId}/thumb`}
+                        alt=""
+                        loading="lazy"
+                        className="aspect-square w-full rounded-[2px] object-cover"
+                      />
+                    ) : (
+                      <span className="flex aspect-square w-full items-center justify-center rounded-[2px] bg-line/60 text-fg-muted/60">
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="size-8"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="6.5" y="7.5" width="14" height="12" rx="2" />
+                          <path d="M3.5 15.5V6a2 2 0 0 1 2-2h11" />
+                        </svg>
+                      </span>
+                    )}
+                  </span>
                 </span>
-                <span className="mt-2 block truncate font-medium">
+                <span className="mt-3 block truncate font-serif text-lg leading-tight font-medium">
                   {album.name}
                 </span>
                 <span className="text-sm text-fg-muted">

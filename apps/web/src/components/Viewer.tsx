@@ -156,7 +156,7 @@ export default function Viewer({ photos, index, onIndex, onClose }: Props) {
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
           >
-            <p className="font-medium">{date}</p>
+            <p className="font-serif text-lg font-medium">{date}</p>
             <p className="text-white/70">
               {photo.uploadedBy ? `Added by ${photo.uploadedBy}` : ""}
               {photo.onDrive

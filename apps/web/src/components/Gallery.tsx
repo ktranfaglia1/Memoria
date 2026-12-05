@@ -4,22 +4,29 @@ import { changeAlbumPhotos, updateAlbum } from "../lib/client/albums.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
 import Viewer from "./Viewer.tsx";
 
-const monthFormat = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  year: "numeric",
-});
+const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long" });
 
 /** Photos grouped under month headings, in the order given (newest first). */
 function byMonth(photos: GalleryPhoto[]) {
   const groups: {
-    label: string;
+    key: string;
+    month: string;
+    year: number;
     items: { photo: GalleryPhoto; index: number }[];
   }[] = [];
   photos.forEach((photo, index) => {
-    const label = monthFormat.format(photo.date);
+    const date = new Date(photo.date);
+    const key = `${date.getFullYear()}-${date.getMonth()}`;
     const group = groups.at(-1);
-    if (group?.label === label) group.items.push({ photo, index });
-    else groups.push({ label, items: [{ photo, index }] });
+    if (group?.key === key) group.items.push({ photo, index });
+    else {
+      groups.push({
+        key,
+        month: monthFormat.format(date),
+        year: date.getFullYear(),
+        items: [{ photo, index }],
+      });
+    }
   });
   return groups;
 }
@@ -27,9 +34,11 @@ function byMonth(photos: GalleryPhoto[]) {
 interface Props {
   /** Show only this album's photos, with album actions instead of "Add to album". */
   albumId?: string;
+  /** Photos from around this date in earlier years, shown above the grid. */
+  memories?: GalleryPhoto[];
 }
 
-export default function Gallery({ albumId }: Props) {
+export default function Gallery({ albumId, memories = [] }: Props) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState(false);
@@ -39,7 +48,10 @@ export default function Gallery({ albumId }: Props) {
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<{
+    list: "all" | "memories";
+    index: number;
+  } | null>(null);
   const loadingRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
@@ -91,9 +103,9 @@ export default function Gallery({ albumId }: Props) {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  function openViewer(index: number) {
+  function openViewer(index: number, list: "all" | "memories" = "all") {
     history.pushState({ viewer: true }, "");
-    setOpen(index);
+    setOpen({ list, index });
   }
   function closeViewer() {
     if (history.state?.viewer) history.back();
@@ -147,26 +159,31 @@ export default function Gallery({ albumId }: Props) {
     }
   }
 
+  const viewing = open?.list === "memories" ? memories : photos;
+
   if (done && photos.length === 0) {
     return albumId ? (
       <div className="mt-16 text-center">
-        <p className="text-lg">This album is empty.</p>
+        <p className="font-serif text-xl">Nothing in this album yet.</p>
         <p className="mt-2 text-sm text-fg-muted">
           In Photos, tap Select, choose photos, then Add to album.
         </p>
         <a
           href="/"
-          className="mt-4 inline-block rounded-xl bg-accent px-5 py-3 font-semibold text-canvas"
+          className="mt-4 inline-block rounded-xl bg-accent px-5 py-3 font-semibold text-on-accent"
         >
           Go to Photos
         </a>
       </div>
     ) : (
       <div className="mt-16 text-center">
-        <p className="text-lg">No photos yet.</p>
+        <p className="font-serif text-xl">The first photos go here.</p>
+        <p className="mt-2 text-sm text-fg-muted">
+          Add some from your phone and everyone will see them.
+        </p>
         <a
           href="/upload"
-          className="mt-4 inline-block rounded-xl bg-accent px-5 py-3 font-semibold text-canvas"
+          className="mt-4 inline-block rounded-xl bg-accent px-5 py-3 font-semibold text-on-accent"
         >
           Upload photos
         </a>
@@ -176,6 +193,12 @@ export default function Gallery({ albumId }: Props) {
 
   return (
     <>
+      {memories.length > 0 && !albumId && (
+        <Memories
+          photos={memories}
+          onOpen={(index) => openViewer(index, "memories")}
+        />
+      )}
       <div className="mt-4 flex items-center justify-end gap-4 px-1 text-sm">
         {selecting ? (
           <>
@@ -205,11 +228,14 @@ export default function Gallery({ albumId }: Props) {
         )}
       </div>
       {byMonth(photos).map((group) => (
-        <section key={group.label} className="mt-6 first:mt-2">
-          <h2 className="sticky top-0 z-10 bg-canvas/90 px-1 py-2 text-sm font-semibold backdrop-blur">
-            {group.label}
+        <section key={group.key} className="mt-4 first:mt-0">
+          <h2 className="sticky top-0 z-10 bg-canvas/90 px-1 pt-3 pb-2 backdrop-blur">
+            <span className="font-serif text-lg font-medium">
+              {group.month}
+            </span>{" "}
+            <span className="text-sm text-fg-muted">{group.year}</span>
           </h2>
-          <ul className="grid grid-cols-3 gap-0.5 sm:grid-cols-4 md:grid-cols-6">
+          <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-6">
             {group.items.map(({ photo, index }) => (
               <li key={photo.id} className="relative">
                 <button
@@ -217,7 +243,7 @@ export default function Gallery({ albumId }: Props) {
                   onClick={() =>
                     selecting ? toggle(photo.id) : openViewer(index)
                   }
-                  className="block aspect-square w-full overflow-hidden bg-line"
+                  className="block aspect-square w-full overflow-hidden rounded-[3px] bg-line"
                   aria-label={
                     selecting
                       ? `Select ${photo.originalName}`
@@ -234,8 +260,11 @@ export default function Gallery({ albumId }: Props) {
                       className="size-full object-cover"
                     />
                   ) : (
-                    <span className="flex size-full items-center justify-center p-1 text-center text-[10px] break-all text-fg-muted">
-                      {photo.originalName}
+                    <span
+                      className="flex size-full items-center justify-center text-fg-muted/60"
+                      title={photo.originalName}
+                    >
+                      <PhotoGlyph />
                     </span>
                   )}
                 </button>
@@ -250,7 +279,7 @@ export default function Gallery({ albumId }: Props) {
                   </span>
                 )}
                 {selecting && selected.has(photo.id) && (
-                  <span className="pointer-events-none absolute inset-0 bg-white/25" />
+                  <span className="pointer-events-none absolute inset-0 rounded-[3px] bg-white/25 ring-2 ring-accent ring-inset" />
                 )}
               </li>
             ))}
@@ -320,23 +349,93 @@ export default function Gallery({ albumId }: Props) {
       {toast && (
         <p
           role="status"
-          className="fixed inset-x-4 bottom-20 z-50 mx-auto max-w-sm rounded-lg bg-fg px-4 py-3 text-center text-sm text-canvas shadow-lg"
+          className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-sm rounded-lg bg-fg px-4 py-3 text-center text-sm text-canvas shadow-lg sm:bottom-8"
         >
           {toast}
         </p>
       )}
 
-      {open !== null && photos[open] && (
+      {open !== null && viewing[open.index] && (
         <Viewer
-          photos={photos}
-          index={open}
+          photos={viewing}
+          index={open.index}
           onIndex={(index) => {
-            setOpen(index);
-            if (index >= photos.length - 3 && !done) void loadMore();
+            setOpen({ list: open.list, index });
+            if (open.list === "all" && index >= photos.length - 3 && !done) {
+              void loadMore();
+            }
           }}
           onClose={closeViewer}
         />
       )}
     </>
+  );
+}
+
+function PhotoGlyph() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-7"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+      <path d="M3.5 16l4.5-4.5 4 4 2.5-2.5 6 6" />
+      <circle cx="15.5" cy="9.5" r="1.5" />
+    </svg>
+  );
+}
+
+/** "This week, years ago": a row of small prints above the grid. */
+function Memories({
+  photos,
+  onOpen,
+}: {
+  photos: GalleryPhoto[];
+  onOpen: (index: number) => void;
+}) {
+  const thisYear = new Date().getFullYear();
+  const yearsAgo = (photo: GalleryPhoto) => {
+    const n = thisYear - new Date(photo.date).getFullYear();
+    return n === 1 ? "A year ago" : `${n} years ago`;
+  };
+  return (
+    <section className="mt-6" aria-labelledby="memories-heading">
+      <h2 id="memories-heading" className="px-1 font-serif text-lg font-medium">
+        On this day
+      </h2>
+      <ul className="-mx-2 mt-1 flex snap-x gap-4 overflow-x-auto px-3 pt-3 pb-4 sm:mx-0 sm:px-1">
+        {photos.map((photo, index) => (
+          <li
+            key={photo.id}
+            className="shrink-0 snap-start"
+            style={{ rotate: `${index % 2 === 0 ? -1.2 : 1}deg` }}
+          >
+            <button
+              type="button"
+              onClick={() => onOpen(index)}
+              className="block w-32 print sm:w-36"
+              aria-label={`Open a photo from ${yearsAgo(photo).toLowerCase()}`}
+            >
+              <img
+                src={`/api/photos/${photo.id}/thumb`}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="aspect-square w-full rounded-[2px] object-cover"
+              />
+              <span className="block pt-1.5 pb-0.5 text-center text-xs text-fg-muted">
+                {yearsAgo(photo)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

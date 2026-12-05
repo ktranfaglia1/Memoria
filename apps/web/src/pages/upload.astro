@@ -7,50 +7,58 @@ import { librarySummary } from "../lib/server/library.ts";
 
 const summary = await librarySummary(db);
 
-const gb = (bytes: number) =>
-  (bytes / 1024 ** 3).toFixed(bytes < 1024 ** 3 ? 2 : 1);
-const lastSync = summary.agentLastSeen
+// A weekday reads well for the last few days; older than that, a date.
+const lastSeen = summary.agentLastSeen;
+const recent =
+  lastSeen !== null && Date.now() - lastSeen < 6 * 24 * 60 * 60 * 1000;
+const lastSync = lastSeen
   ? new Intl.DateTimeFormat("en-US", {
-      dateStyle: "medium",
-      timeStyle: "short",
+      ...(recent
+        ? { weekday: "long", hour: "numeric", minute: "2-digit" }
+        : { month: "short", day: "numeric" }),
       timeZone: "America/New_York",
-    }).format(summary.agentLastSeen)
-  : "never";
+    }).format(lastSeen)
+  : null;
+const waiting = summary.inCloud;
+const status =
+  waiting > 0
+    ? `${waiting} photo${waiting === 1 ? " is" : "s are"} waiting to be saved on the home computer. ${waiting === 1 ? "It's" : "They're"} safe here until then.`
+    : summary.onDrive > 0
+      ? "Every photo is saved on the home computer."
+      : null;
 ---
 
 <BaseLayout title="Upload · Memoria">
-  <main class="mx-auto max-w-xl px-4 py-8 sm:px-6">
+  <main class="mx-auto max-w-xl px-4 py-5 sm:px-6 sm:py-6">
     <AppHeader current="upload" />
 
-    <dl class="border-line bg-surface mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border">
-      <div class="p-4">
-        <dt class="text-fg-muted text-xs tracking-wide uppercase">
-          Saved on home drive
-        </dt>
-        <dd class="mt-1 text-2xl font-semibold">{summary.onDrive}</dd>
-      </div>
-      <div class="p-4">
-        <dt class="text-fg-muted text-xs tracking-wide uppercase">
-          Waiting for the PC
-        </dt>
-        <dd class="mt-1 text-2xl font-semibold">{summary.inCloud}</dd>
-      </div>
-      <div class="p-4">
-        <dt class="text-fg-muted text-xs tracking-wide uppercase">
-          Cloud inbox
-        </dt>
-        <dd class="mt-1 text-sm">
-          {gb(summary.inboxBytes)} of {gb(summary.inboxCapBytes)} GB
-        </dd>
-      </div>
-      <div class="p-4">
-        <dt class="text-fg-muted text-xs tracking-wide uppercase">
-          PC last synced
-        </dt>
-        <dd class="mt-1 text-sm">{lastSync}</dd>
-      </div>
-    </dl>
+    <h1 class="mt-7 font-serif text-3xl font-medium">Add photos</h1>
+    <p class="text-fg-muted mt-1 text-sm">
+      Choose as many as you like. Photos already here are skipped.
+    </p>
 
     <Uploader client:load />
+
+    {status && (
+      <div class="border-line text-fg-muted mt-10 flex gap-3 border-t pt-5 text-sm">
+        <svg
+          viewBox="0 0 24 24"
+          class="mt-0.5 size-5 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 11.5 12 5l8 6.5" />
+          <path d="M6 10v8.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V10" />
+        </svg>
+        <p>
+          {status}
+          {lastSync && <span class="block">Last saved {lastSync}.</span>}
+        </p>
+      </div>
+    )}
   </main>
 </BaseLayout>

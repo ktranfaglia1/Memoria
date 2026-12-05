@@ -47,7 +47,7 @@ export default function NameDialog({
           }
         }}
       >
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="font-serif text-xl font-medium">{title}</h2>
         <label className="mt-4 block text-sm">
           <span className="sr-only">Album name</span>
           <input
@@ -70,7 +70,7 @@ export default function NameDialog({
           <button
             type="submit"
             disabled={busy || !name.trim()}
-            className="rounded-lg bg-accent px-4 py-2 font-semibold text-canvas disabled:opacity-60"
+            className="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent disabled:opacity-60"
           >
             {submitLabel}
           </button>

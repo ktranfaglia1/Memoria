@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCursor } from "./gallery.ts";
+import { dayOfYearOf, parseCursor } from "./gallery.ts";
 
 describe("parseCursor", () => {
   it("reads the date and id of the last photo", () => {
@@ -18,5 +18,13 @@ describe("parseCursor", () => {
     expect(parseCursor("")).toBeNull();
     expect(parseCursor("123_ABC")).toBeNull();
     expect(parseCursor("1; drop table photos_abcdefghijklmnop")).toBeNull();
+  });
+});
+
+describe("dayOfYearOf", () => {
+  it("counts from 1 on January 1st", () => {
+    expect(dayOfYearOf(new Date("2026-01-01T12:00:00Z"))).toBe(1);
+    expect(dayOfYearOf(new Date("2026-12-31T00:00:00Z"))).toBe(365);
+    expect(dayOfYearOf(new Date("2024-12-31T23:59:00Z"))).toBe(366);
   });
 });

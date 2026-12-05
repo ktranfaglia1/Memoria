@@ -1,5 +1,5 @@
-import type { GalleryPage } from "@memoria/shared";
-import { and, desc, eq, ne, or, sql } from "drizzle-orm";
+import type { GalleryPage, GalleryPhoto } from "@memoria/shared";
+import { and, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
 import { albumPhotos, photos, users } from "./schema.ts";
 
@@ -7,6 +7,54 @@ export const GALLERY_PAGE_SIZE = 120;
 
 /** The gallery's sort key: date taken, else when it was uploaded. */
 const sortDate = sql<number>`coalesce(${photos.takenAt}, ${photos.uploadedAt}, ${photos.createdAt})`;
+
+/** The columns behind a GalleryPhoto. */
+const photoColumns = {
+  id: photos.id,
+  date: sortDate,
+  takenAt: photos.takenAt,
+  width: photos.width,
+  height: photos.height,
+  hasThumb: photos.hasThumb,
+  hasPreview: photos.hasPreview,
+  originalInCloud: photos.originalInCloud,
+  status: photos.status,
+  contentType: photos.contentType,
+  originalName: photos.originalName,
+  uploadedBy: users.name,
+};
+
+interface PhotoRow {
+  id: string;
+  date: number;
+  takenAt: number | null;
+  width: number | null;
+  height: number | null;
+  hasThumb: boolean;
+  hasPreview: boolean;
+  originalInCloud: boolean;
+  status: string;
+  contentType: string;
+  originalName: string;
+  uploadedBy: string | null;
+}
+
+function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
+  return {
+    id: row.id,
+    date: row.date,
+    dateIsTaken: row.takenAt !== null,
+    width: row.width,
+    height: row.height,
+    hasThumb: row.hasThumb,
+    hasPreview: row.hasPreview,
+    originalInCloud: row.originalInCloud,
+    onDrive: row.status === "on_drive",
+    contentType: row.contentType,
+    originalName: row.originalName,
+    uploadedBy: row.uploadedBy,
+  };
+}
 
 /** Cursor = "<sortDate>_<id>" of the last photo on the previous page. */
 export function parseCursor(
@@ -27,20 +75,7 @@ export async function galleryPage(
 ): Promise<GalleryPage> {
   const after = parseCursor(cursor);
   const rows = await db
-    .select({
-      id: photos.id,
-      date: sortDate,
-      takenAt: photos.takenAt,
-      width: photos.width,
-      height: photos.height,
-      hasThumb: photos.hasThumb,
-      hasPreview: photos.hasPreview,
-      originalInCloud: photos.originalInCloud,
-      status: photos.status,
-      contentType: photos.contentType,
-      originalName: photos.originalName,
-      uploadedBy: users.name,
-    })
+    .select(photoColumns)
     .from(photos)
     .leftJoin(users, eq(users.id, photos.uploadedBy))
     .where(
@@ -67,20 +102,75 @@ export async function galleryPage(
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   return {
-    photos: page.map((row) => ({
-      id: row.id,
-      date: row.date,
-      dateIsTaken: row.takenAt !== null,
-      width: row.width,
-      height: row.height,
-      hasThumb: row.hasThumb,
-      hasPreview: row.hasPreview,
-      originalInCloud: row.originalInCloud,
-      onDrive: row.status === "on_drive",
-      contentType: row.contentType,
-      originalName: row.originalName,
-      uploadedBy: row.uploadedBy,
-    })),
+    photos: page.map(toGalleryPhoto),
     nextCursor: rows.length > limit && last ? `${last.date}_${last.id}` : null,
+  };
+}
+
+/** Days either side of today that still count as "this week". */
+export const ON_THIS_DAY_WINDOW = 3;
+
+/**
+ * Photos taken around today's date in earlier years, newest year first.
+ * Dates are compared in UTC; with a few days' window either side, the time
+ * zone makes no practical difference.
+ */
+export async function onThisDay(
+  db: Db,
+  now: Date = new Date(),
+  limit = 24,
+): Promise<GalleryPhoto[]> {
+  const year = now.getUTCFullYear();
+  const dayOfYear = dayOfYearOf(now);
+  // Day-of-year distance, wrapping around New Year (Dec 30 is close to Jan 2).
+  const takenDay = sql<number>`cast(strftime('%j', ${photos.takenAt} / 1000, 'unixepoch') as integer)`;
+  const distance = sql<number>`min(abs(${takenDay} - ${dayOfYear}), 365 - abs(${takenDay} - ${dayOfYear}))`;
+  const takenYear = sql<number>`cast(strftime('%Y', ${photos.takenAt} / 1000, 'unixepoch') as integer)`;
+
+  const rows = await db
+    .select(photoColumns)
+    .from(photos)
+    .leftJoin(users, eq(users.id, photos.uploadedBy))
+    .where(
+      and(
+        ne(photos.status, "pending"),
+        isNotNull(photos.takenAt),
+        eq(photos.hasThumb, true),
+        sql`${takenYear} < ${year}`,
+        sql`${distance} <= ${ON_THIS_DAY_WINDOW}`,
+      ),
+    )
+    .orderBy(desc(takenYear), photos.takenAt)
+    .limit(limit)
+    .all();
+  return rows.map(toGalleryPhoto);
+}
+
+/** 1 for January 1st, in UTC. */
+export function dayOfYearOf(date: Date): number {
+  const start = Date.UTC(date.getUTCFullYear(), 0, 1);
+  const today = Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+  );
+  return (today - start) / 86_400_000 + 1;
+}
+
+/** How many photos the library holds and the year of the oldest. */
+export async function librarySpan(
+  db: Db,
+): Promise<{ count: number; since: number | null }> {
+  const row = await db
+    .select({
+      count: sql<number>`count(*)`,
+      oldest: sql<number | null>`min(${sortDate})`,
+    })
+    .from(photos)
+    .where(ne(photos.status, "pending"))
+    .get();
+  return {
+    count: row?.count ?? 0,
+    since: row?.oldest == null ? null : new Date(row.oldest).getUTCFullYear(),
   };
 }
