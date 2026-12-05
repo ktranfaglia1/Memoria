@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { GalleryPhoto } from "@memoria/shared";
+import CommentsSheet from "./CommentsSheet.tsx";
+import Heart from "./Heart.tsx";
 
 interface Props {
   photos: GalleryPhoto[];
   index: number;
   onIndex: (index: number) => void;
   onClose: () => void;
+  onFavorite: (photo: GalleryPhoto, favorite: boolean) => void;
+  onCommentCount: (photo: GalleryPhoto, count: number) => void;
 }
 
 const dateFormat = new Intl.DateTimeFormat("en-US", {
@@ -33,12 +37,20 @@ function imageUrl(photo: GalleryPhoto): string | null {
 }
 
 /** Full-screen photo viewer: swipe or arrow keys to move, swipe down or Esc to close. */
-export default function Viewer({ photos, index, onIndex, onClose }: Props) {
+export default function Viewer({
+  photos,
+  index,
+  onIndex,
+  onClose,
+  onFavorite,
+  onCommentCount,
+}: Props) {
   const photo = photos[index]!;
   const [loaded, setLoaded] = useState(false);
   const [showInfo, setShowInfo] = useState(true);
   const start = useRef<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
+  const [commenting, setCommenting] = useState(false);
 
   const prev = () => index > 0 && onIndex(index - 1);
   const next = () => index < photos.length - 1 && onIndex(index + 1);
@@ -47,6 +59,11 @@ export default function Viewer({ photos, index, onIndex, onClose }: Props) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // With comments open, keys belong to the comment box; Esc closes it.
+      if (commenting) {
+        if (event.key === "Escape") setCommenting(false);
+        return;
+      }
       if (event.key === "ArrowLeft") prev();
       else if (event.key === "ArrowRight") next();
       else if (event.key === "Escape") onClose();
@@ -156,7 +173,53 @@ export default function Viewer({ photos, index, onIndex, onClose }: Props) {
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
           >
-            <p className="font-medium">{date}</p>
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-serif text-lg font-medium">{date}</p>
+              <div className="flex shrink-0 items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCommenting(true)}
+                  aria-label={
+                    photo.commentCount === 0
+                      ? "Comments"
+                      : `${photo.commentCount} comment${photo.commentCount === 1 ? "" : "s"}`
+                  }
+                  className="-m-2 flex items-center gap-1 rounded-full p-2 text-white"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-7"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 18.5V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8.5L5 18.5Z" />
+                  </svg>
+                  {photo.commentCount > 0 && (
+                    <span className="text-sm font-semibold tabular-nums">
+                      {photo.commentCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFavorite(photo, !photo.favorite)}
+                  aria-pressed={photo.favorite}
+                  aria-label={
+                    photo.favorite
+                      ? "Remove from favorites"
+                      : "Add to favorites"
+                  }
+                  className={`-m-2 rounded-full p-2 transition-transform active:scale-90 ${
+                    photo.favorite ? "text-heart" : "text-white"
+                  }`}
+                >
+                  <Heart filled={photo.favorite} className="size-7" />
+                </button>
+              </div>
+            </div>
             <p className="text-white/70">
               {photo.uploadedBy ? `Added by ${photo.uploadedBy}` : ""}
               {photo.onDrive
@@ -212,6 +275,13 @@ export default function Viewer({ photos, index, onIndex, onClose }: Props) {
             ›
           </button>
         </>
+      )}
+      {commenting && (
+        <CommentsSheet
+          photoId={photo.id}
+          onClose={() => setCommenting(false)}
+          onCount={(count) => onCommentCount(photo, count)}
+        />
       )}
     </div>
   );

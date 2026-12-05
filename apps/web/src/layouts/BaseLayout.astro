@@ -3,9 +3,11 @@ import "../styles/global.css";
 
 interface Props {
   title?: string;
+  /** Leave room at the bottom for the phone tab bar (pages with AppHeader). */
+  tabs?: boolean;
 }
 
-const { title = "Memoria" } = Astro.props;
+const { title = "Memoria", tabs = true } = Astro.props;
 ---
 
 <!doctype html>
@@ -27,17 +29,22 @@ const { title = "Memoria" } = Astro.props;
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta
       name="theme-color"
-      content="#faf8f5"
+      content="#f6f1e8"
       media="(prefers-color-scheme: light)"
     />
     <meta
       name="theme-color"
-      content="#151311"
+      content="#191512"
       media="(prefers-color-scheme: dark)"
     />
     <title>{title}</title>
   </head>
-  <body class="bg-canvas text-fg min-h-dvh font-sans antialiased pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+  <body
+    class:list={[
+      "bg-canvas text-fg min-h-dvh font-sans antialiased pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
+      tabs && "pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:pb-0",
+    ]}
+  >
     <slot />
     <script>
       if ("serviceWorker" in navigator) {

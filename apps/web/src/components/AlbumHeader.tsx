@@ -34,12 +34,14 @@ export default function AlbumHeader({ album }: { album: Album }) {
   }
 
   return (
-    <div className="mt-6 px-1">
-      <a href="/albums" className="text-sm text-fg-muted">
+    <div className="mt-7 px-1">
+      <a href="/albums" className="text-sm text-fg-muted hover:text-fg">
         ‹ Albums
       </a>
       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h1 className="min-w-0 text-2xl font-semibold break-words">{name}</h1>
+        <h1 className="min-w-0 font-serif text-3xl font-medium break-words">
+          {name}
+        </h1>
         <div className="flex gap-4 text-sm">
           <button
             type="button"

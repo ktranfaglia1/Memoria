@@ -39,6 +39,10 @@
   "observability": {
     "enabled": true,
   },
+  // Served only on our own domain: no *.workers.dev address or preview URLs.
+  // (The account still needs a workers.dev subdomain for cron triggers.)
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [
     {
       "pattern": "memoria.kyletranfaglia.top",

@@ -1,14 +1,14 @@
-<button type="button" data-sign-out class="underline underline-offset-2">
+<button type="button" data-sign-out class="hover:text-fg">
   Sign out
 </button>
 
 <script>
   import { authClient } from "../lib/client/auth.ts";
 
-  document
-    .querySelector("[data-sign-out]")
-    ?.addEventListener("click", async () => {
+  for (const button of document.querySelectorAll("[data-sign-out]")) {
+    button.addEventListener("click", async () => {
       await authClient.signOut();
       window.location.href = "/sign-in";
     });
+  }
 </script>

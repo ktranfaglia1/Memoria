@@ -52,7 +52,7 @@ export default function AlbumPicker({ photoIds, onDone, onClose }: Props) {
       className="mx-auto mt-auto mb-0 max-h-[80dvh] w-full max-w-lg rounded-t-2xl border border-line bg-surface p-0 text-fg backdrop:bg-black/50"
     >
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <h2 className="font-semibold">
+        <h2 className="font-serif text-lg font-medium">
           Add {photoIds.length} photo{photoIds.length === 1 ? "" : "s"} to…
         </h2>
         <button

@@ -103,7 +103,7 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
 <BaseLayout title="Admin · Memoria">
   <main class="mx-auto max-w-3xl px-4 py-8 sm:px-6">
     <AppHeader current="admin" />
-    <h1 class="mt-6 text-2xl font-semibold">Admin</h1>
+    <h1 class="mt-7 font-serif text-3xl font-medium">Admin</h1>
 
     {error && (
       <p
@@ -123,7 +123,7 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
     )}
 
     <section class="mt-8" aria-labelledby="pc">
-      <h2 id="pc" class="text-lg font-semibold">
+      <h2 id="pc" class="font-serif text-xl font-medium">
         Home PC
       </h2>
       {o.agents.length === 0 ? (
@@ -189,7 +189,7 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
     </section>
 
     <section class="mt-10" aria-labelledby="backups">
-      <h2 id="backups" class="text-lg font-semibold">
+      <h2 id="backups" class="font-serif text-xl font-medium">
         Backups
       </h2>
       <p class="mt-1 text-sm">
@@ -227,7 +227,7 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
     </section>
 
     <section class="mt-10" aria-labelledby="storage">
-      <h2 id="storage" class="text-lg font-semibold">
+      <h2 id="storage" class="font-serif text-xl font-medium">
         Storage
       </h2>
       <dl class="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line text-sm sm:grid-cols-3">
@@ -263,7 +263,7 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
     </section>
 
     <section class="mt-10" aria-labelledby="problems">
-      <h2 id="problems" class="text-lg font-semibold">
+      <h2 id="problems" class="font-serif text-xl font-medium">
         Upload problems
       </h2>
       <p class="mt-1 text-sm text-fg-muted">
@@ -326,7 +326,7 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
     </section>
 
     <section class="mt-10" aria-labelledby="stuck">
-      <h2 id="stuck" class="text-lg font-semibold">
+      <h2 id="stuck" class="font-serif text-xl font-medium">
         Stuck uploads
       </h2>
       <p class="mt-1 text-sm text-fg-muted">
@@ -357,7 +357,7 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
     </section>
 
     <section class="mt-10" aria-labelledby="people">
-      <h2 id="people" class="text-lg font-semibold">
+      <h2 id="people" class="font-serif text-xl font-medium">
         People
       </h2>
       <p class="mt-1 text-sm text-fg-muted">
@@ -416,7 +416,7 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
         </select>
         <button
           type="submit"
-          class="rounded-lg bg-accent px-4 py-2 font-semibold text-canvas"
+          class="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent"
         >
           Add
         </button>

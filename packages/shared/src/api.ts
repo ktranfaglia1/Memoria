@@ -63,6 +63,9 @@ export const GalleryPhoto = z.object({
   contentType: z.string(),
   originalName: z.string(),
   uploadedBy: z.string().nullable(),
+  /** The signed-in person has hearted it (favorites are per person). */
+  favorite: z.boolean(),
+  commentCount: z.int(),
 });
 export type GalleryPhoto = z.infer<typeof GalleryPhoto>;
 
@@ -72,6 +75,15 @@ export const GalleryPage = z.object({
   nextCursor: z.string().nullable(),
 });
 export type GalleryPage = z.infer<typeof GalleryPage>;
+
+/**
+ * A gallery cursor that starts at the newest photo before `time` (ms), for
+ * jumping to a year: pass the first millisecond of the following year. The
+ * id part sorts above every photo id, so photos at `time - 1` are included.
+ */
+export function cursorBefore(time: number): string {
+  return `${time - 1}_zzzzzzzzzzzzzzzz`;
+}
 
 // ── Albums (browser → API) ───────────────────────────────────────────────
 
@@ -99,6 +111,30 @@ export const AlbumPhotosRequest = z.object({
   photoIds: z.array(PhotoId).min(1).max(500),
 });
 export type AlbumPhotosRequest = z.infer<typeof AlbumPhotosRequest>;
+
+// ── Comments (browser → API) ─────────────────────────────────────────────
+
+export const COMMENT_MAX_LENGTH = 1000;
+
+export const CommentBody = z.string().trim().min(1).max(COMMENT_MAX_LENGTH);
+
+export const CreateCommentRequest = z.object({ body: CommentBody });
+export type CreateCommentRequest = z.infer<typeof CreateCommentRequest>;
+
+export const PhotoComment = z.object({
+  id: PhotoId,
+  body: z.string(),
+  author: z.string().nullable(),
+  createdAt: z.int(),
+  /** Written by the signed-in person. */
+  mine: z.boolean(),
+  /** The signed-in person may delete it (their own, or they're an admin). */
+  canDelete: z.boolean(),
+});
+export type PhotoComment = z.infer<typeof PhotoComment>;
+
+export const CommentList = z.object({ comments: z.array(PhotoComment) });
+export type CommentList = z.infer<typeof CommentList>;
 
 // ── Problem reports (browser → API) ──────────────────────────────────────
 
