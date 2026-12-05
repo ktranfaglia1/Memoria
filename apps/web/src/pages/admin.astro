@@ -1,5 +1,7 @@
 ---
 import { env } from "cloudflare:workers";
+import { EmailMessage } from "cloudflare:email";
+import { sendReminder } from "../lib/server/reminder.ts";
 import { PhotoId } from "@memoria/shared";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import AppHeader from "../components/AppHeader.astro";
@@ -28,6 +30,7 @@ if (Astro.request.method === "POST") {
   const action = form.get("action");
   const email = String(form.get("email") ?? "");
   let error: string | null = null;
+  let notice: string | null = null;
 
   if (action === "allow") {
     const role = form.get("role") === "admin" ? "admin" : "member";
@@ -37,16 +40,29 @@ if (Astro.request.method === "POST") {
       email.toLowerCase() === user.email.toLowerCase()
         ? "You can't remove yourself."
         : await revokeEmail(db, email);
+  } else if (action === "test-email") {
+    try {
+      const sent = await sendReminder(
+        db,
+        (from, to, raw) => env.EMAIL.send(new EmailMessage(from, to, raw)),
+        { force: true },
+      );
+      notice = `Test email sent to ${sent} admin${sent === 1 ? "" : "s"}.`;
+    } catch (e) {
+      error = `Couldn't send: ${e instanceof Error ? e.message : "unknown error"}. Is Email Routing on, with your address verified?`;
+    }
   } else if (action === "clear") {
     const id = PhotoId.safeParse(form.get("photoId"));
     if (id.success) await clearPending(db, env.BUCKET, id.data);
   }
   const target = new URL("/admin", Astro.url);
   if (error) target.searchParams.set("error", error);
+  if (notice) target.searchParams.set("notice", notice);
   return Astro.redirect(target.pathname + target.search, 303);
 }
 
 const error = Astro.url.searchParams.get("error");
+const notice = Astro.url.searchParams.get("notice");
 const o = await adminOverview(db);
 
 const when = (ms: number | Date | null | undefined) =>
@@ -80,6 +96,8 @@ const device = (ua: string | null) => {
   return "Other";
 };
 const lastRun = o.runs[0];
+const lastBackup = o.backups.find((b) => b.kind === "backup");
+const lastVerify = o.backups.find((b) => b.kind === "verify");
 ---
 
 <BaseLayout title="Admin · Memoria">
@@ -93,6 +111,14 @@ const lastRun = o.runs[0];
         class="mt-4 rounded-lg border border-accent bg-surface p-3 text-sm"
       >
         {error}
+      </p>
+    )}
+    {notice && (
+      <p
+        role="status"
+        class="mt-4 rounded-lg border border-line bg-surface p-3 text-sm"
+      >
+        {notice}
       </p>
     )}
 
@@ -160,6 +186,44 @@ const lastRun = o.runs[0];
           <code>%LOCALAPPDATA%\Memoria\agent.log</code>).
         </p>
       )}
+    </section>
+
+    <section class="mt-10" aria-labelledby="backups">
+      <h2 id="backups" class="text-lg font-semibold">
+        Backups
+      </h2>
+      <p class="mt-1 text-sm">
+        {o.storage.backedUp} photos backed up to the WD drive ·{" "}
+        <strong>{o.storage.awaitingBackup}</strong> waiting for the next backup.
+      </p>
+      {lastBackup ? (
+        <p class="mt-1 text-sm text-fg-muted">
+          Last backup {when(lastBackup.finishedAt)}
+          {lastBackup.error
+            ? ` failed: ${lastBackup.error}`
+            : ` (${lastBackup.photoCount} newly backed up)`}
+          .
+          {lastVerify
+            ? ` Last test restore ${when(lastVerify.finishedAt)}: ${lastVerify.error ? `failed: ${lastVerify.error}` : `${lastVerify.photoCount} photos matched`}.`
+            : " No test restore yet."}
+        </p>
+      ) : (
+        <p class="mt-1 text-sm text-fg-muted">
+          No backups yet. On the PC, plug in the WD drive and double-click Back
+          up now.
+        </p>
+      )}
+      <p class="mt-1 text-xs text-fg-muted">
+        Cloud originals are deleted only after a backup confirms it holds them.
+        A reminder email goes to admins on Sundays at 6 pm when photos are
+        waiting.
+      </p>
+      <form method="post" class="mt-2">
+        <input type="hidden" name="action" value="test-email" />
+        <button type="submit" class="text-sm font-medium text-accent">
+          Send test email
+        </button>
+      </form>
     </section>
 
     <section class="mt-10" aria-labelledby="storage">

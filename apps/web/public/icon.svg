@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Memoria app icon: a photo (sun over hills) on the brand colour.
+       Full-bleed square; iOS and Android round the corners themselves. -->
+  <rect width="512" height="512" fill="#b4532a"/>
+  <defs><clipPath id="inside"><rect x="122" y="152" width="268" height="208" rx="28"/></clipPath></defs><g clip-path="url(#inside)"><circle cx="318" cy="214" r="28" fill="#faf8f5"/><path d="M110 380 L110 352 L214 262 L268 318 L300 288 L402 362 L402 380 Z" fill="#faf8f5"/></g><rect x="116" y="146" width="280" height="220" rx="34" fill="none" stroke="#faf8f5" stroke-width="28" stroke-linejoin="round"/>
+</svg>

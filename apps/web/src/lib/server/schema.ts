@@ -110,6 +110,7 @@ export const photos = sqliteTable(
       .default(false),
     width: integer("width"),
     height: integer("height"),
+    backedUpAt: integer("backed_up_at"),
   },
   (t) => [index("photos_status_idx").on(t.status, t.uploadedAt)],
 );
@@ -191,3 +192,26 @@ export const albumPhotos = sqliteTable(
     index("album_photos_photo_idx").on(t.photoId),
   ],
 );
+
+export const backups = sqliteTable(
+  "backups",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    tokenId: text("token_id")
+      .notNull()
+      .references(() => agentTokens.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["backup", "verify"] }).notNull(),
+    snapshotId: text("snapshot_id"),
+    startedAt: integer("started_at").notNull(),
+    finishedAt: integer("finished_at").notNull(),
+    photoCount: integer("photo_count").notNull().default(0),
+    error: text("error"),
+    receivedAt: integer("received_at").notNull(),
+  },
+  (t) => [index("backups_finished_at").on(t.finishedAt)],
+);
+
+export const appMeta = sqliteTable("app_meta", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});

@@ -183,5 +183,45 @@ export const AgentRunReport = z.object({
 });
 export type AgentRunReport = z.infer<typeof AgentRunReport>;
 
+// ── Backups (home PC → API) ──────────────────────────────────────────────
+
+/** A photo saved on the library drive that no backup holds yet. */
+export const BackupCandidate = z.object({
+  id: PhotoId,
+  sha256: Sha256Hex,
+  size: z.int().positive(),
+  drivePath: z.string(),
+});
+export type BackupCandidate = z.infer<typeof BackupCandidate>;
+
+export const BackupCandidatesResponse = z.object({
+  photos: z.array(BackupCandidate),
+});
+export type BackupCandidatesResponse = z.infer<typeof BackupCandidatesResponse>;
+
+/**
+ * The result of a backup run or a test restore. For a backup, `photoIds`
+ * lists photos confirmed inside the snapshot; their cloud originals are then
+ * deleted. For a test restore, it lists the photos restored and matched.
+ */
+export const BackupReport = z.object({
+  kind: z.enum(["backup", "verify"]),
+  snapshotId: z
+    .string()
+    .regex(/^[0-9a-f]{8,64}$/)
+    .nullable(),
+  startedAt: z.int().positive(),
+  finishedAt: z.int().positive(),
+  photoIds: z.array(PhotoId).max(20_000),
+  error: z.string().max(1000).nullable(),
+});
+export type BackupReport = z.infer<typeof BackupReport>;
+
+export const BackupReportResponse = z.object({
+  backedUp: z.int(),
+  cloudOriginalsDeleted: z.int(),
+});
+export type BackupReportResponse = z.infer<typeof BackupReportResponse>;
+
 export const ApiError = z.object({ error: z.string() });
 export type ApiError = z.infer<typeof ApiError>;
