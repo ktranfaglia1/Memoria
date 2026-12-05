@@ -1,7 +1,7 @@
 import type { GalleryPage, GalleryPhoto } from "@memoria/shared";
 import { and, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
-import { albumPhotos, favorites, photos, users } from "./schema.ts";
+import { albumPhotos, comments, favorites, photos, users } from "./schema.ts";
 
 export const GALLERY_PAGE_SIZE = 120;
 
@@ -23,6 +23,7 @@ const photoColumns = (userId: string) => ({
   originalName: photos.originalName,
   uploadedBy: users.name,
   favorite: sql<number>`exists (SELECT 1 FROM ${favorites} WHERE ${favorites.userId} = ${userId} AND ${favorites.photoId} = ${photos.id})`,
+  commentCount: sql<number>`(SELECT count(*) FROM ${comments} WHERE ${comments.photoId} = ${photos.id})`,
 });
 
 interface PhotoRow {
@@ -39,6 +40,7 @@ interface PhotoRow {
   originalName: string;
   uploadedBy: string | null;
   favorite: number | boolean;
+  commentCount: number;
 }
 
 function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
@@ -56,6 +58,7 @@ function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
     originalName: row.originalName,
     uploadedBy: row.uploadedBy,
     favorite: Boolean(row.favorite),
+    commentCount: row.commentCount,
   };
 }
 

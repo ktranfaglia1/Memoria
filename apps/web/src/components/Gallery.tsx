@@ -574,6 +574,14 @@ export default function Gallery({
           onFavorite={(photo, favorite) =>
             void toggleFavorite(photo.id, favorite)
           }
+          onCommentCount={(photo, count) => {
+            const update = (list: GalleryPhoto[]) =>
+              list.map((p) =>
+                p.id === photo.id ? { ...p, commentCount: count } : p,
+              );
+            setPhotos(update);
+            setMemories(update);
+          }}
         />
       )}
     </>
