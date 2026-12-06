@@ -66,6 +66,8 @@ export const GalleryPhoto = z.object({
   /** The signed-in person has hearted it (favorites are per person). */
   favorite: z.boolean(),
   commentCount: z.int(),
+  /** Uploaded by the signed-in person (they may delete it). */
+  mine: z.boolean(),
 });
 export type GalleryPhoto = z.infer<typeof GalleryPhoto>;
 
@@ -135,6 +137,47 @@ export type PhotoComment = z.infer<typeof PhotoComment>;
 
 export const CommentList = z.object({ comments: z.array(PhotoComment) });
 export type CommentList = z.infer<typeof CommentList>;
+
+// ── Recently deleted (browser → API, agent) ──────────────────────────────
+
+/** Days a deleted photo can be restored before it's removed for good. */
+export const TRASH_DAYS = 30;
+
+export const TrashRequest = z.object({
+  /** trash: delete; restore: put back; purge: remove for good now (admins). */
+  action: z.enum(["trash", "restore", "purge"]),
+  photoIds: z.array(PhotoId).min(1).max(500),
+});
+export type TrashRequest = z.infer<typeof TrashRequest>;
+
+export const TrashResponse = z.object({
+  changed: z.int(),
+  /** Photos someone else uploaded, which only they or an admin can delete. */
+  notAllowed: z.int(),
+});
+export type TrashResponse = z.infer<typeof TrashResponse>;
+
+export const TrashedPhoto = z.object({
+  id: PhotoId,
+  originalName: z.string(),
+  hasThumb: z.boolean(),
+  deletedAt: z.int(),
+  deletedBy: z.string().nullable(),
+  /** When it will be removed for good. */
+  purgeAt: z.int(),
+});
+export type TrashedPhoto = z.infer<typeof TrashedPhoto>;
+
+/** Originals on the home drive whose photo was removed for good. */
+export const AgentRemovalsResponse = z.object({
+  removals: z.array(z.object({ photoId: PhotoId, drivePath: z.string() })),
+});
+export type AgentRemovalsResponse = z.infer<typeof AgentRemovalsResponse>;
+
+export const ConfirmRemovalsRequest = z.object({
+  photoIds: z.array(PhotoId).min(1).max(500),
+});
+export type ConfirmRemovalsRequest = z.infer<typeof ConfirmRemovalsRequest>;
 
 // ── Problem reports (browser → API) ──────────────────────────────────────
 

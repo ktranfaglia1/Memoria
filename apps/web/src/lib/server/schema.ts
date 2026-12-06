@@ -111,8 +111,14 @@ export const photos = sqliteTable(
     width: integer("width"),
     height: integer("height"),
     backedUpAt: integer("backed_up_at"),
+    /** In Recently deleted since then; removed for good 30 days later. */
+    deletedAt: integer("deleted_at"),
+    deletedBy: text("deleted_by"),
   },
-  (t) => [index("photos_status_idx").on(t.status, t.uploadedAt)],
+  (t) => [
+    index("photos_status_idx").on(t.status, t.uploadedAt),
+    index("photos_deleted_idx").on(t.deletedAt),
+  ],
 );
 
 export const agentTokens = sqliteTable("agent_tokens", {
@@ -248,3 +254,10 @@ export const comments = sqliteTable(
   },
   (t) => [index("comments_photo_idx").on(t.photoId, t.createdAt)],
 );
+
+/** Home-drive originals of photos removed for good, for the agent to move aside. */
+export const removals = sqliteTable("removals", {
+  photoId: text("photo_id").primaryKey(),
+  drivePath: text("drive_path").notNull(),
+  removedAt: integer("removed_at").notNull(),
+});

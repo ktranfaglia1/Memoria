@@ -5,15 +5,18 @@ import AppHeader from "../../components/AppHeader.astro";
 import AlbumHeader from "../../components/AlbumHeader.tsx";
 import Gallery from "../../components/Gallery.tsx";
 import { getAlbum } from "../../lib/server/albums.ts";
+import { roleOf } from "../../lib/server/admin.ts";
 import { db } from "../../lib/server/db.ts";
 import { galleryYears } from "../../lib/server/gallery.ts";
 
 const id = PhotoId.safeParse(Astro.params.id);
 const album = id.success ? await getAlbum(db, id.data) : null;
 if (!album) return new Response("Album not found", { status: 404 });
-const years = await galleryYears(db, Astro.locals.user!.id, {
-  albumId: album.id,
-});
+const user = Astro.locals.user!;
+const [years, role] = await Promise.all([
+  galleryYears(db, user.id, { albumId: album.id }),
+  roleOf(db, user.email),
+]);
 ---
 
 <BaseLayout title={`${album.name} · Memoria`}>
@@ -22,6 +25,11 @@ const years = await galleryYears(db, Astro.locals.user!.id, {
       <AppHeader current="albums" />
     </div>
     <AlbumHeader client:load album={album} />
-    <Gallery client:load albumId={album.id} years={years} />
+    <Gallery
+      client:load
+      albumId={album.id}
+      years={years}
+      isAdmin={role === "admin"}
+    />
   </main>
 </BaseLayout>

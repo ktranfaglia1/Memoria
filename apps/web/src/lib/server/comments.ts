@@ -1,6 +1,7 @@
 import { newPhotoId, type PhotoComment } from "@memoria/shared";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Db } from "./db.ts";
+import { visible } from "./gallery.ts";
 import { comments, photos, users } from "./schema.ts";
 
 export interface Viewer {
@@ -103,7 +104,7 @@ async function photoExists(db: Db, photoId: string): Promise<boolean> {
   const photo = await db
     .select({ id: photos.id })
     .from(photos)
-    .where(and(eq(photos.id, photoId), ne(photos.status, "pending")))
+    .where(and(eq(photos.id, photoId), ...visible()))
     .get();
   return Boolean(photo);
 }

@@ -10,6 +10,8 @@ interface Props {
   onClose: () => void;
   onFavorite: (photo: GalleryPhoto, favorite: boolean) => void;
   onCommentCount: (photo: GalleryPhoto, count: number) => void;
+  canDelete: (photo: GalleryPhoto) => boolean;
+  onDelete: (photo: GalleryPhoto) => void;
 }
 
 const dateFormat = new Intl.DateTimeFormat("en-US", {
@@ -44,6 +46,8 @@ export default function Viewer({
   onClose,
   onFavorite,
   onCommentCount,
+  canDelete,
+  onDelete,
 }: Props) {
   const photo = photos[index]!;
   const [loaded, setLoaded] = useState(false);
@@ -248,6 +252,15 @@ export default function Viewer({
                 <span className="text-white/70">
                   The original is on the home PC.
                 </span>
+              )}
+              {canDelete(photo) && (
+                <button
+                  type="button"
+                  onClick={() => onDelete(photo)}
+                  className="ml-auto font-medium text-white/80 underline underline-offset-2"
+                >
+                  Delete
+                </button>
               )}
             </div>
           </div>

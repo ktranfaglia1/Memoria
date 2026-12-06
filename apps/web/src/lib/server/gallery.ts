@@ -1,5 +1,5 @@
 import type { GalleryPage, GalleryPhoto } from "@memoria/shared";
-import { and, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
 import { albumPhotos, comments, favorites, photos, users } from "./schema.ts";
 
@@ -24,6 +24,7 @@ const photoColumns = (userId: string) => ({
   uploadedBy: users.name,
   favorite: sql<number>`exists (SELECT 1 FROM ${favorites} WHERE ${favorites.userId} = ${userId} AND ${favorites.photoId} = ${photos.id})`,
   commentCount: sql<number>`(SELECT count(*) FROM ${comments} WHERE ${comments.photoId} = ${photos.id})`,
+  mine: sql<number>`${photos.uploadedBy} = ${userId}`,
 });
 
 interface PhotoRow {
@@ -41,6 +42,7 @@ interface PhotoRow {
   uploadedBy: string | null;
   favorite: number | boolean;
   commentCount: number;
+  mine: number | boolean;
 }
 
 function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
@@ -59,6 +61,7 @@ function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
     uploadedBy: row.uploadedBy,
     favorite: Boolean(row.favorite),
     commentCount: row.commentCount,
+    mine: Boolean(row.mine),
   };
 }
 
@@ -83,13 +86,18 @@ export interface GalleryFilter {
  * One page of the library as `userId` sees it, newest first. Unfinished
  * uploads are left out.
  */
+/** Finished uploads that aren't in Recently deleted. */
+export function visible() {
+  return [ne(photos.status, "pending"), isNull(photos.deletedAt)];
+}
+
 /** Photos a filter keeps, as `userId` sees the library. */
 function filterConditions(
   userId: string,
   { albumId, favorites: onlyFavorites, uploadedBy }: GalleryFilter,
 ) {
   return [
-    ne(photos.status, "pending"),
+    ...visible(),
     albumId
       ? sql`${photos.id} IN (SELECT ${albumPhotos.photoId} FROM ${albumPhotos} WHERE ${albumPhotos.albumId} = ${albumId})`
       : undefined,
@@ -228,7 +236,7 @@ export async function onThisDay(
     .leftJoin(users, eq(users.id, photos.uploadedBy))
     .where(
       and(
-        ne(photos.status, "pending"),
+        ...visible(),
         isNotNull(photos.takenAt),
         eq(photos.hasThumb, true),
         sql`${takenYear} < ${year}`,
@@ -262,7 +270,7 @@ export async function librarySpan(
       oldest: sql<number | null>`min(${sortDate})`,
     })
     .from(photos)
-    .where(ne(photos.status, "pending"))
+    .where(and(...visible()))
     .get();
   return {
     count: row?.count ?? 0,
@@ -278,7 +286,7 @@ export async function uploaders(
     .select({ id: users.id, name: users.name })
     .from(users)
     .where(
-      sql`exists (SELECT 1 FROM ${photos} WHERE ${photos.uploadedBy} = ${users.id} AND ${photos.status} != 'pending')`,
+      sql`exists (SELECT 1 FROM ${photos} WHERE ${photos.uploadedBy} = ${users.id} AND ${photos.status} != 'pending' AND ${photos.deletedAt} IS NULL)`,
     )
     .orderBy(users.name)
     .all();
@@ -294,7 +302,7 @@ export async function setFavorite(
   const photo = await db
     .select({ id: photos.id })
     .from(photos)
-    .where(and(eq(photos.id, photoId), ne(photos.status, "pending")))
+    .where(and(eq(photos.id, photoId), ...visible()))
     .get();
   if (!photo) return false;
   if (favorite) {
