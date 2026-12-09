@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isVideoType } from "@memoria/shared";
 import type { GalleryPhoto } from "@memoria/shared";
 import CommentsSheet from "./CommentsSheet.tsx";
 import Heart from "./Heart.tsx";
@@ -55,11 +56,32 @@ export default function Viewer({
   const start = useRef<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [commenting, setCommenting] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const infoRef = useRef<HTMLDivElement>(null);
+  const [infoHeight, setInfoHeight] = useState(0);
+  const isVideo = isVideoType(photo.contentType);
 
   const prev = () => index > 0 && onIndex(index - 1);
   const next = () => index < photos.length - 1 && onIndex(index + 1);
 
-  useEffect(() => setLoaded(false), [photo.id]);
+  useEffect(() => {
+    setLoaded(false);
+    setVideoFailed(false);
+  }, [photo.id]);
+
+  // Videos sit above the info panel, so it doesn't cover their controls.
+  useEffect(() => {
+    const panel = infoRef.current;
+    if (!panel) {
+      setInfoHeight(0);
+      return;
+    }
+    const observer = new ResizeObserver(() =>
+      setInfoHeight(panel.offsetHeight),
+    );
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [showInfo]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -125,7 +147,25 @@ export default function Viewer({
       }}
     >
       <div className="relative min-h-0 flex-1">
-        {url ? (
+        {isVideo && photo.originalInCloud && !videoFailed ? (
+          // Family videos come without caption files.
+          // eslint-disable-next-line jsx-a11y/media-has-caption
+          <video
+            key={photo.id}
+            src={`/api/photos/${photo.id}/original`}
+            poster={url ?? undefined}
+            controls
+            playsInline
+            preload="metadata"
+            onError={() => setVideoFailed(true)}
+            // Taps and drags on the video belong to its controls.
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerMove={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            className="absolute inset-x-0 top-0 size-full object-contain"
+            style={{ height: `calc(100% - ${showInfo ? infoHeight : 0}px)` }}
+          />
+        ) : url ? (
           <>
             {photo.hasThumb && !loaded && (
               <img
@@ -146,6 +186,13 @@ export default function Viewer({
                 transform: `translate(${drag.x}px, ${drag.y}px)`,
               }}
             />
+            {isVideo && (
+              <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-xl bg-black/60 p-4 text-center text-sm">
+                {videoFailed
+                  ? "This browser can't play this video. Use Download to watch it."
+                  : "This video is on the home PC, so it can't play here right now."}
+              </p>
+            )}
           </>
         ) : (
           <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white/70">
@@ -173,6 +220,7 @@ export default function Viewer({
           </div>
 
           <div
+            ref={infoRef}
             className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm"
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}

@@ -41,7 +41,7 @@ export async function clearStalePending(
   now = Date.now(),
 ): Promise<number> {
   const stale = await db
-    .select({ id: photos.id })
+    .select({ id: photos.id, multipartId: photos.multipartId })
     .from(photos)
     .where(
       and(
@@ -54,6 +54,17 @@ export async function clearStalePending(
   if (stale.length === 0) return 0;
 
   const ids = stale.map((row) => row.id);
+  // Unfinished multipart uploads hold their parts until aborted.
+  await Promise.all(
+    stale
+      .filter((row) => row.multipartId)
+      .map((row) =>
+        bucket
+          .resumeMultipartUpload(inboxKey(row.id), row.multipartId!)
+          .abort()
+          .catch(() => {}),
+      ),
+  );
   await bucket.delete(ids.map(inboxKey));
   await db
     .delete(photos)

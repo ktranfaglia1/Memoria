@@ -1,9 +1,27 @@
-import { DERIVATIVES, type DerivativeKind } from "@memoria/shared";
+import {
+  DERIVATIVES,
+  isVideoType,
+  readVideoCreatedAt,
+  type DerivativeKind,
+} from "@memoria/shared";
 import exifr from "exifr";
 import { HttpError, withRetry } from "./upload.ts";
 
-/** The photo's EXIF "date taken" (ms since epoch), or null. */
-export async function readTakenAt(file: Blob): Promise<number | null> {
+/**
+ * When the photo was taken (EXIF), or the video recorded (its header), in
+ * ms since epoch; null if the file doesn't say.
+ */
+export async function readTakenAt(
+  file: Blob,
+  contentType = file.type,
+): Promise<number | null> {
+  if (isVideoType(contentType)) {
+    return readVideoCreatedAt(
+      async (offset, length) =>
+        new Uint8Array(await file.slice(offset, offset + length).arrayBuffer()),
+      file.size,
+    );
+  }
   try {
     const tags = (await exifr.parse(file, {
       pick: ["DateTimeOriginal", "CreateDate"],
@@ -40,6 +58,8 @@ export interface Derivatives {
   /** The preview's size, upright (EXIF orientation applied). */
   width: number;
   height: number;
+  /** Videos: length in ms. */
+  durationMs?: number;
 }
 
 // Decoding a full-size photo takes a lot of memory on a phone: one at a time.
@@ -76,8 +96,72 @@ export function makeDerivatives(file: Blob): Promise<Derivatives> {
   });
 }
 
+/** Waits for one of a media element's events, failing on "error" or after `ms`. */
+function once(
+  element: HTMLMediaElement,
+  event: string,
+  ms = 20_000,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => done(new Error(`Timed out (${event})`)), ms);
+    const done = (error?: Error) => {
+      clearTimeout(timer);
+      element.removeEventListener(event, ok);
+      element.removeEventListener("error", fail);
+      if (error) reject(error);
+      else resolve();
+    };
+    const ok = () => done();
+    const fail = () => done(new Error("This browser can't read the video"));
+    element.addEventListener(event, ok, { once: true });
+    element.addEventListener("error", fail, { once: true });
+  });
+}
+
+/**
+ * A frame from early in the video (half a second in, past any black first
+ * frame) at thumbnail and preview size, plus its length. Fails where the
+ * browser can't decode the video (HEVC outside Safari, for example).
+ */
+export function makeVideoDerivatives(file: Blob): Promise<Derivatives> {
+  return oneAtATime(async () => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    try {
+      video.src = url;
+      await once(video, "loadedmetadata");
+      const { videoWidth: w, videoHeight: h, duration } = video;
+      if (!w || !h) throw new Error("Couldn't read the video size");
+      const seek = once(video, "seeked");
+      video.currentTime = Number.isFinite(duration)
+        ? Math.min(0.5, duration / 2)
+        : 0;
+      await seek;
+
+      const previewSize = fitSize(w, h, "preview");
+      const preview = await encode(video, previewSize, "preview");
+      const thumb = await encode(video, fitSize(w, h, "thumb"), "thumb");
+      return {
+        thumb,
+        preview,
+        ...previewSize,
+        durationMs: Number.isFinite(duration)
+          ? Math.round(duration * 1000)
+          : undefined,
+      };
+    } finally {
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
+    }
+  });
+}
+
 async function encode(
-  image: HTMLImageElement,
+  image: HTMLImageElement | HTMLVideoElement,
   size: { width: number; height: number },
   kind: DerivativeKind,
 ): Promise<Blob> {
@@ -121,12 +205,17 @@ async function putDerivative(
   );
 }
 
-/** Makes and uploads a photo's thumbnail and preview. */
+/** Makes and uploads a photo's (or video's) thumbnail and preview. */
 export async function addDerivatives(
   photoId: string,
   file: Blob,
+  contentType = file.type,
 ): Promise<void> {
-  const { thumb, preview, width, height } = await makeDerivatives(file);
-  await putDerivative(photoId, "preview", preview, `?w=${width}&h=${height}`);
+  const { thumb, preview, width, height, durationMs } = isVideoType(contentType)
+    ? await makeVideoDerivatives(file)
+    : await makeDerivatives(file);
+  const query = new URLSearchParams({ w: String(width), h: String(height) });
+  if (durationMs !== undefined) query.set("d", String(durationMs));
+  await putDerivative(photoId, "preview", preview, `?${query}`);
   await putDerivative(photoId, "thumb", thumb);
 }

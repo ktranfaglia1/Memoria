@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { UploadFile } from "@memoria/shared";
+import { needsParts, type UploadFile } from "@memoria/shared";
 import { addDerivatives, readTakenAt } from "../lib/client/derivatives.ts";
 import { flushReports, report } from "../lib/client/report.ts";
 import {
@@ -8,6 +8,7 @@ import {
   UPLOAD_ATTEMPTS,
   UPLOAD_RETRY_BASE_MS,
   detectType,
+  putInParts,
   putPhoto,
   requestSlots,
   runPool,
@@ -133,46 +134,60 @@ export default function Uploader() {
     let lastError: unknown = null;
     update(item.id, { status: "uploading", progress: 0, note: undefined });
     try {
-      await withRetry(
-        async () => {
-          if (!navigator.onLine) {
-            update(item.id, { status: "offline" });
-            await waitUntilOnline();
-            update(item.id, { status: "uploading" });
-          }
-          return putPhoto(
+      const onProgress = (progress: number) => {
+        bytesSent = Math.round(progress * file.size);
+        update(item.id, { progress });
+      };
+      const waitForConnection = async () => {
+        if (!navigator.onLine) {
+          update(item.id, { status: "offline" });
+          await waitUntilOnline();
+          update(item.id, { status: "uploading" });
+        }
+      };
+      const onRetry = (error: unknown, attempt: number) => {
+        lastError = error;
+        if (error instanceof StalledError) {
+          report({
+            kind: "upload_stalled",
             photoId,
-            file,
-            (progress) => {
-              bytesSent = Math.round(progress * file.size);
-              update(item.id, { progress });
-            },
-            interruptRef.current.signal,
-          );
-        },
-        {
-          attempts: UPLOAD_ATTEMPTS,
-          baseDelayMs: UPLOAD_RETRY_BASE_MS,
-          isFree: (error) => error instanceof InterruptedError,
-          onRetry: (error, attempt) => {
-            lastError = error;
-            if (error instanceof StalledError) {
-              report({
-                kind: "upload_stalled",
-                photoId,
-                message: error.message,
-                attempt,
-                bytesSent: error.bytesSent,
-                ...details,
-              });
-            }
-            update(item.id, {
-              progress: 0,
-              note: "Connection trouble, retrying…",
-            });
+            message: error.message,
+            attempt,
+            bytesSent: error.bytesSent,
+            ...details,
+          });
+        }
+        update(item.id, { note: "Connection trouble, retrying…" });
+      };
+      if (needsParts(file.size)) {
+        // Large videos: in parts, so a dropped connection only costs one part.
+        await putInParts(photoId, file, onProgress, {
+          signal: () => interruptRef.current.signal,
+          beforePart: waitForConnection,
+          onRetry,
+        });
+      } else {
+        await withRetry(
+          async () => {
+            await waitForConnection();
+            return putPhoto(
+              photoId,
+              file,
+              onProgress,
+              interruptRef.current.signal,
+            );
           },
-        },
-      );
+          {
+            attempts: UPLOAD_ATTEMPTS,
+            baseDelayMs: UPLOAD_RETRY_BASE_MS,
+            isFree: (error) => error instanceof InterruptedError,
+            onRetry: (error, attempt) => {
+              onRetry(error, attempt);
+              update(item.id, { progress: 0 });
+            },
+          },
+        );
+      }
       if (lastError) {
         report({
           kind: "upload_recovered",
@@ -186,7 +201,11 @@ export default function Uploader() {
       // can make them later from the cloud original.
       update(item.id, { status: "finishing", progress: 1, note: undefined });
       try {
-        await addDerivatives(photoId, file);
+        await addDerivatives(
+          photoId,
+          file,
+          detectType(file.name, file.type) ?? file.type,
+        );
       } catch (error) {
         report({
           kind: "preview_failed",
@@ -235,7 +254,10 @@ export default function Uploader() {
           size: item.file.size,
           contentType: detectType(item.file.name, item.file.type)!,
           name: item.file.name.slice(0, 255),
-          takenAt: await readTakenAt(item.file),
+          takenAt: await readTakenAt(
+            item.file,
+            detectType(item.file.name, item.file.type)!,
+          ),
         });
       }
       if (requests.length === 0) return;
@@ -313,7 +335,7 @@ export default function Uploader() {
         ref={inputRef}
         type="file"
         multiple
-        accept="image/*,.heic,.heif,.dng"
+        accept="image/*,video/*,.heic,.heif,.dng,.mov,.mp4,.m4v"
         className="sr-only"
         aria-hidden="true"
         tabIndex={-1}

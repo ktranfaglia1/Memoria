@@ -61,4 +61,26 @@ describe("readTakenAt", () => {
     await writeFile(path, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
     expect(await readTakenAt(path)).toBeNull();
   });
+
+  it("reads a video's recording time from its header", async () => {
+    const when = Date.UTC(2024, 6, 4, 18, 30);
+    const box = (type: string, body: Buffer) => {
+      const head = Buffer.alloc(8);
+      head.writeUInt32BE(8 + body.length, 0);
+      head.write(type, 4, "ascii");
+      return Buffer.concat([head, body]);
+    };
+    const mvhd = Buffer.alloc(20);
+    mvhd.writeUInt32BE(when / 1000 + 2_082_844_800, 4);
+    const path = join(dir, "clip.mov");
+    await writeFile(
+      path,
+      Buffer.concat([
+        box("ftyp", Buffer.from("qt  ")),
+        box("mdat", Buffer.alloc(4096)),
+        box("moov", box("mvhd", mvhd)),
+      ]),
+    );
+    expect(await readTakenAt(path, "video/quicktime")).toBe(when);
+  });
 });

@@ -10,6 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { db } from "../../../../lib/server/db.ts";
 import { json, jsonError } from "../../../../lib/server/http.ts";
+import { parseRange } from "../../../../lib/server/range.ts";
 import { photos } from "../../../../lib/server/schema.ts";
 
 /**
@@ -37,19 +38,44 @@ export const GET: APIRoute = async ({ params, request, url }) => {
     if (!photo.originalInCloud) {
       return jsonError(409, "The original is only on the home PC.");
     }
-    const object = await env.BUCKET.get(inboxKey(id.data));
-    if (!object) return jsonError(409, "The original is only on the home PC.");
+    const key = inboxKey(id.data);
     const disposition = url.searchParams.has("download")
       ? "attachment"
       : "inline";
-    return new Response(object.body, {
-      headers: {
-        "Content-Type": photo.contentType,
-        "Content-Length": String(object.size),
-        "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(photo.originalName)}`,
-        "Cache-Control": "private, max-age=3600",
-      },
+    const headers = new Headers({
+      "Content-Type": photo.contentType,
+      "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(photo.originalName)}`,
+      "Cache-Control": "private, max-age=3600",
+      "Accept-Ranges": "bytes",
     });
+
+    // Video players (Safari above all) fetch byte ranges to start and seek.
+    const rangeHeader = request.headers.get("range");
+    if (rangeHeader) {
+      const head = await env.BUCKET.head(key);
+      if (!head) return jsonError(409, "The original is only on the home PC.");
+      const range = parseRange(rangeHeader, head.size);
+      if (!range) {
+        headers.set("Content-Range", `bytes */${head.size}`);
+        return new Response(null, { status: 416, headers });
+      }
+      const object = await env.BUCKET.get(key, {
+        range: { offset: range.start, length: range.end - range.start + 1 },
+      });
+      if (!object)
+        return jsonError(409, "The original is only on the home PC.");
+      headers.set(
+        "Content-Range",
+        `bytes ${range.start}-${range.end}/${head.size}`,
+      );
+      headers.set("Content-Length", String(range.end - range.start + 1));
+      return new Response(object.body, { status: 206, headers });
+    }
+
+    const object = await env.BUCKET.get(key);
+    if (!object) return jsonError(409, "The original is only on the home PC.");
+    headers.set("Content-Length", String(object.size));
+    return new Response(object.body, { headers });
   }
 
   const kind = DerivativeKind.safeParse(params.file);
@@ -111,7 +137,15 @@ export const PUT: APIRoute = async ({ params, request, url }) => {
     .set(
       kind.data === "thumb"
         ? { hasThumb: true }
-        : { hasPreview: true, width: dimension("w"), height: dimension("h") },
+        : {
+            hasPreview: true,
+            width: dimension("w"),
+            height: dimension("h"),
+            // Videos: their length in ms (up to a day).
+            ...(url.searchParams.has("d") && dimension("d") !== null
+              ? { durationMs: Math.min(dimension("d")!, 86_400_000) }
+              : {}),
+          },
     )
     .where(eq(photos.id, id.data));
   return json({ ok: true });

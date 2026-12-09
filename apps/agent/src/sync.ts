@@ -6,7 +6,10 @@ import { libraryPath, type QueuedPhoto } from "@memoria/shared";
 import type { AgentApi } from "./api.ts";
 
 /** Reads the photo's "date taken" (ms since epoch), or null when it has none. */
-export type ReadTakenAt = (path: string) => Promise<number | null>;
+export type ReadTakenAt = (
+  path: string,
+  contentType: string,
+) => Promise<number | null>;
 
 export type Log = (message: string) => void;
 
@@ -69,7 +72,9 @@ export async function savePhoto(
       );
     }
 
-    const takenAt = await readTakenAt(tmpPath).catch(() => null);
+    const takenAt = await readTakenAt(tmpPath, photo.contentType).catch(
+      () => null,
+    );
     const drivePath = libraryPath(
       new Date(takenAt ?? photo.uploadedAt),
       photo.id,

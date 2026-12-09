@@ -1,8 +1,14 @@
+import { sha256 } from "@noble/hashes/sha2.js";
 import {
   MAX_FILES_PER_BATCH,
   MAX_PHOTO_BYTES,
+  MultipartPart,
+  MultipartStart,
   PHOTO_TYPES,
   UploadResponse,
+  isVideoType,
+  maxBytesFor,
+  partRange,
   type PhotoType,
   type UploadFile,
   type UploadSlot,
@@ -20,6 +26,10 @@ const EXTENSION_TYPES: Record<string, PhotoType> = {
   tif: "image/tiff",
   tiff: "image/tiff",
   dng: "image/x-adobe-dng",
+  mov: "video/quicktime",
+  qt: "video/quicktime",
+  mp4: "video/mp4",
+  m4v: "video/x-m4v",
 };
 
 /** The photo's type, from the browser or (when it doesn't know) the extension. */
@@ -33,20 +43,39 @@ export function detectType(
 }
 
 export function unsupportedReason(file: File): string | null {
-  if (!detectType(file.name, file.type)) return "Not a supported photo type";
+  const type = detectType(file.name, file.type);
+  if (!type) return "Not a supported photo or video type";
   if (file.size === 0) return "Empty file";
-  if (file.size > MAX_PHOTO_BYTES) return "Larger than 75 MB";
+  if (file.size > maxBytesFor(type)) {
+    return isVideoType(type) ? "Video larger than 2 GB" : "Larger than 75 MB";
+  }
   return null;
 }
 
+const toHex = (bytes: Uint8Array) =>
+  [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** Bytes read at a time when hashing a large file. */
+const HASH_SLICE_BYTES = 8 * 1024 ** 2;
+
+/**
+ * The file's SHA-256. Photos are hashed in one go (fast, native); large
+ * videos a slice at a time, so a phone never holds the whole file in memory.
+ */
 export async function sha256OfFile(file: Blob): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    await file.arrayBuffer(),
-  );
-  return [...new Uint8Array(digest)]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  if (file.size <= MAX_PHOTO_BYTES) {
+    return toHex(
+      new Uint8Array(
+        await crypto.subtle.digest("SHA-256", await file.arrayBuffer()),
+      ),
+    );
+  }
+  const hash = sha256.create();
+  for (let offset = 0; offset < file.size; offset += HASH_SLICE_BYTES) {
+    const slice = file.slice(offset, offset + HASH_SLICE_BYTES);
+    hash.update(new Uint8Array(await slice.arrayBuffer()));
+  }
+  return toHex(hash.digest());
 }
 
 export class HttpError extends Error {
@@ -186,16 +215,28 @@ export function waitUntilOnline(): Promise<void> {
 }
 
 /**
- * Step 2: send one photo's bytes. XHR rather than fetch, for upload progress.
- * Rejects with StalledError if no bytes move for STALL_MS, and with
- * InterruptedError if `signal` aborts.
+ * Step 2: send one photo's bytes. Rejects with StalledError if no bytes move
+ * for STALL_MS, and with InterruptedError if `signal` aborts.
  */
-export function putPhoto(
+export async function putPhoto(
   photoId: string,
   file: File,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  await sendBlob(`/api/uploads/${photoId}`, file, onProgress, signal);
+}
+
+/**
+ * PUTs a blob with XHR (rather than fetch, for upload progress) and resolves
+ * with the response text. Same stall and interrupt handling as putPhoto.
+ */
+function sendBlob(
+  url: string,
+  blob: Blob,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     let bytesSent = 0;
@@ -216,7 +257,7 @@ export function putPhoto(
       signal?.removeEventListener("abort", interrupt);
     };
 
-    xhr.open("PUT", `/api/uploads/${photoId}`);
+    xhr.open("PUT", url);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.upload.onprogress = (event) => {
       watchdog.poke();
@@ -226,7 +267,9 @@ export function putPhoto(
     // Once every byte is sent, the server still has to store and verify it.
     xhr.upload.onload = () => watchdog.poke();
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      if (xhr.status >= 200 && xhr.status < 300) {
+        return resolve(xhr.responseText);
+      }
       let message = xhr.statusText;
       try {
         message =
@@ -237,7 +280,78 @@ export function putPhoto(
       reject(new HttpError(xhr.status, message));
     };
     xhr.onerror = () => reject(new Error("Network error"));
-    xhr.send(file);
+    xhr.send(blob);
+  });
+}
+
+export interface PartsOptions {
+  signal: () => AbortSignal;
+  onRetry?: (error: unknown, attempt: number) => void;
+  /** Waits for the connection before each part (offline handling). */
+  beforePart?: () => Promise<void>;
+}
+
+/**
+ * Step 2 for large videos: send the file in parts, each retried on its own,
+ * then join them. A dropped connection only costs the part in flight.
+ */
+export async function putInParts(
+  photoId: string,
+  file: File,
+  onProgress: (fraction: number) => void,
+  { signal, onRetry, beforePart }: PartsOptions,
+): Promise<void> {
+  const startResponse = await withRetry(async () => {
+    const response = await fetch(`/api/uploads/${photoId}/parts`, {
+      method: "POST",
+    });
+    if (!response.ok) {
+      throw new HttpError(response.status, await errorMessage(response));
+    }
+    return (await response.json()) as unknown;
+  });
+  if ((startResponse as { done?: boolean }).done) return;
+  const { partCount } = MultipartStart.parse(startResponse);
+
+  const parts: { partNumber: number; etag: string }[] = [];
+  let doneBytes = 0;
+  for (let n = 1; n <= partCount; n++) {
+    const range = partRange(file.size, n)!;
+    const blob = file.slice(range.start, range.end);
+    const text = await withRetry(
+      async () => {
+        await beforePart?.();
+        return sendBlob(
+          `/api/uploads/${photoId}/parts/${n}`,
+          blob,
+          (fraction) =>
+            onProgress((doneBytes + fraction * blob.size) / file.size),
+          signal(),
+        );
+      },
+      {
+        attempts: UPLOAD_ATTEMPTS,
+        baseDelayMs: UPLOAD_RETRY_BASE_MS,
+        isFree: (error) => error instanceof InterruptedError,
+        onRetry,
+      },
+    );
+    const body = JSON.parse(text) as { done?: boolean };
+    if (body.done) return;
+    parts.push({ partNumber: n, etag: MultipartPart.parse(body).etag });
+    doneBytes += blob.size;
+    onProgress(doneBytes / file.size);
+  }
+
+  await withRetry(async () => {
+    const response = await fetch(`/api/uploads/${photoId}/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ parts }),
+    });
+    if (!response.ok) {
+      throw new HttpError(response.status, await errorMessage(response));
+    }
   });
 }
 

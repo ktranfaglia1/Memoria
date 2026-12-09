@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ArchivedRequest, UploadRequest } from "./api.ts";
-import { PhotoId, inboxKey, libraryPath, newPhotoId } from "./photos.ts";
+import {
+  PHOTO_TYPES,
+  PhotoId,
+  inboxKey,
+  libraryPath,
+  newPhotoId,
+  type PhotoType,
+} from "./photos.ts";
 
 describe("newPhotoId", () => {
   it("makes valid, distinct ids", () => {
@@ -18,14 +25,16 @@ describe("libraryPath", () => {
     );
   });
 
-  it("produces paths the API accepts", () => {
-    const drivePath = libraryPath(new Date(), newPhotoId(), "image/jpeg");
-    const parsed = ArchivedRequest.safeParse({
-      sha256: "a".repeat(64),
-      drivePath,
-      takenAt: null,
-    });
-    expect(parsed.success).toBe(true);
+  it("produces paths the API accepts, for every type", () => {
+    for (const type of Object.keys(PHOTO_TYPES) as PhotoType[]) {
+      const drivePath = libraryPath(new Date(), newPhotoId(), type);
+      const parsed = ArchivedRequest.safeParse({
+        sha256: "a".repeat(64),
+        drivePath,
+        takenAt: null,
+      });
+      expect(parsed.success, drivePath).toBe(true);
+    }
   });
 
   it("rejects paths that escape the library", () => {
@@ -57,11 +66,15 @@ describe("UploadRequest", () => {
     expect(UploadRequest.safeParse({ files: [file] }).success).toBe(true);
   });
 
-  it("rejects videos and oversized files", () => {
+  it("accepts videos up to 2 GB, photos up to 75 MB", () => {
+    const video = { ...file, contentType: "video/quicktime" };
     expect(
-      UploadRequest.safeParse({
-        files: [{ ...file, contentType: "video/quicktime" }],
-      }).success,
+      UploadRequest.safeParse({ files: [{ ...video, size: 1024 ** 3 }] })
+        .success,
+    ).toBe(true);
+    expect(
+      UploadRequest.safeParse({ files: [{ ...video, size: 3 * 1024 ** 3 }] })
+        .success,
     ).toBe(false);
     expect(
       UploadRequest.safeParse({ files: [{ ...file, size: 200 * 1024 ** 2 }] })

@@ -114,6 +114,10 @@ export const photos = sqliteTable(
     /** In Recently deleted since then; removed for good 30 days later. */
     deletedAt: integer("deleted_at"),
     deletedBy: text("deleted_by"),
+    /** Videos: length in milliseconds, measured in the browser. */
+    durationMs: integer("duration_ms"),
+    /** Large videos: the R2 multipart upload while it is in progress. */
+    multipartId: text("multipart_id"),
   },
   (t) => [
     index("photos_status_idx").on(t.status, t.uploadedAt),

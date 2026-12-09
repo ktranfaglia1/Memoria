@@ -3,13 +3,42 @@ import { z } from "zod";
 /** Uploads pause once originals waiting in the cloud inbox reach this size. */
 export const INBOX_CAP_BYTES = 9 * 1024 ** 3;
 
-/** Largest single photo accepted (Workers on the free plan cap request bodies at 100 MB). */
+/**
+ * Largest file sent in one request (Workers on the free plan cap request
+ * bodies at 100 MB): the limit for photos.
+ */
 export const MAX_PHOTO_BYTES = 75 * 1024 ** 2;
+
+/** Largest video accepted. Videos above MAX_PHOTO_BYTES upload in parts. */
+export const MAX_VIDEO_BYTES = 2 * 1024 ** 3;
+
+/** Size of each part of a multipart upload (R2 needs at least 5 MB per part). */
+export const UPLOAD_PART_BYTES = 50 * 1024 ** 2;
+
+/** Whether a file this big must be sent in parts. */
+export function needsParts(size: number): boolean {
+  return size > MAX_PHOTO_BYTES;
+}
+
+/** How many parts a file of `size` bytes is sent in. */
+export function partCount(size: number): number {
+  return Math.max(1, Math.ceil(size / UPLOAD_PART_BYTES));
+}
+
+/** Byte range [start, end) of part `n` (1-based), or null if there is no such part. */
+export function partRange(
+  size: number,
+  n: number,
+): { start: number; end: number } | null {
+  if (!Number.isInteger(n) || n < 1 || n > partCount(size)) return null;
+  const start = (n - 1) * UPLOAD_PART_BYTES;
+  return { start, end: Math.min(size, start + UPLOAD_PART_BYTES) };
+}
 
 /** Most files accepted in one upload request. */
 export const MAX_FILES_PER_BATCH = 200;
 
-/** Image types accepted in v1, mapped to the extension used on the home drive. */
+/** Photo and video types accepted, mapped to the extension used on the home drive. */
 export const PHOTO_TYPES = {
   "image/jpeg": "jpg",
   "image/heic": "heic",
@@ -20,9 +49,21 @@ export const PHOTO_TYPES = {
   "image/gif": "gif",
   "image/tiff": "tiff",
   "image/x-adobe-dng": "dng",
+  "video/quicktime": "mov",
+  "video/mp4": "mp4",
+  "video/x-m4v": "m4v",
 } as const;
 
 export type PhotoType = keyof typeof PHOTO_TYPES;
+
+export function isVideoType(type: string): boolean {
+  return type.startsWith("video/");
+}
+
+/** The largest size accepted for a file of this type. */
+export function maxBytesFor(type: string): number {
+  return isVideoType(type) ? MAX_VIDEO_BYTES : MAX_PHOTO_BYTES;
+}
 
 export const PhotoTypeSchema = z.enum(
   Object.keys(PHOTO_TYPES) as [PhotoType, ...PhotoType[]],
