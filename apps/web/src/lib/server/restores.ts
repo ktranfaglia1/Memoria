@@ -108,8 +108,9 @@ export async function putRestored(
 
 /**
  * Removes originals brought back more than RESTORE_HOURS ago. Only photos
- * whose backup is confirmed lose their cloud copy; any other just stops
- * counting as restored.
+ * whose backup is confirmed and that have their thumbnail and preview lose
+ * their cloud copy; any other just stops counting as restored (a later
+ * backup removes it once its previews exist).
  */
 export async function expireRestored(
   db: Db,
@@ -117,7 +118,12 @@ export async function expireRestored(
   now: number,
 ): Promise<number> {
   const expired = await db
-    .select({ id: photos.id, backedUpAt: photos.backedUpAt })
+    .select({
+      id: photos.id,
+      backedUpAt: photos.backedUpAt,
+      hasThumb: photos.hasThumb,
+      hasPreview: photos.hasPreview,
+    })
     .from(photos)
     .where(
       and(
@@ -128,8 +134,9 @@ export async function expireRestored(
     .all();
   let removed = 0;
   for (const photo of expired) {
-    const backedUp = photo.backedUpAt !== null;
-    if (backedUp) {
+    const removable =
+      photo.backedUpAt !== null && photo.hasThumb && photo.hasPreview;
+    if (removable) {
       // Row first: if the delete then fails, the object is just stray.
       await db
         .update(photos)

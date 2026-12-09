@@ -295,8 +295,10 @@ export default function Viewer({
           </>
         ) : (
           <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white/70">
-            No preview yet. The admin page can make one while the original is
-            still in the cloud.
+            No preview yet.
+            {photo.originalInCloud
+              ? " The admin page can make one."
+              : " The original is on the home PC; use Get the original below, or make previews from the admin page."}
           </p>
         )}
       </div>

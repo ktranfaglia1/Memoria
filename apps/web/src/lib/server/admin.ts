@@ -47,7 +47,7 @@ export async function adminOverview(db: Db, now = Date.now()) {
         withPreview: sql<number>`count(*) filter (where ${photos.hasPreview} = 1 and ${photos.hasThumb} = 1)`,
         backedUp: sql<number>`count(*) filter (where ${photos.backedUpAt} is not null)`,
         awaitingBackup: sql<number>`count(*) filter (where ${photos.status} = 'on_drive' and ${photos.backedUpAt} is null)`,
-        missingPreview: sql<number>`count(*) filter (where ${photos.status} != 'pending' and (${photos.hasPreview} = 0 or ${photos.hasThumb} = 0))`,
+        missingPreview: sql<number>`count(*) filter (where ${photos.status} != 'pending' and ${photos.deletedAt} is null and (${photos.hasPreview} = 0 or ${photos.hasThumb} = 0))`,
       })
       .from(photos)
       .get(),
