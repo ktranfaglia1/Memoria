@@ -272,7 +272,7 @@ export const ArchivedRequest = z.object({
   /** Relative to the library folder, e.g. Photos/2026/2026-11-27_<id>.heic */
   drivePath: z
     .string()
-    .regex(/^Photos\/\d{4}\/\d{4}-\d{2}-\d{2}_[a-z2-7]{16}\.[a-z]+$/),
+    .regex(/^Photos\/\d{4}\/\d{4}-\d{2}-\d{2}_[a-z2-7]{16}\.[a-z0-9]+$/),
   /** From the photo's EXIF data, when it has one (ms since epoch). */
   takenAt: z.int().nullable(),
 });
