@@ -12,7 +12,13 @@ import { join } from "node:path";
 import type { ArchivedRequest, QueuedPhoto } from "@memoria/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentApi } from "./api.ts";
-import { savePhoto, syncOnce } from "./sync.ts";
+import {
+  REMOVED_DIR,
+  isLibraryPath,
+  moveRemoved,
+  savePhoto,
+  syncOnce,
+} from "./sync.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const sha = (data: Uint8Array) =>
@@ -35,6 +41,8 @@ class FakeApi implements AgentApi {
   contents = new Map<string, Uint8Array>();
   archived: { id: string; body: ArchivedRequest }[] = [];
   failArchive = false;
+  pendingRemovals: { photoId: string; drivePath: string }[] = [];
+  confirmedRemovals: string[] = [];
 
   add(p: QueuedPhoto, data: Uint8Array) {
     this.queued.set(p.id, p);
@@ -54,6 +62,12 @@ class FakeApi implements AgentApi {
     });
   }
   async reportRun() {}
+  async removals() {
+    return this.pendingRemovals;
+  }
+  async confirmRemovals(ids: string[]) {
+    this.confirmedRemovals.push(...ids);
+  }
   async markArchived(id: string, body: ArchivedRequest) {
     if (this.failArchive) throw new Error("network down");
     this.archived.push({ id, body });
@@ -169,5 +183,93 @@ describe("syncOnce", () => {
       { photoId: "hhhhhhhhhhhhhhhh", message: expect.any(String) },
     ]);
     expect([...api.queued.keys()]).toEqual(["hhhhhhhhhhhhhhhh"]);
+  });
+});
+
+describe("isLibraryPath", () => {
+  it("accepts paths under Photos", () => {
+    expect(isLibraryPath("Photos/2026/2026-11-27_abc.jpg")).toBe(true);
+  });
+  it("rejects anything that could leave the library", () => {
+    for (const bad of [
+      "../x.jpg",
+      "Photos/../../x.jpg",
+      "/etc/passwd",
+      "C:/x.jpg",
+      "Photos\\..\\x.jpg",
+      "Other/x.jpg",
+      "Photos/",
+      "Photos//x.jpg",
+    ]) {
+      expect(isLibraryPath(bad), bad).toBe(false);
+    }
+  });
+});
+
+describe("moveRemoved", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "memoria-removed-"));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function put(path: string, text: string) {
+    await mkdir(join(dir, ...path.split("/").slice(0, -1)), {
+      recursive: true,
+    });
+    await writeFile(join(dir, ...path.split("/")), text);
+  }
+
+  it("moves the original and its sidecar aside, then confirms", async () => {
+    const api = new FakeApi();
+    await put("Photos/2026/a.jpg", "photo");
+    await put("Photos/2026/a.jpg.json", "{}");
+    api.pendingRemovals = [
+      { photoId: "aaaaaaaaaaaaaaaa", drivePath: "Photos/2026/a.jpg" },
+    ];
+
+    expect(await moveRemoved(api, dir, () => {})).toBe(1);
+    expect(await readdir(join(dir, "Photos", "2026"))).toEqual([]);
+    expect(
+      await readFile(join(dir, REMOVED_DIR, "Photos", "2026", "a.jpg"), "utf8"),
+    ).toBe("photo");
+    expect(await readdir(join(dir, REMOVED_DIR, "Photos", "2026"))).toContain(
+      "a.jpg.json",
+    );
+    expect(api.confirmedRemovals).toEqual(["aaaaaaaaaaaaaaaa"]);
+  });
+
+  it("never overwrites a file already in the removed folder", async () => {
+    const api = new FakeApi();
+    await put(`${REMOVED_DIR}/Photos/2026/a.jpg`, "older");
+    await put("Photos/2026/a.jpg", "newer");
+    api.pendingRemovals = [
+      { photoId: "aaaaaaaaaaaaaaaa", drivePath: "Photos/2026/a.jpg" },
+    ];
+
+    await moveRemoved(api, dir, () => {});
+    const removed = join(dir, REMOVED_DIR, "Photos", "2026");
+    expect(await readFile(join(removed, "a.jpg"), "utf8")).toBe("older");
+    expect(await readFile(join(removed, "a (2).jpg"), "utf8")).toBe("newer");
+  });
+
+  it("confirms a file that is already gone", async () => {
+    const api = new FakeApi();
+    api.pendingRemovals = [
+      { photoId: "bbbbbbbbbbbbbbbb", drivePath: "Photos/2026/gone.jpg" },
+    ];
+    expect(await moveRemoved(api, dir, () => {})).toBe(1);
+    expect(api.confirmedRemovals).toEqual(["bbbbbbbbbbbbbbbb"]);
+  });
+
+  it("skips a path outside the library and doesn't confirm it", async () => {
+    const api = new FakeApi();
+    api.pendingRemovals = [
+      { photoId: "cccccccccccccccc", drivePath: "../outside.jpg" },
+    ];
+    expect(await moveRemoved(api, dir, () => {})).toBe(0);
+    expect(api.confirmedRemovals).toEqual([]);
   });
 });

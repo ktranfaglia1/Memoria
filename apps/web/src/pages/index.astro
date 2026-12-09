@@ -3,6 +3,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import AppHeader from "../components/AppHeader.astro";
 import Gallery from "../components/Gallery.tsx";
 import InstallHint from "../components/InstallHint.tsx";
+import { roleOf } from "../lib/server/admin.ts";
 import { db } from "../lib/server/db.ts";
 import {
   galleryYears,
@@ -17,7 +18,7 @@ const filter = {
   favorites: Astro.url.searchParams.get("show") === "favorites",
   by: parseUserId(Astro.url.searchParams.get("by")) ?? undefined,
 };
-const [span, memories, people, years] = await Promise.all([
+const [span, memories, people, years, role] = await Promise.all([
   librarySpan(db),
   onThisDay(db, user.id),
   uploaders(db),
@@ -25,6 +26,7 @@ const [span, memories, people, years] = await Promise.all([
     favorites: filter.favorites,
     uploadedBy: filter.by,
   }),
+  roleOf(db, user.email),
 ]);
 
 // The household is in New York; the Worker's clock is UTC.
@@ -73,6 +75,7 @@ const summary =
       filter={filter}
       people={people}
       years={years}
+      isAdmin={role === "admin"}
     />
   </main>
 </BaseLayout>

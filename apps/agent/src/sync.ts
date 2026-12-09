@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { libraryPath, type QueuedPhoto } from "@memoria/shared";
 import type { AgentApi } from "./api.ts";
 
@@ -158,4 +158,68 @@ export async function syncOnce(
     }
   }
   return { saved, failed: failures.length, failures };
+}
+
+/** Where originals of photos removed from Memoria go, next to Photos. */
+export const REMOVED_DIR = "Removed from Memoria";
+
+/** A drive path the server may name: Photos/..., no "..", no absolute paths. */
+export function isLibraryPath(drivePath: string): boolean {
+  const parts = drivePath.split("/");
+  return (
+    parts[0] === "Photos" &&
+    parts.length >= 2 &&
+    parts.every((part) => part !== "" && part !== "." && part !== "..") &&
+    !/[\\:]/.test(drivePath)
+  );
+}
+
+/** `path`, or `name (2).ext`, `name (3).ext`... if that is taken. */
+async function freePath(path: string): Promise<string> {
+  if (!(await exists(path))) return path;
+  const ext = extname(path);
+  const base = path.slice(0, path.length - ext.length);
+  for (let n = 2; ; n++) {
+    const candidate = `${base} (${n})${ext}`;
+    if (!(await exists(candidate))) return candidate;
+  }
+}
+
+/**
+ * Moves originals of photos removed from Memoria into REMOVED_DIR (keeping
+ * their Photos/YYYY/... path), with their sidecars. Never deletes or
+ * overwrites a file. Returns how many were handled; a failure is retried on
+ * the next run.
+ */
+export async function moveRemoved(
+  api: AgentApi,
+  libraryDir: string,
+  log: Log = console.log,
+): Promise<number> {
+  const confirmed: string[] = [];
+  for (const { photoId, drivePath } of await api.removals()) {
+    if (!isLibraryPath(drivePath)) {
+      log(`skipped removal ${photoId}: unexpected path ${drivePath}`);
+      continue;
+    }
+    const parts = drivePath.split("/");
+    const source = join(libraryDir, ...parts);
+    try {
+      if (await exists(source)) {
+        const target = await freePath(join(libraryDir, REMOVED_DIR, ...parts));
+        await mkdir(dirname(target), { recursive: true });
+        await rename(source, target);
+        if (await exists(`${source}.json`)) {
+          await rename(`${source}.json`, `${target}.json`);
+        }
+        log(`moved ${drivePath} to ${REMOVED_DIR}`);
+      }
+      // Already gone (moved by hand, or never saved): nothing left to do.
+      confirmed.push(photoId);
+    } catch (error) {
+      log(`failed to move ${drivePath}: ${(error as Error).message}`);
+    }
+  }
+  if (confirmed.length > 0) await api.confirmRemovals(confirmed);
+  return confirmed.length;
 }

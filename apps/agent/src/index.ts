@@ -13,7 +13,7 @@ import { HttpAgentApi } from "./api.ts";
 import { DEFAULT_CONFIG_PATH, loadConfig, readConfigFile } from "./config.ts";
 import { readTakenAt } from "./exif.ts";
 import { acquireLock } from "./lock.ts";
-import { syncOnce } from "./sync.ts";
+import { moveRemoved, syncOnce } from "./sync.ts";
 
 /** Waits before each retry. Right after a wake the network is often not up yet. */
 const RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 120_000, 240_000];
@@ -50,6 +50,12 @@ async function main(): Promise<number> {
       try {
         const result = await syncOnce(api, config.libraryDir, readTakenAt, log);
         log(`sync done: ${result.saved} saved, ${result.failed} failed`);
+        try {
+          const moved = await moveRemoved(api, config.libraryDir, log);
+          if (moved > 0) log(`removals: ${moved} handled`);
+        } catch (error) {
+          log(`removals error: ${(error as Error).message}; will retry`);
+        }
         report = {
           ...report,
           saved: result.saved,

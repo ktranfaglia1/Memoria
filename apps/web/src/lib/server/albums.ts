@@ -1,6 +1,7 @@
 import { newPhotoId, type Album } from "@memoria/shared";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
+import { visible } from "./gallery.ts";
 import { albumPhotos, albums, photos } from "./schema.ts";
 
 const sortDate = sql`coalesce(p.taken_at, p.uploaded_at, p.created_at)`;
@@ -15,11 +16,12 @@ export async function listAlbums(db: Db, id?: string): Promise<Album[]> {
     updated_at: number;
   }>(sql`
     SELECT a.id, a.name, a.updated_at,
-      (SELECT count(*) FROM album_photos ap WHERE ap.album_id = a.id) AS photo_count,
+      (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
+        WHERE ap.album_id = a.id AND p.deleted_at IS NULL) AS photo_count,
       coalesce(
-        (SELECT p.id FROM photos p WHERE p.id = a.cover_photo_id AND p.has_thumb = 1),
+        (SELECT p.id FROM photos p WHERE p.id = a.cover_photo_id AND p.has_thumb = 1 AND p.deleted_at IS NULL),
         (SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
-          WHERE ap.album_id = a.id AND p.has_thumb = 1
+          WHERE ap.album_id = a.id AND p.has_thumb = 1 AND p.deleted_at IS NULL
           ORDER BY ${sortDate} DESC, p.id DESC LIMIT 1)
       ) AS cover_photo_id
     FROM albums a
@@ -108,7 +110,7 @@ export async function changeAlbumPhotos(
       const existing = await db
         .select({ id: photos.id })
         .from(photos)
-        .where(and(inArray(photos.id, chunk), ne(photos.status, "pending")))
+        .where(and(inArray(photos.id, chunk), ...visible()))
         .all();
       if (existing.length === 0) continue;
       const result = await db

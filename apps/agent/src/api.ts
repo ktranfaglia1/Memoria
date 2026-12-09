@@ -1,5 +1,6 @@
 import {
   AgentQueueResponse,
+  AgentRemovalsResponse,
   BackupCandidatesResponse,
   BackupReportResponse,
   type BackupCandidate,
@@ -15,6 +16,9 @@ export interface AgentApi {
   download(id: string): Promise<ReadableStream<Uint8Array>>;
   markArchived(id: string, body: ArchivedRequest): Promise<void>;
   reportRun(report: AgentRunReport): Promise<void>;
+  /** Originals of photos removed for good, to move aside. */
+  removals(): Promise<{ photoId: string; drivePath: string }[]>;
+  confirmRemovals(photoIds: string[]): Promise<void>;
 }
 
 /** What backups need from the server. A fake implements it in tests. */
@@ -78,6 +82,19 @@ export class HttpAgentApi implements AgentApi, BackupApi {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(report),
+    });
+  }
+
+  async removals(): Promise<{ photoId: string; drivePath: string }[]> {
+    const response = await this.#fetch("/api/agent/removals");
+    return AgentRemovalsResponse.parse(await response.json()).removals;
+  }
+
+  async confirmRemovals(photoIds: string[]): Promise<void> {
+    await this.#fetch("/api/agent/removals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ photoIds }),
     });
   }
 

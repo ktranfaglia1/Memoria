@@ -8,6 +8,8 @@ Runs on the home Windows PC. Each run asks the API for photos waiting in the clo
 <libraryDir>/
   Photos/2026/2026-11-27_<id>.heic        the original, byte for byte
   Photos/2026/2026-11-27_<id>.heic.json   sidecar: hash, original name, dates
+  Removed from Memoria/Photos/...         originals of photos deleted in Memoria
+                                          (after 30 days in Recently deleted)
   .memoria-tmp/                           in-progress downloads (safe to ignore)
   .memoria-agent.lock                     present while a run is in progress
 ```
@@ -22,6 +24,7 @@ Photos are filed by the date taken from their EXIF data, or by the upload date w
 - Only one run works at a time. A second run that starts meanwhile exits straight away, and a lock left by a crashed run is taken over.
 - If the network isn't up yet (common right after a wake), the run retries for about 8 minutes before giving up until the next run.
 - The cloud copy is kept until a backup on the WD drive is confirmed to hold the photo (see Backups).
+- The agent never deletes a file. When a photo is removed from Memoria for good, its original and sidecar are moved into `Removed from Memoria` (outside `Photos`, so new backups skip it); empty that folder yourself when you're sure.
 
 ## Setup on Windows
 

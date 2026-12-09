@@ -8,6 +8,7 @@ import {
 import { GalleryPage, cursorBefore, type GalleryPhoto } from "@memoria/shared";
 import { changeAlbumPhotos, updateAlbum } from "../lib/client/albums.ts";
 import { setFavorite } from "../lib/client/favorites.ts";
+import { changeTrash } from "../lib/client/trash.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
 import Heart from "./Heart.tsx";
 import YearScrubber from "./YearScrubber.tsx";
@@ -51,6 +52,13 @@ interface Props {
   people?: { id: string; name: string }[];
   /** Years that have photos (newest first), for the year scrubber. */
   years?: number[];
+  /** Admins may delete anyone's photos; others only their own. */
+  isAdmin?: boolean;
+}
+
+/** Newest first, the gallery's order. */
+function byDateDesc(a: GalleryPhoto, b: GalleryPhoto) {
+  return b.date - a.date || (b.id > a.id ? 1 : b.id < a.id ? -1 : 0);
 }
 
 /** The cursor naming a photo: what the server pages from. */
@@ -62,13 +70,18 @@ export default function Gallery({
   filter = {},
   people = [],
   years = [],
+  isAdmin = false,
 }: Props) {
   const [memories, setMemories] = useState(initialMemories);
   const filtered = Boolean(filter.favorites || filter.by);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    undo?: () => void;
+  } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -271,9 +284,76 @@ export default function Gallery({
     setSelecting(false);
     setSelected(new Set());
   }
-  function flash(message: string) {
-    setToast(message);
-    setTimeout(() => setToast(null), 4000);
+  function flash(message: string, undo?: () => void) {
+    clearTimeout(toastTimerRef.current);
+    setToast({ message, undo });
+    toastTimerRef.current = setTimeout(
+      () => setToast(null),
+      undo ? 7000 : 4000,
+    );
+  }
+
+  const canDelete = (photo: GalleryPhoto) => photo.mine || isAdmin;
+
+  /**
+   * Moves photos to Recently deleted after asking, with Undo in the message.
+   * Returns whether anything was deleted.
+   */
+  async function deletePhotos(chosen: GalleryPhoto[]): Promise<boolean> {
+    const removable = chosen.filter(canDelete);
+    const others = chosen.length - removable.length;
+    if (removable.length === 0) {
+      flash("Only the person who added these, or an admin, can delete them.");
+      return false;
+    }
+    const n = removable.length;
+    const what = n === 1 ? "this photo" : `${n} photos`;
+    if (
+      !confirm(
+        `Delete ${what}? ${n === 1 ? "It" : "They"} can be restored from Recently deleted for 30 days.`,
+      )
+    ) {
+      return false;
+    }
+    const removedIds = new Set(removable.map((p) => p.id));
+    try {
+      await changeTrash("trash", [...removedIds]);
+    } catch {
+      flash("Couldn't delete. Check your connection and try again.");
+      return false;
+    }
+    const removedMemories = memories.filter((p) => removedIds.has(p.id));
+    const removedFromGrid = photos.filter((p) => removedIds.has(p.id));
+    setPhotos((all) => all.filter((p) => !removedIds.has(p.id)));
+    setMemories((all) => all.filter((p) => !removedIds.has(p.id)));
+    if (albumId) {
+      window.dispatchEvent(
+        new CustomEvent("memoria:album-removed", { detail: n }),
+      );
+    }
+    stopSelecting();
+    const note =
+      others > 0
+        ? ` ${others} added by someone else ${others === 1 ? "was" : "were"} left alone.`
+        : "";
+    flash(`Deleted ${what}.${note}`, () => {
+      void (async () => {
+        try {
+          await changeTrash("restore", [...removedIds]);
+          setPhotos((all) => [...all, ...removedFromGrid].sort(byDateDesc));
+          setMemories((all) => [...all, ...removedMemories].sort(byDateDesc));
+          if (albumId) {
+            window.dispatchEvent(
+              new CustomEvent("memoria:album-removed", { detail: -n }),
+            );
+          }
+          flash(n === 1 ? "Photo restored." : `${n} photos restored.`);
+        } catch {
+          flash("Couldn't undo. Find them in Albums → Recently deleted.");
+        }
+      })();
+    });
+    return true;
   }
 
   async function removeFromAlbum() {
@@ -536,6 +616,14 @@ export default function Gallery({
                 Add to album
               </button>
             )}
+            <button
+              type="button"
+              onClick={() =>
+                void deletePhotos(photos.filter((p) => selected.has(p.id)))
+              }
+            >
+              Delete
+            </button>
           </div>
         </div>
       )}
@@ -556,7 +644,20 @@ export default function Gallery({
           role="status"
           className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-sm rounded-lg bg-fg px-4 py-3 text-center text-sm text-canvas shadow-lg sm:bottom-8"
         >
-          {toast}
+          {toast.message}
+          {toast.undo && (
+            <button
+              type="button"
+              onClick={() => {
+                const undo = toast.undo!;
+                setToast(null);
+                undo();
+              }}
+              className="ml-3 font-semibold text-accent-soft underline underline-offset-2"
+            >
+              Undo
+            </button>
+          )}
         </p>
       )}
 
@@ -574,6 +675,18 @@ export default function Gallery({
           onFavorite={(photo, favorite) =>
             void toggleFavorite(photo.id, favorite)
           }
+          canDelete={canDelete}
+          onDelete={async (photo) => {
+            const deleted = await deletePhotos([photo]);
+            if (!deleted) return;
+            const remaining = viewing.length - 1;
+            if (remaining <= 0) closeViewer();
+            else
+              setOpen({
+                list: open.list,
+                index: Math.min(open.index, remaining - 1),
+              });
+          }}
           onCommentCount={(photo, count) => {
             const update = (list: GalleryPhoto[]) =>
               list.map((p) =>
