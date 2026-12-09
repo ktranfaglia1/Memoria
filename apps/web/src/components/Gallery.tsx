@@ -5,9 +5,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { GalleryPage, cursorBefore, type GalleryPhoto } from "@memoria/shared";
+import {
+  GalleryPage,
+  cursorBefore,
+  isVideoType,
+  type GalleryPhoto,
+} from "@memoria/shared";
 import { changeAlbumPhotos, updateAlbum } from "../lib/client/albums.ts";
 import { setFavorite } from "../lib/client/favorites.ts";
+import { formatDuration } from "../lib/client/duration.ts";
 import { changeTrash } from "../lib/client/trash.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
 import Heart from "./Heart.tsx";
@@ -538,6 +544,27 @@ export default function Gallery({
                       </span>
                     )}
                   </button>
+                  {isVideoType(photo.contentType) && (
+                    <span
+                      aria-label={
+                        photo.durationMs === null
+                          ? "Video"
+                          : `Video, ${formatDuration(photo.durationMs)}`
+                      }
+                      className="pointer-events-none absolute right-1.5 bottom-1 flex items-center gap-0.5 text-[11px] font-semibold text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="size-3"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+                      </svg>
+                      {photo.durationMs !== null &&
+                        formatDuration(photo.durationMs)}
+                    </span>
+                  )}
                   {photo.favorite && !selecting && (
                     <span
                       aria-label="Favorite"
@@ -798,7 +825,7 @@ function FilterChips({
   return (
     <nav
       aria-label="Show"
-      className="mr-auto -ml-1 flex min-w-0 gap-1.5 overflow-x-auto py-0.5 pl-1"
+      className="mr-auto -ml-1 flex min-w-0 [scrollbar-width:none] gap-1.5 overflow-x-auto py-0.5 pl-1"
     >
       {chips.map((chip) => (
         <a

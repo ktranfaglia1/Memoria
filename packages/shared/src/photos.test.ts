@@ -57,11 +57,15 @@ describe("UploadRequest", () => {
     expect(UploadRequest.safeParse({ files: [file] }).success).toBe(true);
   });
 
-  it("rejects videos and oversized files", () => {
+  it("accepts videos up to 2 GB, photos up to 75 MB", () => {
+    const video = { ...file, contentType: "video/quicktime" };
     expect(
-      UploadRequest.safeParse({
-        files: [{ ...file, contentType: "video/quicktime" }],
-      }).success,
+      UploadRequest.safeParse({ files: [{ ...video, size: 1024 ** 3 }] })
+        .success,
+    ).toBe(true);
+    expect(
+      UploadRequest.safeParse({ files: [{ ...video, size: 3 * 1024 ** 3 }] })
+        .success,
     ).toBe(false);
     expect(
       UploadRequest.safeParse({ files: [{ ...file, size: 200 * 1024 ** 2 }] })

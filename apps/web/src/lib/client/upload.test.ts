@@ -17,9 +17,14 @@ describe("detectType", () => {
     expect(detectType("IMG_0001.HEIC", "")).toBe("image/heic");
   });
 
-  it("rejects videos and unknown files", () => {
-    expect(detectType("clip.mov", "video/quicktime")).toBeNull();
+  it("accepts videos, by type or extension", () => {
+    expect(detectType("clip.mov", "video/quicktime")).toBe("video/quicktime");
+    expect(detectType("CLIP.MP4", "")).toBe("video/mp4");
+  });
+
+  it("rejects unknown files", () => {
     expect(detectType("notes.txt", "text/plain")).toBeNull();
+    expect(detectType("song.mp3", "audio/mpeg")).toBeNull();
   });
 });
 

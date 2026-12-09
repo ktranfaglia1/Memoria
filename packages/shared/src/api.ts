@@ -1,25 +1,54 @@
 import { z } from "zod";
 import {
   MAX_FILES_PER_BATCH,
-  MAX_PHOTO_BYTES,
+  MAX_VIDEO_BYTES,
   PhotoId,
   PhotoTypeSchema,
   Sha256Hex,
+  maxBytesFor,
 } from "./photos.ts";
 
 // ── Uploads (browser → API) ──────────────────────────────────────────────
 
-export const UploadFile = z.object({
-  /** Chosen by the browser so it can match results to files. */
-  clientId: z.string().min(1).max(64),
-  sha256: Sha256Hex,
-  size: z.int().positive().max(MAX_PHOTO_BYTES),
-  contentType: PhotoTypeSchema,
-  name: z.string().min(1).max(255),
-  /** "Date taken" from the photo's EXIF data, read in the browser (ms since epoch). */
-  takenAt: z.int().nullable().optional(),
-});
+export const UploadFile = z
+  .object({
+    /** Chosen by the browser so it can match results to files. */
+    clientId: z.string().min(1).max(64),
+    sha256: Sha256Hex,
+    size: z.int().positive().max(MAX_VIDEO_BYTES),
+    contentType: PhotoTypeSchema,
+    name: z.string().min(1).max(255),
+    /** "Date taken" (EXIF, or a video's creation time), read in the browser (ms since epoch). */
+    takenAt: z.int().nullable().optional(),
+  })
+  .refine((file) => file.size <= maxBytesFor(file.contentType), {
+    message: "File is too large for its type",
+    path: ["size"],
+  });
 export type UploadFile = z.infer<typeof UploadFile>;
+
+/** Starting a multipart upload: how to split the file. */
+export const MultipartStart = z.object({
+  partSize: z.int().positive(),
+  partCount: z.int().positive(),
+});
+export type MultipartStart = z.infer<typeof MultipartStart>;
+
+export const MultipartPart = z.object({ etag: z.string().min(1) });
+export type MultipartPart = z.infer<typeof MultipartPart>;
+
+export const MultipartComplete = z.object({
+  parts: z
+    .array(
+      z.object({
+        partNumber: z.int().positive(),
+        etag: z.string().min(1).max(200),
+      }),
+    )
+    .min(1)
+    .max(10_000),
+});
+export type MultipartComplete = z.infer<typeof MultipartComplete>;
 
 export const UploadRequest = z.object({
   files: z.array(UploadFile).min(1).max(MAX_FILES_PER_BATCH),
@@ -68,6 +97,8 @@ export const GalleryPhoto = z.object({
   commentCount: z.int(),
   /** Uploaded by the signed-in person (they may delete it). */
   mine: z.boolean(),
+  /** Videos: length in milliseconds, once known. */
+  durationMs: z.int().nullable(),
 });
 export type GalleryPhoto = z.infer<typeof GalleryPhoto>;
 

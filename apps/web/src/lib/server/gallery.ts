@@ -25,6 +25,7 @@ const photoColumns = (userId: string) => ({
   favorite: sql<number>`exists (SELECT 1 FROM ${favorites} WHERE ${favorites.userId} = ${userId} AND ${favorites.photoId} = ${photos.id})`,
   commentCount: sql<number>`(SELECT count(*) FROM ${comments} WHERE ${comments.photoId} = ${photos.id})`,
   mine: sql<number>`${photos.uploadedBy} = ${userId}`,
+  durationMs: photos.durationMs,
 });
 
 interface PhotoRow {
@@ -43,6 +44,7 @@ interface PhotoRow {
   favorite: number | boolean;
   commentCount: number;
   mine: number | boolean;
+  durationMs: number | null;
 }
 
 function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
@@ -62,6 +64,7 @@ function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
     favorite: Boolean(row.favorite),
     commentCount: row.commentCount,
     mine: Boolean(row.mine),
+    durationMs: row.durationMs,
   };
 }
 
@@ -260,13 +263,14 @@ export function dayOfYearOf(date: Date): number {
   return (today - start) / 86_400_000 + 1;
 }
 
-/** How many photos the library holds and the year of the oldest. */
+/** How many photos (and videos) the library holds, and the year of the oldest. */
 export async function librarySpan(
   db: Db,
-): Promise<{ count: number; since: number | null }> {
+): Promise<{ count: number; videos: number; since: number | null }> {
   const row = await db
     .select({
       count: sql<number>`count(*)`,
+      videos: sql<number>`count(*) filter (where ${photos.contentType} like 'video/%')`,
       oldest: sql<number | null>`min(${sortDate})`,
     })
     .from(photos)
@@ -274,6 +278,7 @@ export async function librarySpan(
     .get();
   return {
     count: row?.count ?? 0,
+    videos: row?.videos ?? 0,
     since: row?.oldest == null ? null : new Date(row.oldest).getUTCFullYear(),
   };
 }

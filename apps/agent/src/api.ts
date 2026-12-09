@@ -37,11 +37,15 @@ export class HttpAgentApi implements AgentApi, BackupApi {
     this.#token = token;
   }
 
-  async #fetch(path: string, init: RequestInit = {}): Promise<Response> {
+  async #fetch(
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = 10 * 60 * 1000,
+  ): Promise<Response> {
     const response = await fetch(`${this.#baseUrl}${path}`, {
       ...init,
       headers: { ...init.headers, Authorization: `Bearer ${this.#token}` },
-      signal: AbortSignal.timeout(10 * 60 * 1000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
       let detail = response.statusText;
@@ -64,7 +68,12 @@ export class HttpAgentApi implements AgentApi, BackupApi {
   }
 
   async download(id: string): Promise<ReadableStream<Uint8Array>> {
-    const response = await this.#fetch(`/api/agent/photos/${id}/original`);
+    // Videos can be gigabytes: allow a slow connection plenty of time.
+    const response = await this.#fetch(
+      `/api/agent/photos/${id}/original`,
+      {},
+      3 * 60 * 60 * 1000,
+    );
     if (!response.body) throw new Error(`Empty download for ${id}`);
     return response.body;
   }

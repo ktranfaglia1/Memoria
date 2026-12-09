@@ -50,13 +50,21 @@ const greeting = firstName
   ? `Good ${partOfDay}, ${firstName}`
   : `Good ${partOfDay}`;
 
-const count = span.count.toLocaleString("en-US");
+const plural = (n: number, word: string) =>
+  `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
+const photoCount = span.count - span.videos;
+const what =
+  span.videos === 0
+    ? plural(photoCount, "photo")
+    : photoCount === 0
+      ? plural(span.videos, "video")
+      : `${plural(photoCount, "photo")} and ${plural(span.videos, "video")}`;
 const summary =
   span.count === 0
     ? null
     : span.since && span.since < new Date().getUTCFullYear()
-      ? `${count} photo${span.count === 1 ? "" : "s"}, going back to ${span.since}`
-      : `${count} photo${span.count === 1 ? "" : "s"}`;
+      ? `${what}, going back to ${span.since}`
+      : what;
 ---
 
 <BaseLayout>

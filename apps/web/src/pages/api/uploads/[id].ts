@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
-import { PhotoId, inboxKey } from "@memoria/shared";
+import { PhotoId, inboxKey, needsParts } from "@memoria/shared";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../../lib/server/db.ts";
 import { json, jsonError } from "../../../lib/server/http.ts";
@@ -23,6 +23,9 @@ export const PUT: APIRoute = async ({ params, request }) => {
   // A retry after a dropped response: the first attempt already worked.
   if (photo.status !== "pending") return json({ ok: true });
 
+  if (needsParts(photo.size)) {
+    return jsonError(400, "This file is sent in parts.");
+  }
   const length = Number(request.headers.get("content-length"));
   if (!request.body || length !== photo.size) {
     return jsonError(400, "File size doesn't match.");
