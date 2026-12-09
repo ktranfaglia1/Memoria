@@ -25,9 +25,11 @@
     ],
   },
   // Sunday 6 pm New York: 22:00 UTC in summer, 23:00 UTC in winter; the
-  // handler checks the local time, so exactly one of the two sends.
+  // handler checks the local time, so exactly one of the two sends the backup
+  // reminder. The daily run tidies up: originals brought back from the home PC
+  // a day ago, and photos 30 days in Recently deleted.
   "triggers": {
-    "crons": ["0 22 * * SUN", "0 23 * * SUN"],
+    "crons": ["0 22 * * SUN", "0 23 * * SUN", "0 8 * * *"],
   },
   // Email Routing must be enabled on the domain, and each recipient (the
   // admins in allowed_emails) verified there. No addresses live in this file.
@@ -55,6 +57,22 @@
       "database_name": "memoria",
       "database_id": "7f03e7e0-ffca-4c67-b296-e1c74f45ab83",
       "migrations_dir": "migrations",
+    },
+  ],
+  // The home PC's live connection (src/lib/server/home-pc.ts). SQLite-backed,
+  // which the free plan includes.
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "HOME_PC",
+        "class_name": "HomePc",
+      },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["HomePc"],
     },
   ],
   "r2_buckets": [

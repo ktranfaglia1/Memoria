@@ -1,21 +1,30 @@
 /**
  * The Worker entry: Astro handles every request. The cron triggers
- * (wrangler.jsonc "triggers", Sundays) empty expired photos from Recently
- * deleted and send the Sunday backup reminder.
+ * (wrangler.jsonc "triggers") tidy up daily (originals brought back from the
+ * home PC a day ago, photos 30 days in Recently deleted) and send the Sunday
+ * backup reminder. HomePc is the Durable Object for the PC's live connection.
  */
 import { handle } from "@astrojs/cloudflare/handler";
 import { EmailMessage } from "cloudflare:email";
 import { db } from "./lib/server/db.ts";
 import { isReminderTime, sendReminder } from "./lib/server/reminder.ts";
+import { expireRestored } from "./lib/server/restores.ts";
 import { purgeExpired } from "./lib/server/trash.ts";
+
+export { HomePc } from "./lib/server/home-pc.ts";
 
 export default {
   fetch: handle,
   async scheduled(controller, env, ctx) {
-    // Both Sunday triggers run this; the second finds nothing left to do.
+    // Every trigger runs these; a repeat finds nothing left to do.
     ctx.waitUntil(
       purgeExpired(db, env.BUCKET, controller.scheduledTime).then((n) =>
         console.log(`trash: ${n} removed for good`),
+      ),
+    );
+    ctx.waitUntil(
+      expireRestored(db, env.BUCKET, controller.scheduledTime).then((n) =>
+        console.log(`restored originals: ${n} removed from the cloud`),
       ),
     );
     if (!isReminderTime(new Date(controller.scheduledTime))) return;

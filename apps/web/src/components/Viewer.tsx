@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isVideoType } from "@memoria/shared";
 import type { GalleryPhoto } from "@memoria/shared";
+import { restoreOriginal } from "../lib/client/restore.ts";
 import CommentsSheet from "./CommentsSheet.tsx";
 import Heart from "./Heart.tsx";
 
@@ -13,7 +14,13 @@ interface Props {
   onCommentCount: (photo: GalleryPhoto, count: number) => void;
   canDelete: (photo: GalleryPhoto) => boolean;
   onDelete: (photo: GalleryPhoto) => void;
+  /** The original came back from the home PC and is in the cloud again. */
+  onRestored: (photo: GalleryPhoto) => void;
 }
+
+type Restore =
+  | { state: "idle" | "asking" | "fetching" | "offline" }
+  | { state: "failed"; message: string };
 
 const dateFormat = new Intl.DateTimeFormat("en-US", {
   dateStyle: "long",
@@ -49,6 +56,7 @@ export default function Viewer({
   onCommentCount,
   canDelete,
   onDelete,
+  onRestored,
 }: Props) {
   const photo = photos[index]!;
   const [loaded, setLoaded] = useState(false);
@@ -60,6 +68,8 @@ export default function Viewer({
   const infoRef = useRef<HTMLDivElement>(null);
   const [infoHeight, setInfoHeight] = useState(0);
   const isVideo = isVideoType(photo.contentType);
+  const [restore, setRestore] = useState<Restore>({ state: "idle" });
+  const restoring = useRef<AbortController | null>(null);
 
   const prev = () => index > 0 && onIndex(index - 1);
   const next = () => index < photos.length - 1 && onIndex(index + 1);
@@ -67,7 +77,90 @@ export default function Viewer({
   useEffect(() => {
     setLoaded(false);
     setVideoFailed(false);
+    setRestore({ state: "idle" });
+    return () => restoring.current?.abort();
   }, [photo.id]);
+
+  /** Asks the home PC to send the original, and waits for it. */
+  async function bringBack() {
+    restoring.current?.abort();
+    const controller = new AbortController();
+    restoring.current = controller;
+    setRestore({ state: "asking" });
+    try {
+      const outcome = await restoreOriginal(photo.id, controller.signal, () =>
+        setRestore({ state: "fetching" }),
+      );
+      if (controller.signal.aborted) return;
+      if (outcome.state === "ready") {
+        setRestore({ state: "idle" });
+        onRestored(photo);
+      } else {
+        setRestore(outcome);
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setRestore({
+          state: "failed",
+          message: "Couldn't reach Memoria. Check the connection.",
+        });
+      }
+    }
+  }
+
+  /** Where the original is, and a way to bring it here. */
+  function restoreNote(what: "photo" | "video") {
+    const button = (label: string) => (
+      <button
+        type="button"
+        onClick={() => void bringBack()}
+        className="font-medium underline underline-offset-2"
+      >
+        {label}
+      </button>
+    );
+    switch (restore.state) {
+      case "idle":
+        return (
+          <>
+            <span className="text-white/70">
+              {what === "video"
+                ? "This video is kept on the home PC."
+                : "The original is on the home PC."}
+            </span>{" "}
+            {button(what === "video" ? "Play it here" : "Get the original")}
+          </>
+        );
+      case "asking":
+        return <span className="text-white/70">Asking the home PC…</span>;
+      case "fetching":
+        return (
+          <span className="text-white/70">
+            The home PC is sending it
+            {what === "video" ? "; a long video can take a few minutes" : ""}…
+          </span>
+        );
+      case "offline":
+        return (
+          <>
+            <span className="text-white/70">
+              The home PC is off or asleep right now.
+            </span>{" "}
+            {button("Try again")}
+          </>
+        );
+      case "failed":
+        return (
+          <>
+            <span className="text-white/70">
+              The home PC couldn't send it
+              {restore.message ? ` (${restore.message})` : ""}.
+            </span>{" "}
+            {button("Try again")}
+          </>
+        );
+    }
+  }
 
   // Videos sit above the info panel, so it doesn't cover their controls.
   useEffect(() => {
@@ -187,10 +280,16 @@ export default function Viewer({
               }}
             />
             {isVideo && (
-              <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-xl bg-black/60 p-4 text-center text-sm">
+              <p
+                className="absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-xl bg-black/60 p-4 text-center text-sm"
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+              >
                 {videoFailed
                   ? "This browser can't play this video. Use Download to watch it."
-                  : "This video is on the home PC, so it can't play here right now."}
+                  : photo.onDrive
+                    ? restoreNote("video")
+                    : "This video isn't in the cloud right now."}
               </p>
             )}
           </>
@@ -296,10 +395,9 @@ export default function Viewer({
                     Download
                   </a>
                 </>
-              ) : (
-                <span className="text-white/70">
-                  The original is on the home PC.
-                </span>
+              ) : isVideo && url ? null : (
+                // (A video's note sits over its poster frame instead.)
+                <span>{restoreNote(isVideo ? "video" : "photo")}</span>
               )}
               {canDelete(photo) && (
                 <button

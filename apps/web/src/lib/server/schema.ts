@@ -118,6 +118,8 @@ export const photos = sqliteTable(
     durationMs: integer("duration_ms"),
     /** Large videos: the R2 multipart upload while it is in progress. */
     multipartId: text("multipart_id"),
+    /** Original brought back from the home PC; removed from R2 a day later. */
+    restoredAt: integer("restored_at"),
   },
   (t) => [
     index("photos_status_idx").on(t.status, t.uploadedAt),

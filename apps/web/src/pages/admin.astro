@@ -6,6 +6,8 @@ import { PhotoId } from "@memoria/shared";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import AppHeader from "../components/AppHeader.astro";
 import AdminPreviews from "../components/AdminPreviews.tsx";
+import HomeStatus from "../components/HomeStatus.tsx";
+import { homePc } from "../lib/server/home-pc.ts";
 import { db } from "../lib/server/db.ts";
 import { INBOX_CAP_BYTES } from "@memoria/shared";
 import {
@@ -63,7 +65,10 @@ if (Astro.request.method === "POST") {
 
 const error = Astro.url.searchParams.get("error");
 const notice = Astro.url.searchParams.get("notice");
-const o = await adminOverview(db);
+const [o, pc] = await Promise.all([
+  adminOverview(db),
+  homePc(env.HOME_PC).status(),
+]);
 
 const when = (ms: number | Date | null | undefined) =>
   ms == null
@@ -96,6 +101,7 @@ const device = (ua: string | null) => {
   return "Other";
 };
 const lastRun = o.runs[0];
+const agentSeen = Math.max(0, ...o.agents.map((a) => a.lastSeenAt ?? 0));
 const lastBackup = o.backups.find((b) => b.kind === "backup");
 const lastVerify = o.backups.find((b) => b.kind === "verify");
 ---
@@ -139,10 +145,12 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
           ))}
         </ul>
       )}
-      <p class="mt-1 text-sm">
-        {o.storage.waiting} photo{o.storage.waiting === 1 ? "" : "s"} waiting to
-        be saved to the drive.
-      </p>
+      <HomeStatus
+        client:load
+        className="mt-3"
+        initial={{ ...pc, waiting: o.storage.waiting }}
+        lastSaved={agentSeen > 0 ? when(agentSeen) : null}
+      />
       {o.runs.length > 0 ? (
         <div class="mt-3 overflow-x-auto rounded-xl border border-line bg-surface">
           <table class="w-full text-left text-sm">

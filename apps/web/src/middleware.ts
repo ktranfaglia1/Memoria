@@ -42,6 +42,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const response = await next();
+  // A WebSocket handshake (the home PC's live connection) can't be changed.
+  if (response.status === 101) return response;
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
     if (!response.headers.has(name)) response.headers.set(name, value);
   }

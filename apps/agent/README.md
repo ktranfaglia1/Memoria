@@ -1,6 +1,13 @@
 # Memoria sync agent
 
-Runs on the home Windows PC. Each run asks the API for photos waiting in the cloud inbox, downloads each one, checks its SHA-256, saves it to the library folder, reports it as saved, and exits. Task Scheduler starts a run when the PC starts up or wakes from sleep, and whenever you ask; nothing polls in the background. The PC only makes outgoing HTTPS requests; nothing on it is exposed to the internet.
+Runs on the home Windows PC. A sync pass asks the API for photos waiting in the cloud inbox, downloads each one, checks its SHA-256, saves it to the library folder and reports it as saved.
+
+It runs in two ways:
+
+- **Live mode** (`pnpm --filter @memoria/agent live`, the usual way): stays running and keeps one outgoing WebSocket open to the site. The site then shows the home computer as on, its **Save them now** button starts a sync, and people can bring back an original (or play a video) that is only on the drive. It syncs each time it connects, so starting up and waking from sleep are covered. It sends a small ping every 30 seconds; there's no polling for work.
+- **One pass** (`pnpm --filter @memoria/agent sync`): syncs once and exits. Handy for testing, and as a fallback.
+
+The PC only makes outgoing connections; nothing on it is exposed to the internet.
 
 ## What it writes
 
@@ -25,6 +32,7 @@ Photos are filed by the date taken from their EXIF data, or by the upload date w
 - If the network isn't up yet (common right after a wake), the run retries for about 8 minutes before giving up until the next run.
 - The cloud copy is kept until a backup on the WD drive is confirmed to hold the photo (see Backups).
 - The agent never deletes a file. When a photo is removed from Memoria for good, its original and sidecar are moved into `Removed from Memoria` (outside `Photos`, so new backups skip it); empty that folder yourself when you're sure.
+- When someone asks for an original that is only on the drive, the agent only reads it: it checks the file's size and SHA-256 against what was saved and uploads a copy, which the site removes from the cloud again a day later.
 
 ## Setup on Windows
 
@@ -35,18 +43,15 @@ Photos are filed by the date taken from their EXIF data, or by the upload date w
    ```
 3. Copy `config.example.json` to `config.json` (git-ignored) and fill in `libraryDir` and `token`.
 4. Test one run: `pnpm --filter @memoria/agent sync`
-5. Create the scheduled task (Task Scheduler → **Create Task**, not "Create Basic Task"):
-   - **General:** name it `Memoria Agent`. Choose **Run whether user is logged on or not** and tick **Do not store password** (the agent only uses local files and outgoing HTTPS).
-   - **Triggers:**
-     - **At startup**, with **Delay task for: 1 minute**.
-     - **On an event**: Log `System`, Source `Power-Troubleshooter`, Event ID `1`. Windows logs this event on every wake from sleep.
-   - **Actions:** Start a program → `scripts\run-agent.cmd` in this folder (full path).
+5. Create the scheduled task (Task Scheduler → **Create Task**, not "Create Basic Task"). If you already have the one-pass `Memoria Agent` task, open its **Properties** and change it to match instead of making a second one:
+   - **General:** name it `Memoria Agent`. Choose **Run whether user is logged on or not** and tick **Do not store password** (the agent only uses local files and outgoing connections).
+   - **Triggers:** **At startup**, with **Delay task for: 1 minute**. (A wake-from-sleep trigger isn't needed: the agent notices the wake itself, reconnects and syncs. If an older setup has one, it's harmless.)
+   - **Actions:** Start a program → `scripts\run-live.cmd` in this folder (full path).
    - **Conditions:** untick **Start the task only if the computer is on AC power**.
-   - **Settings:** keep **Allow task to be run on demand**; set **Stop the task if it runs longer than** to 4 hours (stopping early is safe; the next run finishes the job); **If the task is already running:** Do not start a new instance.
-6. For a manual "Sync now", make a desktop shortcut whose target is:
-   ```
-   C:\Windows\System32\schtasks.exe /run /tn "Memoria Agent"
-   ```
+   - **Settings:** untick **Stop the task if it runs longer than** (it is meant to keep running); tick **If the task fails, restart every** 1 minute, up to 999 times; **If the task is already running:** Do not start a new instance.
+   - Right-click the task → **End** (if it's running), then **Run**. The site's Upload page should then say the home computer is on.
+
+`scripts\run-agent.cmd` (one pass, then exit) is still there for testing or if you ever want to go back to the old way.
 
 Logs go to `%LOCALAPPDATA%\Memoria\agent.log`. After each run the agent also sends a short summary (saved, failed, and any error messages) to the server, shown on the site's admin page.
 
@@ -64,6 +69,16 @@ One-time setup:
 Then back up weekly (the site shows how many photos are waiting), and run **Test restore** now and then: it restores a few random photos to a temporary folder, checks their SHA-256, and has restic re-read 5% of the backup's data. Results show on the admin page.
 
 To restore everything after losing the library drive: `restic -r E:\MemoriaBackup restore latest --target D:\` (it asks for the password).
+
+## Moving the library to another drive
+
+Paths stored on the server are relative to the library folder (`Photos/2026/...`), so only this PC needs to know.
+
+1. In Task Scheduler, **End** the `Memoria Agent` task.
+2. Move or copy the whole library folder (the one containing `Photos`) to the new drive.
+3. Change `libraryDir` in `config.json` to the new folder, e.g. `"F:\\Memoria"`.
+4. Test one run: `pnpm --filter @memoria/agent sync`, then **Run** the task again.
+5. With the WD drive plugged in, double-click **Back up now**. restic sees a new path, so it reads every file once (slower than usual) but stores almost nothing new. Run **Test restore** only after this backup, because it looks for photos at their new path.
 
 ## Configuration
 
