@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { derivativeUrl, isVideoType } from "@memoria/shared";
 import type { GalleryPhoto } from "@memoria/shared";
 import { rotatePhoto } from "../lib/client/rotate.ts";
@@ -404,60 +404,88 @@ export default function Viewer({
                 </button>
               </div>
             </div>
-            <p className="text-white/70">
-              {photo.uploadedBy ? `Added by ${photo.uploadedBy}` : ""}
-              {photo.onDrive
-                ? " · saved on the home drive"
-                : " · waiting for the home PC"}
-            </p>
-            <div className="mt-3 flex gap-4">
-              {photo.originalInCloud ? (
-                <>
-                  <a
-                    href={`/api/photos/${photo.id}/original`}
-                    target="_blank"
-                    rel="noopener"
-                    className="font-medium underline underline-offset-2"
-                  >
-                    View original
-                  </a>
-                  <a
-                    href={`/api/photos/${photo.id}/original?download`}
-                    className="font-medium underline underline-offset-2"
-                  >
-                    Download
-                  </a>
-                </>
-              ) : isVideo && url ? null : photo.importing ? (
-                <span className="text-white/70">
-                  Being saved on the home PC from its import folder.
-                </span>
-              ) : (
-                // (A video's note sits over its poster frame instead.)
-                <span>{restoreNote(isVideo ? "video" : "photo")}</span>
-              )}
-              {canDelete(photo) && !isVideo && photo.hasPreview && (
-                <button
-                  type="button"
-                  disabled={rotating}
-                  onClick={() => void turn()}
-                  className="ml-auto font-medium text-white/80 underline underline-offset-2 disabled:opacity-60"
-                >
-                  {rotating ? "Turning…" : "Rotate"}
-                </button>
-              )}
-              {canDelete(photo) && (
-                <button
-                  type="button"
-                  onClick={() => onDelete(photo)}
-                  className={`font-medium text-white/80 underline underline-offset-2 ${
-                    !isVideo && photo.hasPreview ? "" : "ml-auto"
-                  }`}
-                >
-                  Delete
-                </button>
-              )}
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-white/70">
+              {photo.uploadedBy && <span>Added by {photo.uploadedBy}</span>}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2 py-0.5 text-xs text-white/85">
+                <span
+                  aria-hidden="true"
+                  className={`size-1.5 rounded-full ${photo.onDrive ? "bg-ok-on-dark" : "bg-warn-on-dark"}`}
+                />
+                {photo.onDrive
+                  ? "Saved on the home PC"
+                  : photo.importing
+                    ? "Being saved on the home PC"
+                    : "Waiting for the home PC"}
+              </span>
             </div>
+            {!photo.originalInCloud && !(isVideo && url) && (
+              <p className="mt-2">
+                {photo.importing ? (
+                  <span className="text-white/70">
+                    Being saved on the home PC from its import folder.
+                  </span>
+                ) : (
+                  // (A video's note sits over its poster frame instead.)
+                  restoreNote(isVideo ? "video" : "photo")
+                )}
+              </p>
+            )}
+            {(photo.originalInCloud || canDelete(photo)) && (
+              <div className="mt-3 flex justify-around gap-1 border-t border-white/15 pt-2 sm:justify-start sm:gap-4">
+                {photo.originalInCloud && (
+                  <>
+                    <a
+                      href={`/api/photos/${photo.id}/original`}
+                      target="_blank"
+                      rel="noopener"
+                      className={`${actionClass} text-white/90`}
+                    >
+                      <ActionIcon>
+                        <path d="M13.5 4.5h6v6M19.5 4.5l-8 8" />
+                        <path d="M18 14v4a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 18V7.5A1.5 1.5 0 0 1 6.5 6H10" />
+                      </ActionIcon>
+                      Original
+                    </a>
+                    <a
+                      href={`/api/photos/${photo.id}/original?download`}
+                      className={`${actionClass} text-white/90`}
+                    >
+                      <ActionIcon>
+                        <path d="M12 4.5v10M7.5 10 12 14.5 16.5 10" />
+                        <path d="M5 17.5v1a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-1" />
+                      </ActionIcon>
+                      Download
+                    </a>
+                  </>
+                )}
+                {canDelete(photo) && !isVideo && photo.hasPreview && (
+                  <button
+                    type="button"
+                    disabled={rotating}
+                    onClick={() => void turn()}
+                    className={`${actionClass} text-white/90`}
+                  >
+                    <ActionIcon>
+                      <path d="M19 12a7 7 0 1 1-2.05-4.95" />
+                      <path d="M19.5 4.5v3.5H16" />
+                    </ActionIcon>
+                    {rotating ? "Turning…" : "Rotate"}
+                  </button>
+                )}
+                {canDelete(photo) && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(photo)}
+                    className={`${actionClass} text-danger-on-dark`}
+                  >
+                    <ActionIcon>
+                      <path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7" />
+                    </ActionIcon>
+                    Delete
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <button
@@ -492,5 +520,26 @@ export default function Viewer({
         />
       )}
     </div>
+  );
+}
+
+/** The viewer's actions: an icon over a short label, easy to tap. */
+const actionClass =
+  "flex min-w-16 flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-white/10 disabled:opacity-60";
+
+function ActionIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-6"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
   );
 }

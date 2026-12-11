@@ -48,6 +48,10 @@ html.large-text {
   /* Fixed colours for the photo viewer, the same in light and dark mode. */
   --color-black: #000000;
   --color-white: #ffffff;
+  /* Status on the viewer's black background, the same in both modes. */
+  --color-ok-on-dark: #8fcf9f;
+  --color-warn-on-dark: #e6b862;
+  --color-danger-on-dark: #f2958a;
   /* A favorite's heart on a photo. */
   --color-heart: #f08a7a;
 
