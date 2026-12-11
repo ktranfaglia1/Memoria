@@ -8,21 +8,10 @@ import { db } from "../lib/server/db.ts";
 import { homePc } from "../lib/server/home-pc.ts";
 import { librarySummary } from "../lib/server/library.ts";
 
-const summary = await librarySummary(db);
-
-// A weekday reads well for the last few days; older than that, a date.
-const lastSeen = summary.agentLastSeen;
-const recent =
-  lastSeen !== null && Date.now() - lastSeen < 6 * 24 * 60 * 60 * 1000;
-const lastSync = lastSeen
-  ? new Intl.DateTimeFormat("en-US", {
-      ...(recent
-        ? { weekday: "long", hour: "numeric", minute: "2-digit" }
-        : { month: "short", day: "numeric" }),
-      timeZone: "America/New_York",
-    }).format(lastSeen)
-  : null;
-const pc = await homePc(env.HOME_PC).status();
+const [summary, pc] = await Promise.all([
+  librarySummary(db),
+  homePc(env.HOME_PC).status(),
+]);
 ---
 
 <BaseLayout title="Upload · Memoria">
@@ -40,7 +29,7 @@ const pc = await homePc(env.HOME_PC).status();
       <HomeStatus
         client:load
         initial={{ ...pc, waiting: summary.inCloud }}
-        lastSaved={lastSync}
+        renderedAt={Date.now()}
       />
     )}
   </main>

@@ -1,8 +1,13 @@
 ---
 import SignOutButton from "./SignOutButton.astro";
 import TextSizeButton from "./TextSizeButton.astro";
+import PcPill from "./PcPill.tsx";
+import { env } from "cloudflare:workers";
+import type { PcStatus } from "@memoria/shared";
 import { db } from "../lib/server/db.ts";
 import { roleOf } from "../lib/server/admin.ts";
+import { homePc } from "../lib/server/home-pc.ts";
+import { waitingCount } from "../lib/server/library.ts";
 
 interface Props {
   current: "gallery" | "albums" | "upload" | "admin";
@@ -10,7 +15,17 @@ interface Props {
 
 const { current } = Astro.props;
 const user = Astro.locals.user!;
-const isAdmin = (await roleOf(db, user.email)) === "admin";
+const [role, connection, waiting] = await Promise.all([
+  roleOf(db, user.email),
+  // The pill is a nicety: a hiccup reaching the PC's object hides it.
+  homePc(env.HOME_PC)
+    .status()
+    .catch(() => null),
+  waitingCount(db),
+]);
+const isAdmin = role === "admin";
+const pc: PcStatus | null = connection && { ...connection, waiting };
+const renderedAt = Date.now();
 
 // Simple line icons (24×24, drawn with the current text colour).
 const icons = {
@@ -37,7 +52,10 @@ const links: { href: string; label: string; key: Props["current"] }[] = [
 <header class="flex items-center justify-between gap-4">
   <a href="/" class="flex items-center gap-2" aria-label="Memoria, Photos">
     <img src="/favicon.svg" alt="" class="size-7" />
-    <span class="font-serif text-2xl font-medium">Memoria</span>
+    <!-- Large text on a phone: the logo alone, so the header fits. -->
+    <span class="large:max-sm:sr-only font-serif text-2xl font-medium">
+      Memoria
+    </span>
   </a>
   <nav class="hidden items-center gap-5 text-sm sm:flex" aria-label="Main">
     {links.map((link) => (
@@ -54,11 +72,13 @@ const links: { href: string; label: string; key: Props["current"] }[] = [
       </a>
     ))}
     <span class="text-fg-muted border-line flex items-center gap-4 border-l pl-5">
+      {pc && <PcPill client:load initial={pc} renderedAt={renderedAt} />}
       <TextSizeButton />
       <SignOutButton />
     </span>
   </nav>
-  <span class="text-fg-muted flex items-center gap-4 text-sm sm:hidden">
+  <span class="text-fg-muted flex items-center gap-3 text-sm sm:hidden">
+    {pc && <PcPill client:load initial={pc} renderedAt={renderedAt} />}
     <TextSizeButton />
     <SignOutButton />
   </span>
