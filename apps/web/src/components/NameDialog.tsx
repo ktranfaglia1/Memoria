@@ -58,7 +58,11 @@ export default function NameDialog({
             className="w-full rounded-lg border border-line bg-canvas px-3 py-2"
           />
         </label>
-        {error && <p className="mt-2 text-sm text-accent">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
         <div className="mt-4 flex justify-end gap-3 text-sm">
           <button
             type="button"

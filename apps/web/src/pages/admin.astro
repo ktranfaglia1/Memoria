@@ -7,6 +7,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import AppHeader from "../components/AppHeader.astro";
 import AdminPreviews from "../components/AdminPreviews.tsx";
 import HomeStatus from "../components/HomeStatus.tsx";
+import Alert from "../components/Alert.tsx";
 import { homePc } from "../lib/server/home-pc.ts";
 import { db } from "../lib/server/db.ts";
 import { INBOX_CAP_BYTES } from "@memoria/shared";
@@ -112,20 +113,14 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
     <h1 class="mt-7 font-serif text-3xl font-medium">Admin</h1>
 
     {error && (
-      <p
-        role="alert"
-        class="mt-4 rounded-lg border border-accent bg-surface p-3 text-sm"
-      >
+      <Alert tone="error" className="mt-4">
         {error}
-      </p>
+      </Alert>
     )}
     {notice && (
-      <p
-        role="status"
-        class="mt-4 rounded-lg border border-line bg-surface p-3 text-sm"
-      >
+      <Alert tone="success" className="mt-4">
         {notice}
-      </p>
+      </Alert>
     )}
 
     <section class="mt-8" aria-labelledby="pc">
@@ -391,11 +386,13 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
             {p.email.toLowerCase() !== user.email.toLowerCase() && (
               <form
                 method="post"
-                data-confirm={`Remove ${p.email}? They will be signed out.`}
+                data-confirm={`Remove ${p.email}?`}
+                data-confirm-detail="They will be signed out and can't sign in again unless they're added back."
+                data-confirm-label="Remove"
               >
                 <input type="hidden" name="action" value="revoke" />
                 <input type="hidden" name="email" value={p.email} />
-                <button type="submit" class="font-medium text-accent">
+                <button type="submit" class="font-medium text-danger">
                   Remove
                 </button>
               </form>
@@ -439,11 +436,25 @@ const lastVerify = o.backups.find((b) => b.kind === "verify");
 </BaseLayout>
 
 <script>
+  import { confirmDialog } from "../lib/client/dialogs.ts";
+
   for (const form of document.querySelectorAll<HTMLFormElement>(
     "form[data-confirm]",
   )) {
+    let confirmed = false;
     form.addEventListener("submit", (event) => {
-      if (!confirm(form.dataset.confirm)) event.preventDefault();
+      if (confirmed) return;
+      event.preventDefault();
+      void confirmDialog({
+        title: form.dataset.confirm ?? "Are you sure?",
+        message: form.dataset.confirmDetail,
+        confirmLabel: form.dataset.confirmLabel ?? "OK",
+        danger: true,
+      }).then((ok) => {
+        if (!ok) return;
+        confirmed = true;
+        form.requestSubmit();
+      });
     });
   }
 </script>

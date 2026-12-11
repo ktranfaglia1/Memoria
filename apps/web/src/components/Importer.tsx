@@ -26,6 +26,7 @@ import {
   unsupportedReason,
   withRetry,
 } from "../lib/client/upload.ts";
+import Alert from "./Alert.tsx";
 
 interface Person {
   id: string;
@@ -401,15 +402,12 @@ export default function Importer({
   return (
     <div className="mt-6 text-sm">
       {status && status.waiting > 0 && (
-        <p
-          role="status"
-          className="mb-5 rounded-lg border border-line bg-surface p-3"
-        >
+        <Alert className="mb-5">
           The home PC has {plural(status.waiting, "photo")} (
           {size(status.waitingBytes)}) left to copy from the import folder. It
           works through them while it's on; the admin page lists any it couldn't
           find.
-        </p>
+        </Alert>
       )}
 
       <ol className="list-decimal space-y-2 pl-5">
@@ -494,12 +492,9 @@ export default function Importer({
       )}
 
       {phase.kind === "error" && (
-        <p
-          role="alert"
-          className="mt-4 rounded-lg border border-line bg-surface p-3"
-        >
+        <Alert tone="error" className="mt-4">
           {phase.message}
-        </p>
+        </Alert>
       )}
 
       {phase.kind === "reading" && (
@@ -549,10 +544,7 @@ export default function Importer({
       )}
 
       {phase.kind === "done" && (
-        <p
-          role="status"
-          className="mt-4 rounded-lg border border-line bg-surface p-3"
-        >
+        <Alert tone="success" className="mt-4">
           {phase.imported === 0
             ? "Nothing new to import: Memoria already has everything in this folder, and its albums and previews are up to date."
             : `Imported ${plural(phase.imported, "photo")}${
@@ -562,7 +554,7 @@ export default function Importer({
               }. They're in Photos now; the home PC copies the originals into the library while it's on.`}
           {phase.previewFailures > 0 &&
             ` ${plural(phase.previewFailures, "preview")} couldn't be made in this browser; Admin → Make missing previews can make them once the PC has copied the originals.`}
-        </p>
+        </Alert>
       )}
     </div>
   );

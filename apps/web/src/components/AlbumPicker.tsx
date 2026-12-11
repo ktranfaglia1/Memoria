@@ -108,7 +108,11 @@ export default function AlbumPicker({ photoIds, onDone, onClose }: Props) {
           </li>
         ))}
       </ul>
-      {error && <p className="px-4 pb-4 text-sm text-accent">{error}</p>}
+      {error && (
+        <p role="alert" className="px-4 pb-4 text-sm text-danger">
+          {error}
+        </p>
+      )}
       {naming && (
         <NameDialog
           title="New album"

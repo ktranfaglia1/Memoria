@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import Alert from "../components/Alert.tsx";
 
 if (Astro.locals.user) return Astro.redirect("/");
 
@@ -22,12 +23,9 @@ const message =
     </p>
 
     {message && (
-      <p
-        role="alert"
-        class="border-line bg-surface mt-6 rounded-lg border p-3 text-sm"
-      >
+      <Alert tone="error" className="mt-6">
         {message}
-      </p>
+      </Alert>
     )}
 
     <button

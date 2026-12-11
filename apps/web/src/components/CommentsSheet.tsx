@@ -6,6 +6,7 @@ import {
   removeComment,
 } from "../lib/client/comments.ts";
 import { whenWritten } from "../lib/client/when.ts";
+import { confirmDialog } from "../lib/client/dialogs.ts";
 
 interface Props {
   photoId: string;
@@ -66,7 +67,14 @@ export default function CommentsSheet({ photoId, onClose, onCount }: Props) {
   }
 
   async function remove(comment: PhotoComment) {
-    if (!confirm("Delete this comment?")) return;
+    if (
+      !(await confirmDialog({
+        title: "Delete this comment?",
+        confirmLabel: "Delete",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await removeComment(comment.id);
       const next = (comments ?? []).filter((c) => c.id !== comment.id);
@@ -164,7 +172,7 @@ export default function CommentsSheet({ photoId, onClose, onCount }: Props) {
           }}
         >
           {sendError && (
-            <p role="alert" className="mb-2 text-sm text-accent">
+            <p role="alert" className="mb-2 text-sm text-danger">
               {sendError}
             </p>
           )}

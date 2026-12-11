@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Album } from "@memoria/shared";
 import { deleteAlbum, updateAlbum } from "../lib/client/albums.ts";
+import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
 import NameDialog from "./NameDialog.tsx";
 
 /** An album's name and count, with Rename and Delete. */
@@ -19,9 +20,12 @@ export default function AlbumHeader({ album }: { album: Album }) {
 
   async function remove() {
     if (
-      !confirm(
-        `Delete the album "${name}"? Its photos stay in Photos; only the album goes.`,
-      )
+      !(await confirmDialog({
+        title: `Delete the album "${name}"?`,
+        message: "Its photos stay in Photos; only the album goes.",
+        confirmLabel: "Delete album",
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -29,7 +33,7 @@ export default function AlbumHeader({ album }: { album: Album }) {
       await deleteAlbum(album.id);
       window.location.href = "/albums";
     } catch {
-      alert("Couldn't delete the album. Try again.");
+      showToast("Couldn't delete the album. Try again.", { tone: "error" });
     }
   }
 
@@ -53,7 +57,7 @@ export default function AlbumHeader({ album }: { album: Album }) {
           <button
             type="button"
             onClick={() => void remove()}
-            className="font-medium text-accent"
+            className="font-medium text-danger"
           >
             Delete
           </button>

@@ -3,6 +3,7 @@ import { derivativeUrl, isVideoType } from "@memoria/shared";
 import type { GalleryPhoto } from "@memoria/shared";
 import { rotatePhoto } from "../lib/client/rotate.ts";
 import { restoreOriginal } from "../lib/client/restore.ts";
+import { showToast } from "../lib/client/dialogs.ts";
 import CommentsSheet from "./CommentsSheet.tsx";
 import Heart from "./Heart.tsx";
 
@@ -125,7 +126,12 @@ export default function Viewer({
       const turned = await rotatePhoto(photo);
       onRotated(photo, turned);
     } catch {
-      alert("Couldn't turn the photo. Check the connection and try again.");
+      showToast(
+        "Couldn't turn the photo. Check the connection and try again.",
+        {
+          tone: "error",
+        },
+      );
     } finally {
       setRotating(false);
     }

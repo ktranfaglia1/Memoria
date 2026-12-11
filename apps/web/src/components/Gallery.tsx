@@ -16,6 +16,7 @@ import { changeAlbumPhotos, updateAlbum } from "../lib/client/albums.ts";
 import { setFavorite } from "../lib/client/favorites.ts";
 import { formatDuration } from "../lib/client/duration.ts";
 import { changeTrash } from "../lib/client/trash.ts";
+import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
 import Heart from "./Heart.tsx";
 import YearScrubber from "./YearScrubber.tsx";
@@ -84,11 +85,6 @@ export default function Gallery({
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState(false);
-  const [toast, setToast] = useState<{
-    message: string;
-    undo?: () => void;
-  } | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -291,14 +287,9 @@ export default function Gallery({
     setSelecting(false);
     setSelected(new Set());
   }
-  function flash(message: string, undo?: () => void) {
-    clearTimeout(toastTimerRef.current);
-    setToast({ message, undo });
-    toastTimerRef.current = setTimeout(
-      () => setToast(null),
-      undo ? 7000 : 4000,
-    );
-  }
+  const flash = (message: string, undo?: () => void) =>
+    showToast(message, { undo });
+  const fail = (message: string) => showToast(message, { tone: "error" });
 
   const canDelete = (photo: GalleryPhoto) => photo.mine || isAdmin;
 
@@ -316,9 +307,12 @@ export default function Gallery({
     const n = removable.length;
     const what = n === 1 ? "this photo" : `${n} photos`;
     if (
-      !confirm(
-        `Delete ${what}? ${n === 1 ? "It" : "They"} can be restored from Recently deleted for 30 days.`,
-      )
+      !(await confirmDialog({
+        title: `Delete ${what}?`,
+        message: `${n === 1 ? "It" : "They"} can be restored from Recently deleted for 30 days.`,
+        confirmLabel: "Delete",
+        danger: true,
+      }))
     ) {
       return false;
     }
@@ -326,7 +320,7 @@ export default function Gallery({
     try {
       await changeTrash("trash", [...removedIds]);
     } catch {
-      flash("Couldn't delete. Check your connection and try again.");
+      fail("Couldn't delete. Check your connection and try again.");
       return false;
     }
     const removedMemories = memories.filter((p) => removedIds.has(p.id));
@@ -356,7 +350,7 @@ export default function Gallery({
           }
           flash(n === 1 ? "Photo restored." : `${n} photos restored.`);
         } catch {
-          flash("Couldn't undo. Find them in Albums → Recently deleted.");
+          fail("Couldn't undo. Find them in Albums → Recently deleted.");
         }
       })();
     });
@@ -378,7 +372,7 @@ export default function Gallery({
         `Removed ${removed} photo${removed === 1 ? "" : "s"} from the album. They're still in Photos.`,
       );
     } catch {
-      flash("Couldn't remove the photos. Try again.");
+      fail("Couldn't remove the photos. Try again.");
     }
   }
 
@@ -395,7 +389,7 @@ export default function Gallery({
       await setFavorite(id, favorite);
     } catch {
       apply(!favorite);
-      flash("Couldn't save that. Check your connection and try again.");
+      fail("Couldn't save that. Check your connection and try again.");
     }
   }
 
@@ -406,7 +400,7 @@ export default function Gallery({
       stopSelecting();
       flash("Album cover updated.");
     } catch {
-      flash("Couldn't set the cover. Try again.");
+      fail("Couldn't set the cover. Try again.");
     }
   }
 
@@ -657,6 +651,7 @@ export default function Gallery({
               onClick={() =>
                 void deletePhotos(photos.filter((p) => selected.has(p.id)))
               }
+              className="text-danger"
             >
               Delete
             </button>
@@ -673,28 +668,6 @@ export default function Gallery({
           }}
           onClose={() => setPicking(false)}
         />
-      )}
-
-      {toast && (
-        <p
-          role="status"
-          className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-sm rounded-lg bg-fg px-4 py-3 text-center text-sm text-canvas shadow-lg sm:bottom-8"
-        >
-          {toast.message}
-          {toast.undo && (
-            <button
-              type="button"
-              onClick={() => {
-                const undo = toast.undo!;
-                setToast(null);
-                undo();
-              }}
-              className="ml-3 font-semibold text-accent-soft underline underline-offset-2"
-            >
-              Undo
-            </button>
-          )}
-        </p>
       )}
 
       {open !== null && viewing[open.index] && (
