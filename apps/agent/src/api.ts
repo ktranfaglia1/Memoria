@@ -1,4 +1,5 @@
 import {
+  AgentImportsResponse,
   AgentQueueResponse,
   MultipartPart,
   MultipartStart,
@@ -9,8 +10,10 @@ import {
   type BackupReport,
   type AgentRunReport,
   type ArchivedRequest,
+  type QueuedImport,
   type QueuedPhoto,
 } from "@memoria/shared";
+import type { ImportApi } from "./imports.ts";
 import type { RestoreApi } from "./restore.ts";
 
 /** What the sync loop needs from the server. A fake implements it in tests. */
@@ -31,7 +34,9 @@ export interface BackupApi {
   reportBackup(report: BackupReport): Promise<BackupReportResponse>;
 }
 
-export class HttpAgentApi implements AgentApi, BackupApi, RestoreApi {
+export class HttpAgentApi
+  implements AgentApi, BackupApi, RestoreApi, ImportApi
+{
   readonly #baseUrl: string;
   readonly #token: string;
 
@@ -68,6 +73,11 @@ export class HttpAgentApi implements AgentApi, BackupApi, RestoreApi {
   async queue(): Promise<QueuedPhoto[]> {
     const response = await this.#fetch("/api/agent/queue");
     return AgentQueueResponse.parse(await response.json()).photos;
+  }
+
+  async imports(): Promise<QueuedImport[]> {
+    const response = await this.#fetch("/api/agent/imports");
+    return AgentImportsResponse.parse(await response.json()).photos;
   }
 
   async download(id: string): Promise<ReadableStream<Uint8Array>> {

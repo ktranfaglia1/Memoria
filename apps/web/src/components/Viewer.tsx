@@ -289,7 +289,9 @@ export default function Viewer({
                   ? "This browser can't play this video. Use Download to watch it."
                   : photo.onDrive
                     ? restoreNote("video")
-                    : "This video isn't in the cloud right now."}
+                    : photo.importing
+                      ? "This video is being saved on the home PC. It can be played here after that."
+                      : "This video isn't in the cloud right now."}
               </p>
             )}
           </>
@@ -397,7 +399,11 @@ export default function Viewer({
                     Download
                   </a>
                 </>
-              ) : isVideo && url ? null : (
+              ) : isVideo && url ? null : photo.importing ? (
+                <span className="text-white/70">
+                  Being saved on the home PC from its import folder.
+                </span>
+              ) : (
                 // (A video's note sits over its poster frame instead.)
                 <span>{restoreNote(isVideo ? "video" : "photo")}</span>
               )}

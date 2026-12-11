@@ -58,6 +58,7 @@ function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
     hasPreview: row.hasPreview,
     originalInCloud: row.originalInCloud,
     onDrive: row.status === "on_drive",
+    importing: row.status === "importing",
     contentType: row.contentType,
     originalName: row.originalName,
     uploadedBy: row.uploadedBy,

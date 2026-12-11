@@ -92,7 +92,7 @@ export const photos = sqliteTable(
       .notNull()
       .references(() => users.id),
     status: text("status", {
-      enum: ["pending", "in_cloud", "on_drive"],
+      enum: ["pending", "in_cloud", "on_drive", "importing"],
     }).notNull(),
     originalInCloud: integer("original_in_cloud", { mode: "boolean" })
       .notNull()
@@ -120,6 +120,8 @@ export const photos = sqliteTable(
     multipartId: text("multipart_id"),
     /** Original brought back from the home PC; removed from R2 a day later. */
     restoredAt: integer("restored_at"),
+    /** Imports: where the original is, inside the agent's importDir. */
+    importPath: text("import_path"),
   },
   (t) => [
     index("photos_status_idx").on(t.status, t.uploadedAt),

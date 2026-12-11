@@ -4,6 +4,7 @@ import {
   PHOTO_TYPES,
   PhotoId,
   inboxKey,
+  isImportPath,
   libraryPath,
   newPhotoId,
   type PhotoType,
@@ -87,5 +88,29 @@ describe("UploadRequest", () => {
       UploadRequest.safeParse({ files: [{ ...file, sha256: "B".repeat(64) }] })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("isImportPath", () => {
+  it("accepts paths inside the chosen folder", () => {
+    expect(isImportPath("Memoria_Import/Takeout/Google Photos/a.jpg")).toBe(
+      true,
+    );
+    expect(isImportPath("Import/IMG_0001 (1).HEIC")).toBe(true);
+  });
+
+  it("refuses anything that could leave the import folder", () => {
+    for (const path of [
+      "a.jpg",
+      "Import/../secret.jpg",
+      "Import/./a.jpg",
+      "/Import/a.jpg",
+      "Import//a.jpg",
+      "C:/Users/a.jpg",
+      "Import\\..\\a.jpg",
+      `Import/${"x".repeat(1100)}.jpg`,
+    ]) {
+      expect(isImportPath(path), path).toBe(false);
+    }
   });
 });

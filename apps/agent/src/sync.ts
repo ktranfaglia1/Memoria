@@ -31,8 +31,11 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** Streams a download to `path`, returning its SHA-256 and size. Flushed to disk before returning. */
-async function download(stream: ReadableStream<Uint8Array>, path: string) {
+/** Streams bytes to `path`, returning their SHA-256 and size. Flushed to disk before returning. */
+export async function writeHashed(
+  stream: AsyncIterable<Uint8Array>,
+  path: string,
+) {
   const hash = createHash("sha256");
   let size = 0;
   const file = await open(path, "w");
@@ -49,32 +52,60 @@ async function download(stream: ReadableStream<Uint8Array>, path: string) {
   return { sha256: hash.digest("hex"), size };
 }
 
+/** Bytes of a photo, written to the given temporary path. */
+export type FetchOriginal = (
+  tmpPath: string,
+) => Promise<{ sha256: string; size: number }>;
+
 /**
  * Saves one photo to the library and marks it archived. Safe to repeat: if a
  * crash happened after the file was saved, the next run finds the identical
  * file and only reports it. Never overwrites a different file.
  */
 export async function savePhoto(
-  api: AgentApi,
+  api: Pick<AgentApi, "download" | "markArchived">,
   libraryDir: string,
   photo: QueuedPhoto,
   readTakenAt: ReadTakenAt,
+): Promise<string> {
+  return storeOriginal(
+    api,
+    libraryDir,
+    photo,
+    async (tmpPath) => writeHashed(await api.download(photo.id), tmpPath),
+    readTakenAt,
+  );
+}
+
+/**
+ * Brings a photo's bytes in through `fetchOriginal`, checks their size and
+ * SHA-256, files them under Photos/ by date taken, reads them back, writes
+ * the sidecar, and marks the photo archived. `knownTakenAt` is the date the
+ * server already has, used when the file itself has none.
+ */
+export async function storeOriginal(
+  api: Pick<AgentApi, "markArchived">,
+  libraryDir: string,
+  photo: QueuedPhoto,
+  fetchOriginal: FetchOriginal,
+  readTakenAt: ReadTakenAt,
+  knownTakenAt: number | null = null,
 ): Promise<string> {
   const tmpDir = join(libraryDir, TMP_DIR);
   await mkdir(tmpDir, { recursive: true });
   const tmpPath = join(tmpDir, `${photo.id}.part`);
 
   try {
-    const received = await download(await api.download(photo.id), tmpPath);
+    const received = await fetchOriginal(tmpPath);
     if (received.size !== photo.size || received.sha256 !== photo.sha256) {
       throw new Error(
-        `${photo.id}: download doesn't match its hash; will retry`,
+        `${photo.id}: the file doesn't match its hash; will retry`,
       );
     }
 
-    const takenAt = await readTakenAt(tmpPath, photo.contentType).catch(
-      () => null,
-    );
+    const takenAt =
+      (await readTakenAt(tmpPath, photo.contentType).catch(() => null)) ??
+      knownTakenAt;
     const drivePath = libraryPath(
       new Date(takenAt ?? photo.uploadedAt),
       photo.id,

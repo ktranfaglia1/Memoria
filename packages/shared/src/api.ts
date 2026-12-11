@@ -5,6 +5,7 @@ import {
   PhotoId,
   PhotoTypeSchema,
   Sha256Hex,
+  isImportPath,
   maxBytesFor,
 } from "./photos.ts";
 
@@ -75,6 +76,91 @@ export type UploadSlot = z.infer<typeof UploadSlot>;
 export const UploadResponse = z.object({ slots: z.array(UploadSlot) });
 export type UploadResponse = z.infer<typeof UploadResponse>;
 
+// ── Imports (Admin → Import, on the home PC) ─────────────────────────────
+
+/** Files sent per import request. */
+export const MAX_IMPORT_BATCH = 200;
+/** Files asked about per check request. */
+export const MAX_IMPORT_CHECK = 500;
+
+export const ImportCheckRequest = z.object({
+  files: z
+    .array(
+      z.object({
+        sha256: Sha256Hex,
+        takenAt: z.int().nullable(),
+        video: z.boolean(),
+      }),
+    )
+    .min(1)
+    .max(MAX_IMPORT_CHECK),
+});
+export type ImportCheckRequest = z.infer<typeof ImportCheckRequest>;
+
+/**
+ * - existing: already in Memoria (by SHA-256), and whether it still needs its
+ *   thumbnail and preview (an import that stopped partway).
+ * - possibleDuplicates: not byte-identical, but a photo (or video) taken in
+ *   the same second is already in Memoria; recompressed copies look like this.
+ */
+export const ImportCheckResponse = z.object({
+  existing: z.array(
+    z.object({ sha256: Sha256Hex, id: PhotoId, needsPreview: z.boolean() }),
+  ),
+  possibleDuplicates: z.array(Sha256Hex),
+});
+export type ImportCheckResponse = z.infer<typeof ImportCheckResponse>;
+
+export const ImportFile = z
+  .object({
+    clientId: z.string().min(1).max(64),
+    sha256: Sha256Hex,
+    size: z.int().positive().max(MAX_VIDEO_BYTES),
+    contentType: PhotoTypeSchema,
+    name: z.string().min(1).max(255),
+    takenAt: z.int().nullable(),
+    /** Where the file is, starting with the chosen folder's name. */
+    importPath: z.string().refine(isImportPath, "invalid import path"),
+    /** Albums to add it to (made if they don't exist yet). */
+    albums: z.array(z.string().trim().min(1).max(80)).max(10),
+  })
+  .refine((file) => file.size <= maxBytesFor(file.contentType), {
+    message: "File is too large for its type",
+    path: ["size"],
+  });
+export type ImportFile = z.infer<typeof ImportFile>;
+
+export const ImportRequest = z.object({
+  files: z.array(ImportFile).min(1).max(MAX_IMPORT_BATCH),
+  /** Whose photos they are (default: whoever imports them). */
+  creditTo: z.string().min(1).max(64).optional(),
+});
+export type ImportRequest = z.infer<typeof ImportRequest>;
+
+/**
+ * - import: recorded; make its thumbnail and preview, the home PC copies it
+ * - duplicate: already in Memoria (still added to the file's albums)
+ */
+export const ImportSlot = z.object({
+  clientId: z.string(),
+  action: z.enum(["import", "duplicate"]),
+  photoId: PhotoId,
+});
+export type ImportSlot = z.infer<typeof ImportSlot>;
+
+export const ImportResponse = z.object({
+  slots: z.array(ImportSlot),
+  albumsCreated: z.int().min(0),
+});
+export type ImportResponse = z.infer<typeof ImportResponse>;
+
+export const ImportStatus = z.object({
+  /** Recorded, waiting for the home PC to copy them. */
+  waiting: z.int().min(0),
+  waitingBytes: z.int().min(0),
+});
+export type ImportStatus = z.infer<typeof ImportStatus>;
+
 // ── Gallery (browser → API) ──────────────────────────────────────────────
 
 export const GalleryPhoto = z.object({
@@ -89,6 +175,8 @@ export const GalleryPhoto = z.object({
   /** The original can be viewed and downloaded from the cloud. */
   originalInCloud: z.boolean(),
   onDrive: z.boolean(),
+  /** Imported, and the home PC hasn't copied it from its import folder yet. */
+  importing: z.boolean(),
   contentType: z.string(),
   originalName: z.string(),
   uploadedBy: z.string().nullable(),
@@ -266,6 +354,19 @@ export type QueuedPhoto = z.infer<typeof QueuedPhoto>;
 
 export const AgentQueueResponse = z.object({ photos: z.array(QueuedPhoto) });
 export type AgentQueueResponse = z.infer<typeof AgentQueueResponse>;
+
+/** A photo to copy from the import folder into the library. */
+export const QueuedImport = QueuedPhoto.extend({
+  importPath: z.string().refine(isImportPath),
+  /** From the photo, or Google's or Apple's export details, read when it was imported. */
+  takenAt: z.int().nullable(),
+});
+export type QueuedImport = z.infer<typeof QueuedImport>;
+
+export const AgentImportsResponse = z.object({
+  photos: z.array(QueuedImport),
+});
+export type AgentImportsResponse = z.infer<typeof AgentImportsResponse>;
 
 export const ArchivedRequest = z.object({
   sha256: Sha256Hex,

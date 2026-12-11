@@ -7,8 +7,9 @@ import { json, jsonError, readJson } from "../../../../../lib/server/http.ts";
 import { photos } from "../../../../../lib/server/schema.ts";
 
 /**
- * The home PC saved this photo and verified its hash. The cloud original is
- * kept: Phase 2 deletes it only after a WD backup also includes the photo.
+ * The home PC saved this photo (from the cloud, or from its import folder)
+ * and verified its hash. A cloud original is kept until a WD backup also
+ * includes the photo.
  */
 export const POST: APIRoute = async ({ params, request }) => {
   const agent = await requireAgent(request);
@@ -35,7 +36,8 @@ export const POST: APIRoute = async ({ params, request }) => {
     return jsonError(409, "Upload hasn't finished.");
 
   // Idempotent: a repeat (e.g. after a lost response) changes nothing.
-  if (photo.status === "in_cloud") {
+  // Imports arrive from the PC's import folder rather than the cloud.
+  if (photo.status === "in_cloud" || photo.status === "importing") {
     await db
       .update(photos)
       .set({
@@ -43,6 +45,7 @@ export const POST: APIRoute = async ({ params, request }) => {
         drivePath: body.drivePath,
         takenAt: body.takenAt,
         archivedAt: Date.now(),
+        importPath: null,
       })
       .where(eq(photos.id, photo.id));
   }

@@ -13,6 +13,7 @@ import {
   type AgentConfig,
 } from "./config.ts";
 import { readTakenAt } from "./exif.ts";
+import { importOnce } from "./imports.ts";
 import { acquireLock } from "./lock.ts";
 import { moveRemoved, syncOnce } from "./sync.ts";
 
@@ -31,8 +32,8 @@ export function agentConfig(): AgentConfig {
 }
 
 /**
- * One sync pass: saves waiting photos, moves removed originals aside, and
- * reports the run. Returns the exit code (1 if anything failed). Only one
+ * One sync pass: saves waiting photos, copies imported ones from the import
+ * folder, moves removed originals aside, and reports the run. Returns the exit code (1 if anything failed). Only one
  * pass runs at a time, across processes.
  */
 export async function runSync(
@@ -60,8 +61,25 @@ export async function runSync(
     log(`sync started: API ${config.apiUrl}, library ${config.libraryDir}`);
     for (let attempt = 0; ; attempt++) {
       try {
-        const result = await syncOnce(api, config.libraryDir, readTakenAt, log);
-        log(`sync done: ${result.saved} saved, ${result.failed} failed`);
+        const synced = await syncOnce(api, config.libraryDir, readTakenAt, log);
+        log(`sync done: ${synced.saved} saved, ${synced.failed} failed`);
+        const imported = await importOnce(
+          api,
+          config.libraryDir,
+          config.importDir,
+          readTakenAt,
+          log,
+        );
+        if (imported.saved + imported.failed > 0) {
+          log(
+            `imports done: ${imported.saved} copied, ${imported.failed} failed`,
+          );
+        }
+        const result = {
+          saved: synced.saved + imported.saved,
+          failed: synced.failed + imported.failed,
+          failures: [...synced.failures, ...imported.failures],
+        };
         try {
           const moved = await moveRemoved(api, config.libraryDir, log);
           if (moved > 0) log(`removals: ${moved} handled`);
