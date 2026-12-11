@@ -3,7 +3,7 @@ import {
   HttpError,
   InterruptedError,
   detectType,
-  runPool,
+  makeLimiter,
   stallWatchdog,
   withRetry,
 } from "./upload.ts";
@@ -123,23 +123,6 @@ describe("withRetry options", () => {
   });
 });
 
-describe("runPool", () => {
-  it("runs every item with limited concurrency", async () => {
-    let active = 0;
-    let peak = 0;
-    const done: number[] = [];
-    await runPool([1, 2, 3, 4, 5, 6, 7], 3, async (n) => {
-      active++;
-      peak = Math.max(peak, active);
-      await new Promise((r) => setTimeout(r, 1));
-      done.push(n);
-      active--;
-    });
-    expect(done.sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(peak).toBe(3);
-  });
-});
-
 describe("stallWatchdog", () => {
   it("fires only after the given time passes with no progress", () => {
     vi.useFakeTimers();
@@ -167,5 +150,35 @@ describe("stallWatchdog", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("makeLimiter", () => {
+  it("shares its slots between separate batches", async () => {
+    const run = makeLimiter(2);
+    let active = 0;
+    let peak = 0;
+    const task = (n: number) =>
+      run(async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 1));
+        active--;
+        return n;
+      });
+    const first = [1, 2, 3].map(task);
+    const second = [4, 5, 6].map(task);
+    expect(await Promise.all([...first, ...second])).toEqual([
+      1, 2, 3, 4, 5, 6,
+    ]);
+    expect(peak).toBe(2);
+  });
+
+  it("frees the slot when a task fails", async () => {
+    const run = makeLimiter(1);
+    await expect(run(() => Promise.reject(new Error("no")))).rejects.toThrow(
+      "no",
+    );
+    expect(await run(async () => "next")).toBe("next");
   });
 });

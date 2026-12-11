@@ -73,27 +73,57 @@ function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
 /**
  * Draws the photo at thumbnail and preview size and encodes both as JPEG.
  * Browsers apply the EXIF orientation when drawing, and the new JPEGs carry
- * no EXIF data (so no location). Fails if this browser can't decode the
- * format (for example HEIC outside Safari).
+ * no EXIF data (so no location). HEIC photos that this browser can't draw
+ * (anything but Safari) are decoded with a WebAssembly copy of libheif,
+ * loaded only then; other formats it can't decode (DNG or TIFF outside
+ * Safari, for example) fail, and the admin page can make them later.
  */
-export function makeDerivatives(file: Blob): Promise<Derivatives> {
+export function makeDerivatives(
+  file: Blob,
+  contentType = file.type,
+): Promise<Derivatives> {
   return oneAtATime(async () => {
     const url = URL.createObjectURL(file);
     try {
       const image = new Image();
       image.src = url;
-      await image.decode();
-      const { naturalWidth: w, naturalHeight: h } = image;
-      if (!w || !h) throw new Error("Couldn't read the image size");
-
-      const previewSize = fitSize(w, h, "preview");
-      const preview = await encode(image, previewSize, "preview");
-      const thumb = await encode(image, fitSize(w, h, "thumb"), "thumb");
-      return { thumb, preview, ...previewSize };
+      try {
+        await image.decode();
+      } catch (error) {
+        if (!isHeif(contentType)) throw error;
+        return await heifDerivatives(file);
+      }
+      return await drawBoth(image, image.naturalWidth, image.naturalHeight);
     } finally {
       URL.revokeObjectURL(url);
     }
   });
+}
+
+const isHeif = (type: string) => type === "image/heic" || type === "image/heif";
+
+async function heifDerivatives(file: Blob): Promise<Derivatives> {
+  // Keeps the 3 MB decoder out of the server bundle; it only runs in browsers.
+  if (import.meta.env.SSR) throw new Error("No HEIC decoder on the server");
+  const { heicTo } = await import("heic-to");
+  const bitmap = await heicTo({ blob: file, type: "bitmap" });
+  try {
+    return await drawBoth(bitmap, bitmap.width, bitmap.height);
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function drawBoth(
+  source: CanvasImageSource,
+  w: number,
+  h: number,
+): Promise<Derivatives> {
+  if (!w || !h) throw new Error("Couldn't read the image size");
+  const previewSize = fitSize(w, h, "preview");
+  const preview = await encode(source, previewSize, "preview");
+  const thumb = await encode(source, fitSize(w, h, "thumb"), "thumb");
+  return { thumb, preview, ...previewSize };
 }
 
 /** Waits for one of a media element's events, failing on "error" or after `ms`. */
@@ -161,7 +191,7 @@ export function makeVideoDerivatives(file: Blob): Promise<Derivatives> {
 }
 
 async function encode(
-  image: HTMLImageElement | HTMLVideoElement,
+  image: CanvasImageSource,
   size: { width: number; height: number },
   kind: DerivativeKind,
 ): Promise<Blob> {
@@ -213,7 +243,7 @@ export async function addDerivatives(
 ): Promise<void> {
   const { thumb, preview, width, height, durationMs } = isVideoType(contentType)
     ? await makeVideoDerivatives(file)
-    : await makeDerivatives(file);
+    : await makeDerivatives(file, contentType);
   const query = new URLSearchParams({ w: String(width), h: String(height) });
   if (durationMs !== undefined) query.set("d", String(durationMs));
   await putDerivative(photoId, "preview", preview, `?${query}`);

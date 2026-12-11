@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { needsParts, type UploadFile } from "@memoria/shared";
+import {
+  MAX_FILES_PER_BATCH,
+  needsParts,
+  type UploadFile,
+} from "@memoria/shared";
 import { addDerivatives, readTakenAt } from "../lib/client/derivatives.ts";
+import { droppedFiles, sortPicked, type Picked } from "../lib/client/pick.ts";
 import { flushReports, report } from "../lib/client/report.ts";
 import {
   InterruptedError,
@@ -8,10 +13,10 @@ import {
   UPLOAD_ATTEMPTS,
   UPLOAD_RETRY_BASE_MS,
   detectType,
+  makeLimiter,
   putInParts,
   putPhoto,
   requestSlots,
-  runPool,
   sha256OfFile,
   unsupportedReason,
   waitUntilOnline,
@@ -46,18 +51,33 @@ const STATUS_LABEL: Record<Status, string> = {
   offline: "Waiting for connection",
   done: "Uploaded",
   duplicate: "Already in library",
-  inbox_full: "Inbox full",
+  inbox_full: "Waits for backup",
   skipped: "Skipped",
   failed: "Not uploaded",
 };
 
 const PARALLEL_UPLOADS = 3;
 
+/** Bigger batches (folders) list only what's in progress or needs attention. */
+const LIST_ALL_UP_TO = 30;
+const ALWAYS_LISTED = new Set<Status>([
+  "uploading",
+  "finishing",
+  "offline",
+  "failed",
+]);
+
 export default function Uploader() {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [ignoredNote, setIgnoredNote] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  // Uploads from every chunk of a batch share these slots.
+  const limitRef = useRef(makeLimiter(PARALLEL_UPLOADS));
+  const dragDepthRef = useRef(0);
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const busyRef = useRef(busy);
@@ -89,6 +109,56 @@ export default function Uploader() {
       void lock?.release();
     };
   }, [busy]);
+
+  // React has no prop for folder picking.
+  useEffect(() => {
+    folderRef.current?.setAttribute("webkitdirectory", "");
+  }, []);
+
+  // Photos and folders can be dropped anywhere on the page (on a computer).
+  // Every file drag is caught, so a drop never opens the photo in the tab.
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) =>
+      event.dataTransfer?.types.includes("Files") ?? false;
+    const onEnter = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      dragDepthRef.current++;
+      setDragging(true);
+    };
+    const onOver = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer!.dropEffect = busyRef.current ? "none" : "copy";
+    };
+    const onLeave = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setDragging(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepthRef.current = 0;
+      setDragging(false);
+      if (busyRef.current) return;
+      // Taken now: the browser empties the drop's list once this returns.
+      const picked = droppedFiles(event.dataTransfer!);
+      autoRetriedRef.current = false;
+      void picked.then(start, (error: unknown) =>
+        setNotice(`Couldn't read what was dropped: ${messageOf(error)}`),
+      );
+    };
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  });
 
   // Send reports left over from an earlier visit.
   useEffect(() => {
@@ -124,7 +194,8 @@ export default function Uploader() {
     return () => window.removeEventListener("online", onOnline);
   });
 
-  async function uploadOne(item: Item, photoId: string) {
+  /** Sends a photo's bytes; true once it is safe in the cloud. */
+  async function uploadOne(item: Item, photoId: string): Promise<boolean> {
     const { file } = item;
     const details = {
       fileSize: file.size,
@@ -196,25 +267,8 @@ export default function Uploader() {
           ...details,
         });
       }
-      // The photo is safe now; the gallery thumbnail and preview come next.
-      // If they fail, the photo still counts as uploaded, and the admin page
-      // can make them later from the cloud original.
       update(item.id, { status: "finishing", progress: 1, note: undefined });
-      try {
-        await addDerivatives(
-          photoId,
-          file,
-          detectType(file.name, file.type) ?? file.type,
-        );
-      } catch (error) {
-        report({
-          kind: "preview_failed",
-          photoId,
-          message: messageOf(error),
-          ...details,
-        });
-      }
-      update(item.id, { status: "done", progress: 1 });
+      return true;
     } catch (error) {
       update(item.id, { status: "failed", note: messageOf(error) });
       report({
@@ -225,11 +279,69 @@ export default function Uploader() {
         bytesSent: error instanceof StalledError ? error.bytesSent : bytesSent,
         ...details,
       });
+      return false;
     }
   }
 
-  async function start(files: File[]) {
+  /**
+   * The photo is safe; now its gallery thumbnail and preview. Made outside
+   * the upload slots, so uploads keep going while this waits (browsers hold
+   * image decoding while the tab is in the background). If they fail, the
+   * photo still counts as uploaded, and the admin page can make them later.
+   */
+  async function finishOne(item: Item, photoId: string) {
+    const { file } = item;
+    try {
+      await addDerivatives(
+        photoId,
+        file,
+        detectType(file.name, file.type) ?? file.type,
+      );
+    } catch (error) {
+      report({
+        kind: "preview_failed",
+        photoId,
+        message: messageOf(error),
+        fileSize: file.size,
+        contentType: file.type || undefined,
+      });
+    }
+    update(item.id, { status: "done", progress: 1 });
+  }
+
+  /** Hashes and dates a chunk of files, one at a time to keep memory low on phones. */
+  async function checkFiles(chunk: Item[]): Promise<UploadFile[]> {
+    const requests: UploadFile[] = [];
+    for (const item of chunk) {
+      const reason = unsupportedReason(item.file);
+      if (reason) {
+        update(item.id, { status: "skipped", note: reason });
+        continue;
+      }
+      const contentType = detectType(item.file.name, item.file.type)!;
+      requests.push({
+        clientId: item.id,
+        sha256: await sha256OfFile(item.file),
+        size: item.file.size,
+        contentType,
+        name: item.file.name.slice(0, 255),
+        takenAt: await readTakenAt(item.file, contentType),
+      });
+    }
+    return requests;
+  }
+
+  async function start(picked: Picked) {
+    const { files, ignored } = sortPicked(picked);
     setNotice(null);
+    setIgnoredNote(
+      ignored === 0
+        ? null
+        : ignored === 1
+          ? "Left out 1 file that isn't a photo or video."
+          : `Left out ${ignored} files that aren't photos or videos (like .json and .aae files).`,
+    );
+    if (files.length === 0) return;
     setBusy(true);
     const batch: Item[] = files.map((file) => ({
       id: crypto.randomUUID(),
@@ -239,52 +351,51 @@ export default function Uploader() {
     }));
     setItems((all) => [...batch, ...all]);
 
+    // A chunk at a time, so a big folder starts uploading after its first
+    // few hundred files are checked instead of after all of them.
+    const uploads: Promise<void>[] = [];
     try {
-      // Hash one file at a time to keep memory low on phones.
-      const requests: UploadFile[] = [];
-      for (const item of batch) {
-        const reason = unsupportedReason(item.file);
-        if (reason) {
-          update(item.id, { status: "skipped", note: reason });
-          continue;
-        }
-        requests.push({
-          clientId: item.id,
-          sha256: await sha256OfFile(item.file),
-          size: item.file.size,
-          contentType: detectType(item.file.name, item.file.type)!,
-          name: item.file.name.slice(0, 255),
-          takenAt: await readTakenAt(
-            item.file,
-            detectType(item.file.name, item.file.type)!,
-          ),
-        });
-      }
-      if (requests.length === 0) return;
+      for (let i = 0; i < batch.length; i += MAX_FILES_PER_BATCH) {
+        const chunk = batch.slice(i, i + MAX_FILES_PER_BATCH);
+        const requests = await checkFiles(chunk);
+        if (requests.length === 0) continue;
 
-      const slots = await requestSlots(requests);
-      const toUpload: { item: Item; photoId: string }[] = [];
-      for (const slot of slots) {
-        const item = batch.find((b) => b.id === slot.clientId)!;
-        if (slot.action === "upload") {
-          update(item.id, { status: "waiting" });
-          toUpload.push({ item, photoId: slot.photoId });
-        } else {
-          update(item.id, {
-            status: slot.action,
-            progress: slot.action === "duplicate" ? 1 : 0,
-          });
+        const slots = await requestSlots(requests);
+        for (const slot of slots) {
+          const item = chunk.find((b) => b.id === slot.clientId)!;
+          if (slot.action === "upload") {
+            update(item.id, { status: "waiting" });
+            uploads.push(
+              limitRef
+                .current(() => uploadOne(item, slot.photoId))
+                .then((sent) =>
+                  sent ? finishOne(item, slot.photoId) : undefined,
+                ),
+            );
+          } else {
+            update(item.id, {
+              status: slot.action,
+              progress: slot.action === "duplicate" ? 1 : 0,
+            });
+          }
+        }
+
+        if (slots.some((s) => s.action === "inbox_full")) {
+          // The rest would be refused too; they wait for the next backup.
+          const rest = new Set(
+            batch.slice(i + MAX_FILES_PER_BATCH).map((item) => item.id),
+          );
+          setItems((all) =>
+            all.map((item) =>
+              rest.has(item.id) ? { ...item, status: "inbox_full" } : item,
+            ),
+          );
+          setNotice(
+            "The cloud inbox is full until the next backup on the home PC. After that, tap Retry to send the photos marked \u201cWaits for backup\u201d.",
+          );
+          break;
         }
       }
-      if (slots.some((s) => s.action === "inbox_full")) {
-        setNotice(
-          "The cloud inbox is full. The rest will upload after the home PC syncs; try again later.",
-        );
-      }
-
-      await runPool(toUpload, PARALLEL_UPLOADS, ({ item, photoId }) =>
-        uploadOne(item, photoId),
-      );
     } catch (error) {
       report({
         kind: "slots_failed",
@@ -294,14 +405,17 @@ export default function Uploader() {
       setNotice(
         `Couldn't start the upload: ${messageOf(error)}. Check your connection and tap Retry.`,
       );
+      // Files not yet given a slot; those already queued carry on.
+      const ids = new Set(batch.map((item) => item.id));
       setItems((all) =>
         all.map((item) =>
-          item.status === "checking" || item.status === "waiting"
+          ids.has(item.id) && item.status === "checking"
             ? { ...item, status: "failed" }
             : item,
         ),
       );
     } finally {
+      await Promise.all(uploads);
       setBusy(false);
     }
   }
@@ -311,7 +425,7 @@ export default function Uploader() {
       (item) => item.status === "failed" || item.status === "inbox_full",
     );
     setItems((all) => all.filter((item) => !failed.includes(item)));
-    void start(failed.map((item) => item.file));
+    void start({ files: failed.map((item) => item.file), fromFolder: false });
   }
 
   const count = (...statuses: Status[]) =>
@@ -325,6 +439,11 @@ export default function Uploader() {
   );
   const failedCount = count("failed", "inbox_full");
   const notUploaded = count("failed");
+  const listed =
+    items.length <= LIST_ALL_UP_TO
+      ? items
+      : items.filter((item) => ALWAYS_LISTED.has(item.status));
+  const inProgress = count("checking", "waiting");
 
   return (
     <section aria-labelledby="upload-heading" className="mt-8">
@@ -344,7 +463,22 @@ export default function Uploader() {
           event.currentTarget.value = "";
           if (files.length === 0) return;
           autoRetriedRef.current = false;
-          void start(files);
+          void start({ files, fromFolder: false });
+        }}
+      />
+      <input
+        ref={folderRef}
+        type="file"
+        multiple
+        className="sr-only"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(event) => {
+          const files = [...(event.currentTarget.files ?? [])];
+          event.currentTarget.value = "";
+          if (files.length === 0) return;
+          autoRetriedRef.current = false;
+          void start({ files, fromFolder: true });
         }}
       />
       <button
@@ -355,6 +489,30 @@ export default function Uploader() {
       >
         {busy ? "Uploading… keep this screen open" : "Choose photos"}
       </button>
+      {/* Computers only: phones can't pick folders or drag files. */}
+      <div className="mt-3 hidden flex-wrap items-center gap-x-3 gap-y-2 text-sm text-fg-muted pointer-fine:flex">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => folderRef.current?.click()}
+          className="rounded-lg border border-line bg-surface px-3 py-2 font-medium text-fg disabled:opacity-60"
+        >
+          Choose a folder
+        </button>
+        <span>or drag photos and folders onto this page</span>
+      </div>
+
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-canvas/85 p-6 backdrop-blur-sm">
+          <p className="rounded-2xl border-2 border-dashed border-accent px-10 py-12 text-center font-serif text-2xl">
+            {busy ? "Wait for these uploads to finish" : "Drop to add them"}
+          </p>
+        </div>
+      )}
+
+      {ignoredNote && (
+        <p className="mt-4 text-sm text-fg-muted">{ignoredNote}</p>
+      )}
 
       {notice && (
         <p
@@ -385,6 +543,12 @@ export default function Uploader() {
             <p aria-live="polite">
               {finished} of {items.length} done · {count("done")} uploaded ·{" "}
               {count("duplicate")} already saved
+              {count("skipped") > 0 && ` · ${count("skipped")} skipped`}
+              {count("inbox_full") > 0 &&
+                ` · ${count("inbox_full")} wait for backup`}
+              {listed.length < items.length &&
+                inProgress > 0 &&
+                ` · ${inProgress} to go`}
             </p>
             {!busy && failedCount > 0 && (
               <button
@@ -396,34 +560,36 @@ export default function Uploader() {
               </button>
             )}
           </div>
-          <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
-            {items.map((item) => (
-              <li key={item.id} className="px-4 py-3">
-                <div className="flex items-center justify-between gap-3 text-sm">
-                  {item.status === "failed" && <Thumbnail file={item.file} />}
-                  <span className="min-w-0 flex-1 truncate">
-                    {item.file.name}
-                  </span>
-                  <span className="shrink-0 text-fg-muted">
-                    {item.status === "uploading"
-                      ? `${Math.round(item.progress * 100)}%`
-                      : STATUS_LABEL[item.status]}
-                  </span>
-                </div>
-                {item.note && (
-                  <p className="mt-1 text-xs text-fg-muted">{item.note}</p>
-                )}
-                {item.status === "uploading" && (
-                  <div className="mt-2 h-1 overflow-hidden rounded bg-line">
-                    <div
-                      className="h-full bg-accent transition-[width]"
-                      style={{ width: `${item.progress * 100}%` }}
-                    />
+          {listed.length > 0 && (
+            <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
+              {listed.map((item) => (
+                <li key={item.id} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    {item.status === "failed" && <Thumbnail file={item.file} />}
+                    <span className="min-w-0 flex-1 truncate">
+                      {item.file.name}
+                    </span>
+                    <span className="shrink-0 text-fg-muted">
+                      {item.status === "uploading"
+                        ? `${Math.round(item.progress * 100)}%`
+                        : STATUS_LABEL[item.status]}
+                    </span>
                   </div>
-                )}
-              </li>
-            ))}
-          </ul>
+                  {item.note && (
+                    <p className="mt-1 text-xs text-fg-muted">{item.note}</p>
+                  )}
+                  {item.status === "uploading" && (
+                    <div className="mt-2 h-1 overflow-hidden rounded bg-line">
+                      <div
+                        className="h-full bg-accent transition-[width]"
+                        style={{ width: `${item.progress * 100}%` }}
+                      />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </section>

@@ -59,7 +59,7 @@ export type UploadRequest = z.infer<typeof UploadRequest>;
  * What to do with each file:
  * - upload: send the bytes with `PUT /api/uploads/<photoId>`
  * - duplicate: the library already has this photo; skip it
- * - inbox_full: the cloud inbox is full until the home PC syncs
+ * - inbox_full: the cloud inbox is full until the next backup on the home PC
  */
 export const UploadSlot = z.discriminatedUnion("action", [
   z.object({
