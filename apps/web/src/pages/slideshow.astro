@@ -1,0 +1,58 @@
+---
+import { PhotoId } from "@memoria/shared";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Slideshow from "../components/Slideshow.tsx";
+import { getAlbum } from "../lib/server/albums.ts";
+import { db } from "../lib/server/db.ts";
+import { galleryYears, parseUserId, uploaders } from "../lib/server/gallery.ts";
+
+// Same filters as the gallery: ?album=, ?favorites=1, ?by=, or ?onthisday=1.
+const user = Astro.locals.user!;
+const params = Astro.url.searchParams;
+const albumId = PhotoId.safeParse(params.get("album"));
+const album = albumId.success ? await getAlbum(db, albumId.data) : null;
+const favorites = !album && params.get("favorites") === "1";
+const by = album ? null : parseUserId(params.get("by"));
+const onThisDay =
+  !album && !favorites && !by && params.get("onthisday") === "1";
+
+const query = new URLSearchParams();
+let title = "All photos";
+let back = "/";
+if (album) {
+  query.set("album", album.id);
+  title = album.name;
+  back = `/albums/${album.id}`;
+} else if (onThisDay) {
+  query.set("onthisday", "1");
+  title = "On this day";
+} else if (favorites) {
+  query.set("favorites", "1");
+  title = "Your favorites";
+  back = "/?show=favorites";
+} else if (by) {
+  query.set("by", by);
+  const person = (await uploaders(db)).find((p) => p.id === by);
+  title = person ? `Added by ${person.name}` : "Photos";
+  back = `/?by=${encodeURIComponent(by)}`;
+}
+const years = onThisDay
+  ? []
+  : await galleryYears(db, user.id, {
+      albumId: album?.id,
+      favorites,
+      uploadedBy: by ?? undefined,
+    });
+const startYear = Number(params.get("year"));
+---
+
+<BaseLayout title={`Slideshow · ${title} · Memoria`} tabs={false}>
+  <Slideshow
+    client:load
+    query={query.toString()}
+    title={title}
+    back={back}
+    years={years}
+    initialYear={years.includes(startYear) ? startYear : null}
+  />
+</BaseLayout>

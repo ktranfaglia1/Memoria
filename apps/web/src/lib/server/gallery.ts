@@ -1,5 +1,21 @@
-import type { GalleryPage, GalleryPhoto } from "@memoria/shared";
-import { and, desc, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  MAX_SLIDES,
+  isVideoType,
+  type GalleryPage,
+  type GalleryPhoto,
+  type Slide,
+} from "@memoria/shared";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "./db.ts";
 import { albumPhotos, comments, favorites, photos, users } from "./schema.ts";
 
@@ -327,4 +343,55 @@ export async function setFavorite(
 /** A user id from a query string (Better Auth ids are short URL-safe strings). */
 export function parseUserId(value: string | null): string | null {
   return value && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null;
+}
+
+/**
+ * A slideshow's photos, oldest first: those with a preview, under a filter,
+ * optionally one year, or "On this day" (around today's date in earlier
+ * years, oldest year first).
+ */
+export async function slideshowPhotos(
+  db: Db,
+  userId: string,
+  {
+    year,
+    onThisDay: aroundToday,
+    ...filter
+  }: GalleryFilter & { year?: number; onThisDay?: boolean },
+  now: Date = new Date(),
+): Promise<Slide[]> {
+  const sortYear = sql<number>`cast(strftime('%Y', ${sortDate} / 1000, 'unixepoch') as integer)`;
+  const takenDay = sql<number>`cast(strftime('%j', ${photos.takenAt} / 1000, 'unixepoch') as integer)`;
+  const dayOfYear = dayOfYearOf(now);
+  const rows = await db
+    .select({
+      id: photos.id,
+      date: sortDate,
+      contentType: photos.contentType,
+      inCloud: photos.originalInCloud,
+    })
+    .from(photos)
+    .where(
+      and(
+        ...filterConditions(userId, filter),
+        eq(photos.hasPreview, true),
+        year === undefined ? undefined : sql`${sortYear} = ${year}`,
+        aroundToday
+          ? and(
+              isNotNull(photos.takenAt),
+              sql`cast(strftime('%Y', ${photos.takenAt} / 1000, 'unixepoch') as integer) < ${now.getUTCFullYear()}`,
+              sql`min(abs(${takenDay} - ${dayOfYear}), 365 - abs(${takenDay} - ${dayOfYear})) <= ${ON_THIS_DAY_WINDOW}`,
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(asc(sortDate), asc(photos.id))
+    .limit(MAX_SLIDES)
+    .all();
+  return rows.map((row) => ({
+    id: row.id,
+    date: row.date,
+    video: isVideoType(row.contentType),
+    inCloud: row.inCloud,
+  }));
 }
