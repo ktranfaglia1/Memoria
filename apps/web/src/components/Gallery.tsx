@@ -10,6 +10,7 @@ import {
   cursorBefore,
   isVideoType,
   type GalleryPhoto,
+  derivativeUrl,
 } from "@memoria/shared";
 import { changeAlbumPhotos, updateAlbum } from "../lib/client/albums.ts";
 import { setFavorite } from "../lib/client/favorites.ts";
@@ -517,7 +518,7 @@ export default function Gallery({
               </span>{" "}
               <span className="text-sm text-fg-muted">{group.year}</span>
             </h2>
-            <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-6">
+            <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-6 large:grid-cols-2 large:sm:grid-cols-3 large:md:grid-cols-4">
               {group.items.map(({ photo, index }) => (
                 <li key={photo.id} className="relative">
                   <button
@@ -537,7 +538,7 @@ export default function Gallery({
                   >
                     {photo.hasThumb ? (
                       <img
-                        src={`/api/photos/${photo.id}/thumb`}
+                        src={derivativeUrl("thumb", photo.id, photo.rotation)}
                         alt=""
                         loading="lazy"
                         decoding="async"
@@ -738,6 +739,12 @@ export default function Gallery({
             setPhotos(update);
             setMemories(update);
           }}
+          onRotated={(photo, turned) => {
+            const update = (list: GalleryPhoto[]) =>
+              list.map((p) => (p.id === photo.id ? { ...p, ...turned } : p));
+            setPhotos(update);
+            setMemories(update);
+          }}
         />
       )}
     </>
@@ -803,7 +810,7 @@ function Memories({
               aria-label={`Open a photo from ${yearsAgo(photo).toLowerCase()}`}
             >
               <img
-                src={`/api/photos/${photo.id}/thumb`}
+                src={derivativeUrl("thumb", photo.id, photo.rotation)}
                 alt=""
                 loading="lazy"
                 decoding="async"

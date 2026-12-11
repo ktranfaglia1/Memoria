@@ -1,0 +1,39 @@
+---
+// "Aa": larger text on this device (for anyone who finds the normal size
+// small). The choice is applied in BaseLayout's <head> before the page draws.
+---
+
+<button
+  type="button"
+  data-text-size
+  aria-pressed="false"
+  title="Larger text on this device"
+  class="hover:text-fg rounded-md px-1 font-serif text-base leading-none font-medium aria-pressed:text-accent"
+>
+  <span aria-hidden="true">Aa</span>
+  <span class="sr-only">Larger text</span>
+</button>
+
+<script>
+  const KEY = "memoria:large-text";
+  const root = document.documentElement;
+  const buttons =
+    document.querySelectorAll<HTMLButtonElement>("[data-text-size]");
+  const show = () => {
+    const on = root.classList.contains("large-text");
+    for (const button of buttons) button.ariaPressed = String(on);
+  };
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const on = root.classList.toggle("large-text");
+      try {
+        if (on) localStorage.setItem(KEY, "1");
+        else localStorage.removeItem(KEY);
+      } catch {
+        // Private browsing: it still applies until the page is left.
+      }
+      show();
+    });
+  }
+  show();
+</script>

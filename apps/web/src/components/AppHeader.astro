@@ -1,5 +1,6 @@
 ---
 import SignOutButton from "./SignOutButton.astro";
+import TextSizeButton from "./TextSizeButton.astro";
 import { db } from "../lib/server/db.ts";
 import { roleOf } from "../lib/server/admin.ts";
 
@@ -52,11 +53,13 @@ const links: { href: string; label: string; key: Props["current"] }[] = [
         {link.label}
       </a>
     ))}
-    <span class="text-fg-muted border-line border-l pl-5">
+    <span class="text-fg-muted border-line flex items-center gap-4 border-l pl-5">
+      <TextSizeButton />
       <SignOutButton />
     </span>
   </nav>
-  <span class="text-fg-muted text-sm sm:hidden">
+  <span class="text-fg-muted flex items-center gap-4 text-sm sm:hidden">
+    <TextSizeButton />
     <SignOutButton />
   </span>
 </header>
@@ -72,7 +75,7 @@ const links: { href: string; label: string; key: Props["current"] }[] = [
         <a
           href={link.href}
           aria-current={current === link.key ? "page" : undefined}
-          class={`flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium ${
+          class={`large:text-[13px] flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium ${
             current === link.key ? "text-accent" : "text-fg-muted"
           }`}
         >

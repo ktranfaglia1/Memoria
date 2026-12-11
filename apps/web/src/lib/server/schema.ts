@@ -122,6 +122,8 @@ export const photos = sqliteTable(
     restoredAt: integer("restored_at"),
     /** Imports: where the original is, inside the agent's importDir. */
     importPath: text("import_path"),
+    /** Turned clockwise in Memoria: 0, 90, 180 or 270 (thumbnail and preview stored turned). */
+    rotation: integer("rotation").notNull().default(0),
   },
   (t) => [
     index("photos_status_idx").on(t.status, t.uploadedAt),

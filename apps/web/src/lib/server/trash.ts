@@ -83,6 +83,7 @@ export async function listTrash(db: Db, limit = 500): Promise<TrashedPhoto[]> {
       id: photos.id,
       originalName: photos.originalName,
       hasThumb: photos.hasThumb,
+      rotation: photos.rotation,
       deletedAt: photos.deletedAt,
       deletedBy: users.name,
     })
@@ -96,6 +97,7 @@ export async function listTrash(db: Db, limit = 500): Promise<TrashedPhoto[]> {
     id: row.id,
     originalName: row.originalName,
     hasThumb: row.hasThumb,
+    rotation: row.rotation,
     deletedAt: row.deletedAt!,
     deletedBy: row.deletedBy,
     purgeAt: purgeTime(row.deletedAt!),

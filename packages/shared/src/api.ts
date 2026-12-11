@@ -4,6 +4,7 @@ import {
   MAX_VIDEO_BYTES,
   PhotoId,
   PhotoTypeSchema,
+  Rotation,
   Sha256Hex,
   isImportPath,
   maxBytesFor,
@@ -161,6 +162,10 @@ export const ImportStatus = z.object({
 });
 export type ImportStatus = z.infer<typeof ImportStatus>;
 
+/** Turning a photo: its new rotation, after its thumbnail and preview were replaced. */
+export const RotationRequest = z.object({ rotation: Rotation });
+export type RotationRequest = z.infer<typeof RotationRequest>;
+
 // ── Slideshow ───────────────────────────────────────────────────────────
 
 /** Photos in one slideshow, at most. */
@@ -173,6 +178,7 @@ export const Slide = z.object({
   video: z.boolean(),
   /** Videos: the original is in the cloud, so it can play. */
   inCloud: z.boolean(),
+  rotation: z.int(),
 });
 export type Slide = z.infer<typeof Slide>;
 
@@ -205,6 +211,8 @@ export const GalleryPhoto = z.object({
   mine: z.boolean(),
   /** Videos: length in milliseconds, once known. */
   durationMs: z.int().nullable(),
+  /** Turned clockwise in Memoria (its thumbnail and preview already are). */
+  rotation: z.int(),
 });
 export type GalleryPhoto = z.infer<typeof GalleryPhoto>;
 
@@ -234,6 +242,8 @@ export const Album = z.object({
   photoCount: z.int(),
   /** The chosen cover, else the album's newest photo with a thumbnail. */
   coverPhotoId: PhotoId.nullable(),
+  /** The cover's rotation, for its image URL. */
+  coverRotation: z.int(),
   updatedAt: z.int(),
 });
 export type Album = z.infer<typeof Album>;
@@ -298,6 +308,7 @@ export const TrashedPhoto = z.object({
   id: PhotoId,
   originalName: z.string(),
   hasThumb: z.boolean(),
+  rotation: z.int(),
   deletedAt: z.int(),
   deletedBy: z.string().nullable(),
   /** When it will be removed for good. */

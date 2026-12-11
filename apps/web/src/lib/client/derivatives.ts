@@ -190,7 +190,7 @@ export function makeVideoDerivatives(file: Blob): Promise<Derivatives> {
   });
 }
 
-async function encode(
+export async function encode(
   image: CanvasImageSource,
   size: { width: number; height: number },
   kind: DerivativeKind,
@@ -215,7 +215,7 @@ async function encode(
   }
 }
 
-async function putDerivative(
+export async function putDerivative(
   photoId: string,
   kind: DerivativeKind,
   blob: Blob,

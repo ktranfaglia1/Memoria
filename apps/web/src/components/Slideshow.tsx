@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SlideshowResponse, type Slide } from "@memoria/shared";
+import { SlideshowResponse, derivativeUrl, type Slide } from "@memoria/shared";
 
 const SPEEDS = [5, 8, 15] as const;
 type Speed = (typeof SPEEDS)[number];
@@ -44,7 +44,8 @@ function shuffled<T>(items: T[], random = Math.random): T[] {
   return out;
 }
 
-const previewUrl = (id: string) => `/api/photos/${id}/preview`;
+const previewUrl = (slide: Slide) =>
+  derivativeUrl("preview", slide.id, slide.rotation);
 
 const monthYear = (ms: number) =>
   new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(
@@ -299,7 +300,7 @@ function Player({
     for (const step of [1, 2]) {
       const next = slides[(index + step) % slides.length]!;
       const image = new Image();
-      image.src = previewUrl(next.id);
+      image.src = previewUrl(next);
     }
   }, [index, slides]);
 
@@ -463,7 +464,7 @@ function SlideView({
     <video
       ref={videoRef}
       src={`/api/photos/${slide.id}/original`}
-      poster={previewUrl(slide.id)}
+      poster={previewUrl(slide)}
       className={className}
       autoPlay
       playsInline
@@ -477,7 +478,7 @@ function SlideView({
     />
   ) : (
     <img
-      src={previewUrl(slide.id)}
+      src={previewUrl(slide)}
       alt=""
       className={className}
       decoding="async"

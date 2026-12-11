@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { TRASH_DAYS, type TrashedPhoto } from "@memoria/shared";
+import { TRASH_DAYS, derivativeUrl, type TrashedPhoto } from "@memoria/shared";
 import { changeTrash } from "../lib/client/trash.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -99,7 +99,7 @@ export default function RecentlyDeleted({
               >
                 {photo.hasThumb && (
                   <img
-                    src={`/api/photos/${photo.id}/thumb`}
+                    src={derivativeUrl("thumb", photo.id, photo.rotation)}
                     alt=""
                     loading="lazy"
                     decoding="async"

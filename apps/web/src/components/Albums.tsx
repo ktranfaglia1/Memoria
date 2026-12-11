@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Album } from "@memoria/shared";
+import { derivativeUrl, type Album } from "@memoria/shared";
 import { createAlbum } from "../lib/client/albums.ts";
 import NameDialog from "./NameDialog.tsx";
 
@@ -39,7 +39,11 @@ export default function Albums({ albums }: { albums: Album[] }) {
                   <span className="block print transition-transform group-hover:-translate-y-0.5">
                     {album.coverPhotoId ? (
                       <img
-                        src={`/api/photos/${album.coverPhotoId}/thumb`}
+                        src={derivativeUrl(
+                          "thumb",
+                          album.coverPhotoId,
+                          album.coverRotation,
+                        )}
                         alt=""
                         loading="lazy"
                         className="aspect-square w-full rounded-[2px] object-cover"

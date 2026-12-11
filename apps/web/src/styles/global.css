@@ -6,6 +6,14 @@
 /* Design tokens. Components use these through Tailwind utilities
    (bg-canvas, text-fg, ...) rather than raw colors. The palette is warm
    paper and ink by day, lamplight by night. */
+/* Larger text on this device ("Aa" in the header). Sizes are in rem, so
+   text, spacing and buttons all grow; large: adjusts what needs more. */
+@custom-variant large (.large-text &);
+
+html.large-text {
+  font-size: 125%;
+}
+
 @keyframes slide-in {
   from {
     opacity: 0;

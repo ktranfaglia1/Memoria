@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Album } from "@memoria/shared";
+import { derivativeUrl, type Album } from "@memoria/shared";
 import {
   changeAlbumPhotos,
   createAlbum,
@@ -88,7 +88,11 @@ export default function AlbumPicker({ photoIds, onDone, onClose }: Props) {
               <span className="size-12 shrink-0 overflow-hidden rounded-md bg-line">
                 {album.coverPhotoId && (
                   <img
-                    src={`/api/photos/${album.coverPhotoId}/thumb`}
+                    src={derivativeUrl(
+                      "thumb",
+                      album.coverPhotoId,
+                      album.coverRotation,
+                    )}
                     alt=""
                     className="size-full object-cover"
                   />

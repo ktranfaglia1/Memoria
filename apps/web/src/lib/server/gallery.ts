@@ -42,6 +42,7 @@ const photoColumns = (userId: string) => ({
   commentCount: sql<number>`(SELECT count(*) FROM ${comments} WHERE ${comments.photoId} = ${photos.id})`,
   mine: sql<number>`${photos.uploadedBy} = ${userId}`,
   durationMs: photos.durationMs,
+  rotation: photos.rotation,
 });
 
 interface PhotoRow {
@@ -61,6 +62,7 @@ interface PhotoRow {
   commentCount: number;
   mine: number | boolean;
   durationMs: number | null;
+  rotation: number;
 }
 
 function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
@@ -82,6 +84,7 @@ function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
     commentCount: row.commentCount,
     mine: Boolean(row.mine),
     durationMs: row.durationMs,
+    rotation: row.rotation,
   };
 }
 
@@ -369,6 +372,7 @@ export async function slideshowPhotos(
       date: sortDate,
       contentType: photos.contentType,
       inCloud: photos.originalInCloud,
+      rotation: photos.rotation,
     })
     .from(photos)
     .where(
@@ -393,5 +397,6 @@ export async function slideshowPhotos(
     date: row.date,
     video: isVideoType(row.contentType),
     inCloud: row.inCloud,
+    rotation: row.rotation,
   }));
 }

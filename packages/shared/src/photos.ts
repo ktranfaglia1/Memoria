@@ -117,6 +117,27 @@ export function derivativeKey(kind: DerivativeKind, id: string): string {
 }
 
 /** R2 key of a photo's original while it waits in the inbox. */
+/** How far a photo can be turned, clockwise. */
+export const Rotation = z.union([
+  z.literal(0),
+  z.literal(90),
+  z.literal(180),
+  z.literal(270),
+]);
+export type Rotation = z.infer<typeof Rotation>;
+
+/**
+ * A thumbnail's or preview's URL. Browsers keep them for a week, so a turned
+ * photo gets a new URL (`?v=` its rotation) and shows at once.
+ */
+export function derivativeUrl(
+  kind: DerivativeKind,
+  id: string,
+  rotation = 0,
+): string {
+  return `/api/photos/${id}/${kind}${rotation ? `?v=${rotation}` : ""}`;
+}
+
 export function inboxKey(id: string): string {
   return `inbox/${id}`;
 }
