@@ -22,6 +22,7 @@ import {
   waitUntilOnline,
   withRetry,
 } from "../lib/client/upload.ts";
+import Alert from "./Alert.tsx";
 
 type Status =
   | "checking"
@@ -515,26 +516,20 @@ export default function Uploader() {
       )}
 
       {notice && (
-        <p
-          role="status"
-          className="mt-4 rounded-lg border border-line bg-surface p-3 text-sm"
-        >
+        <Alert tone="warning" className="mt-4">
           {notice}
-        </p>
+        </Alert>
       )}
 
       {!busy && notUploaded > 0 && (
-        <p
-          role="status"
-          className="mt-4 rounded-lg border border-line bg-surface p-3 text-sm"
-        >
+        <Alert tone="warning" className="mt-4">
           {notUploaded === 1
             ? "1 photo wasn't"
             : `${notUploaded} photos weren't`}{" "}
           uploaded, probably because of a weak connection. Tap Retry, or select
           the same photos again later: anything already in your library is
           skipped.
-        </p>
+        </Alert>
       )}
 
       {items.length > 0 && (

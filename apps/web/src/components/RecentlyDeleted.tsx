@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { TRASH_DAYS, derivativeUrl, type TrashedPhoto } from "@memoria/shared";
 import { changeTrash } from "../lib/client/trash.ts";
+import { confirmDialog } from "../lib/client/dialogs.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -38,9 +39,12 @@ export default function RecentlyDeleted({
     const what = n === 1 ? "this photo" : `${n} photos`;
     if (
       action === "purge" &&
-      !confirm(
-        `Remove ${what} for good? ${n === 1 ? "It" : "They"} can't be restored. Originals already on the home PC are moved to its "Removed from Memoria" folder, not deleted.`,
-      )
+      !(await confirmDialog({
+        title: `Remove ${what} for good?`,
+        message: `${n === 1 ? "It" : "They"} can't be restored. Originals already on the home PC are moved to its "Removed from Memoria" folder, not deleted.`,
+        confirmLabel: "Remove for good",
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -143,7 +147,7 @@ export default function RecentlyDeleted({
                 type="button"
                 disabled={busy}
                 onClick={() => void act("purge")}
-                className="disabled:opacity-50"
+                className="text-danger disabled:opacity-50"
               >
                 Remove now
               </button>

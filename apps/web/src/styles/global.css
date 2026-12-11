@@ -35,6 +35,16 @@ html.large-text {
   --color-accent-soft: #f0e0d2;
   /* Text on an accent-coloured button. */
   --color-on-accent: #fffcf7;
+  /* Status: fine, needs attention, went wrong. Each has a pale wash for
+     badge and banner backgrounds (text in the strong colour on it). */
+  --color-ok: #2f6f45;
+  --color-ok-soft: #dcebd9;
+  --color-warn: #8a5a00;
+  --color-warn-soft: #f6e5c2;
+  --color-danger: #b0322a;
+  --color-danger-soft: #f6dcd6;
+  /* Text on a danger-coloured button. */
+  --color-on-danger: #fffcf7;
   /* Fixed colours for the photo viewer, the same in light and dark mode. */
   --color-black: #000000;
   --color-white: #ffffff;
@@ -55,6 +65,13 @@ html.large-text {
     --color-accent: #e39a72;
     --color-accent-soft: #3b2a20;
     --color-on-accent: #191512;
+    --color-ok: #8fcf9f;
+    --color-ok-soft: #1f3124;
+    --color-warn: #e6b862;
+    --color-warn-soft: #3a2c12;
+    --color-danger: #f2958a;
+    --color-danger-soft: #3e201c;
+    --color-on-danger: #191512;
   }
 }
 
