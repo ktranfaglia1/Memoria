@@ -12,3 +12,12 @@ allowBuilds:
 peerDependencyRules:
   allowedVersions:
     eslint-plugin-jsx-a11y>eslint: "10"
+
+# Security fixes in nested dependencies, until their parents catch up:
+# - @astrojs/cloudflare 14 allows @cloudflare/vite-plugin ^1.69.1; 1.72.1 is the
+#   first with ws 8.23 (memory exhaustion via unbounded pongs; dev server only).
+# - svgo 4.1 (via Astro) still asks for css-select 6 / css-what 7; css-what 8.1
+#   fixes CSS injection and stack-overflow bugs in its selector parser.
+overrides:
+  "@cloudflare/vite-plugin": 1.72.1
+  css-what: 8.1.0
