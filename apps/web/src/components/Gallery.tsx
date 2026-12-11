@@ -479,13 +479,21 @@ export default function Gallery({
           </>
         ) : (
           photos.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelecting(true)}
-              className="font-medium text-accent"
-            >
-              Select
-            </button>
+            <>
+              <a
+                href={slideshowHref(albumId, filter)}
+                className="font-medium text-accent"
+              >
+                Slideshow
+              </a>
+              <button
+                type="button"
+                onClick={() => setSelecting(true)}
+                className="font-medium text-accent"
+              >
+                Select
+              </button>
+            </>
           )
         )}
       </div>
@@ -770,9 +778,17 @@ function Memories({
   };
   return (
     <section className="mt-6" aria-labelledby="memories-heading">
-      <h2 id="memories-heading" className="px-1 font-serif text-lg font-medium">
-        On this day
-      </h2>
+      <div className="flex items-baseline justify-between px-1">
+        <h2 id="memories-heading" className="font-serif text-lg font-medium">
+          On this day
+        </h2>
+        <a
+          href="/slideshow?onthisday=1"
+          className="text-sm font-medium text-accent"
+        >
+          Play
+        </a>
+      </div>
       <ul className="-mx-2 mt-1 flex snap-x gap-4 overflow-x-auto px-3 pt-3 pb-4 sm:mx-0 sm:px-1">
         {photos.map((photo, index) => (
           <li
@@ -802,6 +818,17 @@ function Memories({
       </ul>
     </section>
   );
+}
+
+/** The slideshow of what the gallery shows: an album, or the library's filter. */
+function slideshowHref(
+  albumId: string | undefined,
+  filter: { favorites?: boolean; by?: string },
+): string {
+  if (albumId) return `/slideshow?album=${albumId}`;
+  if (filter.favorites) return "/slideshow?favorites=1";
+  if (filter.by) return `/slideshow?by=${encodeURIComponent(filter.by)}`;
+  return "/slideshow";
 }
 
 /** All · Favorites · one chip per person who has added photos. */

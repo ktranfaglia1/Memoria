@@ -6,6 +6,15 @@
 /* Design tokens. Components use these through Tailwind utilities
    (bg-canvas, text-fg, ...) rather than raw colors. The palette is warm
    paper and ink by day, lamplight by night. */
+@keyframes slide-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @theme {
   --color-*: initial;
   --color-canvas: #f6f1e8;

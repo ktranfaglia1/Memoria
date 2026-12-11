@@ -161,6 +161,24 @@ export const ImportStatus = z.object({
 });
 export type ImportStatus = z.infer<typeof ImportStatus>;
 
+// ── Slideshow ───────────────────────────────────────────────────────────
+
+/** Photos in one slideshow, at most. */
+export const MAX_SLIDES = 5000;
+
+export const Slide = z.object({
+  id: PhotoId,
+  /** Date taken, else when it was added (ms since epoch). */
+  date: z.int(),
+  video: z.boolean(),
+  /** Videos: the original is in the cloud, so it can play. */
+  inCloud: z.boolean(),
+});
+export type Slide = z.infer<typeof Slide>;
+
+export const SlideshowResponse = z.object({ slides: z.array(Slide) });
+export type SlideshowResponse = z.infer<typeof SlideshowResponse>;
+
 // ── Gallery (browser → API) ──────────────────────────────────────────────
 
 export const GalleryPhoto = z.object({
