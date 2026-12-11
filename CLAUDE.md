@@ -4,8 +4,8 @@ Private household photo library. Public repo: never commit secrets, real photos,
 
 ## Layout
 
-- `apps/web`: Astro 7 (`output: "server"`) on Cloudflare Workers via `@astrojs/cloudflare`. The Worker entry is `src/worker.ts` (Astro's `handle` plus the cron `scheduled` handler for the Sunday reminder). Bindings come from `import { env } from "cloudflare:workers"` (`env.DB` = D1, `env.BUCKET` = R2); `Astro.locals.runtime` no longer exists.
-- `apps/agent`: Node 26 sync agent for the home Windows PC. Each run does one sync pass and exits (Task Scheduler starts it at startup, on wake, and on demand; no background polling). Runs TypeScript directly (type stripping), so use only erasable syntax and `.ts` import extensions.
+- `apps/web`: Astro 7 (`output: "server"`) on Cloudflare Workers via `@astrojs/cloudflare`. The Worker entry is `src/worker.ts` (Astro's `handle`, the cron `scheduled` handler for daily tidying and the Sunday reminder, and the `HomePc` Durable Object class). Bindings come from `import { env } from "cloudflare:workers"` (`env.DB` = D1, `env.BUCKET` = R2); `Astro.locals.runtime` no longer exists.
+- `apps/agent`: Node 26 sync agent for the home Windows PC. `src/index.ts` does one sync pass and exits; `src/live.ts` stays running with one outgoing WebSocket to `/api/agent/live` (the `HomePc` Durable Object, `src/lib/server/home-pc.ts`), syncing on each connection and when the site asks, and uploading originals people ask to see. No polling of the server, and nothing on the PC accepts incoming connections. Runs TypeScript directly (type stripping), so use only erasable syntax and `.ts` import extensions.
 - `packages/shared`: Zod schemas and types used by both. Shared logic gets Vitest tests next to it (`*.test.ts`).
 
 ## Commands
@@ -21,7 +21,7 @@ Private household photo library. Public repo: never commit secrets, real photos,
 - `src/middleware.ts` requires a session everywhere except `/sign-in`, `/api/health` (ok/error only), `/api/auth/*` (Better Auth), and `/api/agent/*`, where every route must call `requireAgent()` first.
 - Admin-only pages and actions check `roleOf(db, email) === "admin"` (`src/lib/server/admin.ts`) and return 404 otherwise; their POST handlers also check the `Origin` header.
 - Sign-in is Google only, gated by the `allowed_emails` table (`validateUserInfo` in `auth.ts`). Never put real email addresses in code, tests or seeds.
-- The sync agent must never overwrite a different file, and marks a photo saved only after re-reading it from disk and matching its SHA-256. Cloud originals are deleted only by `recordBackup` (`src/lib/server/backups.ts`), for photos a backup report confirmed (`backed_up_at` set), or by the trash purge (`src/lib/server/trash.ts`) for photos in Recently deleted for 30 days. The agent never deletes a file on the PC: originals of purged photos are moved into `Removed from Memoria`.
+- The sync agent must never overwrite a different file, and marks a photo saved only after re-reading it from disk and matching its SHA-256. Cloud originals are deleted only by `recordBackup` (`src/lib/server/backups.ts`), for photos a backup report confirmed (`backed_up_at` set) that already have their thumbnail and preview, by the trash purge (`src/lib/server/trash.ts`) for photos in Recently deleted for 30 days, or by `expireRestored` (`src/lib/server/restores.ts`) for backed-up originals the PC sent back on request a day earlier. The agent never deletes a file on the PC: originals of purged photos are moved into `Removed from Memoria`.
 - Deleted photos (`deleted_at` set) must stay out of everything people browse: filter with `visible()` from `gallery.ts`.
 - Secrets: `wrangler secret put` in production, `apps/web/.dev.vars` locally (git-ignored). Only `*.example` files are committed.
 - Keep the Cloudflare Images binding and KV sessions off (`imageService: "passthrough"`, `session: false`); they add resources we don't use.

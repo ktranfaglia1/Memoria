@@ -18,22 +18,32 @@ import { photos } from "./schema.ts";
  * before marking it saved. Here each part's length is checked exactly.
  */
 
-type PendingUpload = {
+/**
+ * The same parts flow serves two cases: a phone uploading a new large video
+ * ("upload", while the photo is pending), and the home PC bringing back an
+ * original that is only on its drive ("restore", see restores.ts).
+ */
+export type PartsTarget = "upload" | "restore";
+
+type OpenUpload = {
   id: string;
   size: number;
   contentType: string;
   multipartId: string | null;
 };
 
-async function pendingUpload(
+async function openUpload(
   db: Db,
   id: string,
-): Promise<PendingUpload | "done" | null> {
+  target: PartsTarget,
+): Promise<OpenUpload | "done" | null> {
   const photo = await db
     .select({
       id: photos.id,
       size: photos.size,
       status: photos.status,
+      originalInCloud: photos.originalInCloud,
+      deletedAt: photos.deletedAt,
       contentType: photos.contentType,
       multipartId: photos.multipartId,
     })
@@ -41,17 +51,30 @@ async function pendingUpload(
     .where(eq(photos.id, id))
     .get();
   if (!photo) return null;
-  if (photo.status !== "pending") return "done";
-  return photo;
+  if (target === "upload") return photo.status === "pending" ? photo : "done";
+  if (photo.originalInCloud) return "done";
+  return photo.status === "on_drive" && photo.deletedAt === null ? photo : null;
 }
 
-/** Starts (or restarts) a multipart upload for a pending large file. */
+/** Only rows still in the state the upload started from are updated. */
+function stillOpen(id: string, target: PartsTarget) {
+  return target === "upload"
+    ? and(eq(photos.id, id), eq(photos.status, "pending"))
+    : and(
+        eq(photos.id, id),
+        eq(photos.status, "on_drive"),
+        eq(photos.originalInCloud, false),
+      );
+}
+
+/** Starts (or restarts) a multipart upload for a large file. */
 export async function startMultipart(
   db: Db,
   bucket: R2Bucket,
   id: string,
+  target: PartsTarget = "upload",
 ): Promise<MultipartStart | "done" | "not_found" | "not_needed"> {
-  const photo = await pendingUpload(db, id);
+  const photo = await openUpload(db, id, target);
   if (photo === "done") return "done";
   if (!photo) return "not_found";
   if (!needsParts(photo.size)) return "not_needed";
@@ -68,7 +91,7 @@ export async function startMultipart(
   await db
     .update(photos)
     .set({ multipartId: upload.uploadId })
-    .where(and(eq(photos.id, id), eq(photos.status, "pending")));
+    .where(stillOpen(id, target));
   return { partSize: UPLOAD_PART_BYTES, partCount: partCount(photo.size) };
 }
 
@@ -80,6 +103,7 @@ export async function putPart(
   n: number,
   body: ReadableStream<Uint8Array>,
   length: number,
+  target: PartsTarget = "upload",
 ): Promise<
   | { etag: string }
   | "done"
@@ -88,7 +112,7 @@ export async function putPart(
   | "bad_part"
   | "bad_length"
 > {
-  const photo = await pendingUpload(db, id);
+  const photo = await openUpload(db, id, target);
   if (photo === "done") return "done";
   if (!photo) return "not_found";
   if (!photo.multipartId) return "no_upload";
@@ -101,14 +125,15 @@ export async function putPart(
   return { etag: part.etag };
 }
 
-/** Joins the parts; the photo is then in the cloud like any other upload. */
+/** Joins the parts; the original is then in the cloud like any other. */
 export async function completeMultipart(
   db: Db,
   bucket: R2Bucket,
   id: string,
   parts: { partNumber: number; etag: string }[],
+  target: PartsTarget = "upload",
 ): Promise<"ok" | "not_found" | "no_upload" | "bad_parts" | "bad_size"> {
-  const photo = await pendingUpload(db, id);
+  const photo = await openUpload(db, id, target);
   if (photo === "done") return "ok";
   if (!photo) return "not_found";
   if (!photo.multipartId) return "no_upload";
@@ -129,12 +154,16 @@ export async function completeMultipart(
   }
   await db
     .update(photos)
-    .set({
-      status: "in_cloud",
-      originalInCloud: true,
-      uploadedAt: Date.now(),
-      multipartId: null,
-    })
-    .where(and(eq(photos.id, id), eq(photos.status, "pending")));
+    .set(
+      target === "upload"
+        ? {
+            status: "in_cloud",
+            originalInCloud: true,
+            uploadedAt: Date.now(),
+            multipartId: null,
+          }
+        : { originalInCloud: true, restoredAt: Date.now(), multipartId: null },
+    )
+    .where(stillOpen(id, target));
   return "ok";
 }

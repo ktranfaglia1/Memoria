@@ -722,6 +722,14 @@ export default function Gallery({
             setPhotos(update);
             setMemories(update);
           }}
+          onRestored={(photo) => {
+            const update = (list: GalleryPhoto[]) =>
+              list.map((p) =>
+                p.id === photo.id ? { ...p, originalInCloud: true } : p,
+              );
+            setPhotos(update);
+            setMemories(update);
+          }}
         />
       )}
     </>

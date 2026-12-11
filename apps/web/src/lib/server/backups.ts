@@ -63,7 +63,9 @@ export async function backupSample(
 /**
  * Records a backup or test restore. After a successful backup, the photos it
  * confirmed are marked backed up and their cloud originals are deleted: from
- * then on the original lives on the library drive and in the backup.
+ * then on the original lives on the library drive and in the backup. A photo
+ * still missing its thumbnail or preview keeps its cloud original (they are
+ * made from it); a later backup removes it once they exist.
  */
 export async function recordBackup(
   db: Db,
@@ -91,12 +93,18 @@ export async function recordBackup(
       backedUp += result.meta.changes;
     }
 
-    // Every backed-up photo whose original is still in the cloud inbox.
+    // Every backed-up photo whose original is still in the cloud inbox and
+    // no longer needed there for making its thumbnail and preview.
     const inCloud = await db
       .select({ id: photos.id })
       .from(photos)
       .where(
-        and(isNotNull(photos.backedUpAt), eq(photos.originalInCloud, true)),
+        and(
+          isNotNull(photos.backedUpAt),
+          eq(photos.originalInCloud, true),
+          eq(photos.hasThumb, true),
+          eq(photos.hasPreview, true),
+        ),
       )
       .all();
     for (const group of chunks(inCloud.map((row) => row.id))) {

@@ -12,6 +12,16 @@ export interface LibrarySummary {
   agentLastSeen: number | null;
 }
 
+/** Photos in the cloud waiting to be saved on the home PC. */
+export async function waitingCount(db: Db): Promise<number> {
+  const row = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(photos)
+    .where(sql`${photos.status} = 'in_cloud'`)
+    .get();
+  return row?.n ?? 0;
+}
+
 export async function librarySummary(db: Db): Promise<LibrarySummary> {
   const [counts, agent, bytes] = await Promise.all([
     db

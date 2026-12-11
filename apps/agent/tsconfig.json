@@ -1,4 +1,6 @@
 {
   "extends": "../../tsconfig.node.json",
+  // Node's own globals only (from @types/node), not the browser's DOM types.
+  "compilerOptions": { "lib": ["es2024"] },
   "include": ["src"]
 }

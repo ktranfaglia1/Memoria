@@ -1,23 +1,30 @@
 import { useState } from "react";
 import { addDerivatives } from "../lib/client/derivatives.ts";
 import { report } from "../lib/client/report.ts";
+import { restoreOriginal } from "../lib/client/restore.ts";
 
 interface Missing {
   id: string;
   originalName: string;
+  /** False when the original is only on the home PC. */
+  inCloud: boolean;
 }
+
+type State =
+  | { phase: "idle" }
+  | { phase: "running"; done: number; total: number; fetching: boolean }
+  | { phase: "finished"; made: number; failed: number }
+  | { phase: "asleep" };
 
 /**
  * Makes thumbnails and previews for photos that have none, in this browser,
- * from their cloud originals (photos uploaded before the gallery existed, or
- * whose preview failed). HEIC originals need Safari.
+ * from their originals (photos uploaded before the gallery existed, or whose
+ * preview failed). Originals only on the home PC are asked for over its live
+ * connection first; they leave the cloud again a day later. HEIC originals
+ * need Safari.
  */
 export default function AdminPreviews({ missing }: { missing: number }) {
-  const [state, setState] = useState<
-    | { phase: "idle" }
-    | { phase: "running"; done: number; total: number }
-    | { phase: "finished"; made: number; failed: number; unavailable: number }
-  >({ phase: "idle" });
+  const [state, setState] = useState<State>({ phase: "idle" });
 
   async function run() {
     const response = await fetch("/api/admin/missing-previews");
@@ -25,9 +32,31 @@ export default function AdminPreviews({ missing }: { missing: number }) {
     const { photos } = (await response.json()) as { photos: Missing[] };
     let made = 0;
     let failed = 0;
-    setState({ phase: "running", done: 0, total: photos.length });
+    const signal = new AbortController().signal;
+    setState({
+      phase: "running",
+      done: 0,
+      total: photos.length,
+      fetching: false,
+    });
     for (const [i, photo] of photos.entries()) {
       try {
+        if (!photo.inCloud) {
+          setState({
+            phase: "running",
+            done: i,
+            total: photos.length,
+            fetching: true,
+          });
+          const outcome = await restoreOriginal(photo.id, signal, () => {});
+          if (outcome.state === "offline") {
+            setState({ phase: "asleep" });
+            return;
+          }
+          if (outcome.state === "failed") {
+            throw new Error(`home PC: ${outcome.message}`);
+          }
+        }
         const original = await fetch(`/api/photos/${photo.id}/original`);
         if (!original.ok) throw new Error(`original: ${original.status}`);
         await addDerivatives(photo.id, await original.blob());
@@ -40,20 +69,22 @@ export default function AdminPreviews({ missing }: { missing: number }) {
           message: `admin backfill: ${error instanceof Error ? error.message : "failed"}`,
         });
       }
-      setState({ phase: "running", done: i + 1, total: photos.length });
+      setState({
+        phase: "running",
+        done: i + 1,
+        total: photos.length,
+        fetching: false,
+      });
     }
-    setState({
-      phase: "finished",
-      made,
-      failed,
-      unavailable: Math.max(0, missing - photos.length),
-    });
+    setState({ phase: "finished", made, failed });
   }
 
   if (state.phase === "running") {
     return (
       <span className="text-sm" aria-live="polite">
-        Making previews… {state.done} of {state.total}. Keep this page open.
+        Making previews… {state.done} of {state.total}
+        {state.fetching ? " (getting the original from the home computer)" : ""}
+        . Keep this page open.
       </span>
     );
   }
@@ -61,9 +92,22 @@ export default function AdminPreviews({ missing }: { missing: number }) {
     return (
       <span className="text-sm" aria-live="polite">
         Made {state.made}
-        {state.failed > 0 && `, ${state.failed} failed (see Upload problems)`}
-        {state.unavailable > 0 &&
-          `; ${state.unavailable} have no cloud original left`}
+        {state.failed > 0 && `, ${state.failed} failed (see Upload problems)`}.
+      </span>
+    );
+  }
+  if (state.phase === "asleep") {
+    return (
+      <span className="text-sm" aria-live="polite">
+        Some originals are only on the home computer, and it isn&apos;t
+        connected. Start the agent in live mode, then{" "}
+        <button
+          type="button"
+          onClick={() => void run()}
+          className="font-medium text-accent"
+        >
+          try again
+        </button>
         .
       </span>
     );

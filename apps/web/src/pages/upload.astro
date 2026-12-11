@@ -2,7 +2,10 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import AppHeader from "../components/AppHeader.astro";
 import Uploader from "../components/Uploader.tsx";
+import { env } from "cloudflare:workers";
+import HomeStatus from "../components/HomeStatus.tsx";
 import { db } from "../lib/server/db.ts";
+import { homePc } from "../lib/server/home-pc.ts";
 import { librarySummary } from "../lib/server/library.ts";
 
 const summary = await librarySummary(db);
@@ -19,13 +22,7 @@ const lastSync = lastSeen
       timeZone: "America/New_York",
     }).format(lastSeen)
   : null;
-const waiting = summary.inCloud;
-const status =
-  waiting > 0
-    ? `${waiting} photo${waiting === 1 ? " is" : "s are"} waiting to be saved on the home computer. ${waiting === 1 ? "It's" : "They're"} safe here until then.`
-    : summary.onDrive > 0
-      ? "Every photo is saved on the home computer."
-      : null;
+const pc = await homePc(env.HOME_PC).status();
 ---
 
 <BaseLayout title="Upload · Memoria">
@@ -39,26 +36,12 @@ const status =
 
     <Uploader client:load />
 
-    {status && (
-      <div class="border-line text-fg-muted mt-10 flex gap-3 border-t pt-5 text-sm">
-        <svg
-          viewBox="0 0 24 24"
-          class="mt-0.5 size-5 shrink-0"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M4 11.5 12 5l8 6.5" />
-          <path d="M6 10v8.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V10" />
-        </svg>
-        <p>
-          {status}
-          {lastSync && <span class="block">Last saved {lastSync}.</span>}
-        </p>
-      </div>
+    {(summary.inCloud > 0 || summary.onDrive > 0) && (
+      <HomeStatus
+        client:load
+        initial={{ ...pc, waiting: summary.inCloud }}
+        lastSaved={lastSync}
+      />
     )}
   </main>
 </BaseLayout>

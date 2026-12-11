@@ -1,5 +1,7 @@
 import {
   AgentQueueResponse,
+  MultipartPart,
+  MultipartStart,
   AgentRemovalsResponse,
   BackupCandidatesResponse,
   BackupReportResponse,
@@ -9,6 +11,7 @@ import {
   type ArchivedRequest,
   type QueuedPhoto,
 } from "@memoria/shared";
+import type { RestoreApi } from "./restore.ts";
 
 /** What the sync loop needs from the server. A fake implements it in tests. */
 export interface AgentApi {
@@ -28,7 +31,7 @@ export interface BackupApi {
   reportBackup(report: BackupReport): Promise<BackupReportResponse>;
 }
 
-export class HttpAgentApi implements AgentApi, BackupApi {
+export class HttpAgentApi implements AgentApi, BackupApi, RestoreApi {
   readonly #baseUrl: string;
   readonly #token: string;
 
@@ -104,6 +107,58 @@ export class HttpAgentApi implements AgentApi, BackupApi {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ photoIds }),
+    });
+  }
+
+  /** wss://.../api/agent/live, for the live connection. */
+  liveUrl(): string {
+    return `${this.#baseUrl.replace(/^http/, "ws")}/api/agent/live`;
+  }
+
+  get authorization(): string {
+    return `Bearer ${this.#token}`;
+  }
+
+  async putOriginal(id: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+    await this.#fetch(
+      `/api/agent/photos/${id}/original`,
+      { method: "PUT", body: bytes },
+      30 * 60 * 1000,
+    );
+  }
+
+  async startOriginalParts(id: string): Promise<{ partCount: number } | null> {
+    const response = await this.#fetch(
+      `/api/agent/photos/${id}/original/parts`,
+      { method: "POST" },
+    );
+    const body = (await response.json()) as { done?: boolean };
+    return body.done ? null : MultipartStart.parse(body);
+  }
+
+  async putOriginalPart(
+    id: string,
+    n: number,
+    bytes: Uint8Array<ArrayBuffer>,
+  ): Promise<string> {
+    const response = await this.#fetch(
+      `/api/agent/photos/${id}/original/parts/${n}`,
+      { method: "PUT", body: bytes },
+      30 * 60 * 1000,
+    );
+    const body = (await response.json()) as { done?: boolean };
+    // Already complete (a repeat request): the final step will say ok.
+    return body.done ? "done" : MultipartPart.parse(body).etag;
+  }
+
+  async completeOriginalParts(
+    id: string,
+    parts: { partNumber: number; etag: string }[],
+  ): Promise<void> {
+    await this.#fetch(`/api/agent/photos/${id}/original/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ parts }),
     });
   }
 
