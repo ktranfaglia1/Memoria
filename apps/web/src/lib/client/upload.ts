@@ -355,18 +355,23 @@ export async function putInParts(
   });
 }
 
-/** Runs tasks with at most `limit` in flight. */
-export async function runPool<T>(
-  items: T[],
-  limit: number,
-  worker: (item: T) => Promise<void>,
-): Promise<void> {
-  let next = 0;
-  const lanes = Array.from(
-    { length: Math.min(limit, items.length) },
-    async () => {
-      while (next < items.length) await worker(items[next++]!);
-    },
-  );
-  await Promise.all(lanes);
+/**
+ * Lets at most `limit` tasks run at once, across separate calls: tasks
+ * queued from different batches share the same slots.
+ */
+export function makeLimiter(limit: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async function run<T>(task: () => Promise<T>): Promise<T> {
+    if (active >= limit) await new Promise<void>((go) => waiting.push(go));
+    else active++;
+    try {
+      return await task();
+    } finally {
+      // Hand the slot straight to the next task, or give it back.
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
 }
