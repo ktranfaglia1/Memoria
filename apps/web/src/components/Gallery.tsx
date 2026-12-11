@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import {
   GalleryPage,
@@ -453,7 +454,7 @@ export default function Gallery({
           onOpen={(index) => openViewer(index, "memories")}
         />
       )}
-      <div className="mt-4 flex items-center justify-end gap-4 px-1 text-sm">
+      <div className="mt-4 flex items-center justify-end gap-2 px-1 text-sm sm:gap-4">
         {!albumId && !selecting && (photos.length > 0 || filtered) && (
           <FilterChips filter={filter} people={people} />
         )}
@@ -477,16 +478,27 @@ export default function Gallery({
             <>
               <a
                 href={slideshowHref(albumId, filter)}
-                className="font-medium text-accent"
+                className={toolClass}
+                title="Slideshow"
               >
-                Slideshow
+                <ToolIcon>
+                  <rect x="3.5" y="5" width="17" height="12" rx="2" />
+                  <path d="m10.5 8.5 4 2.5-4 2.5Z" />
+                  <path d="M8.5 20h7" />
+                </ToolIcon>
+                <span className="max-sm:sr-only">Slideshow</span>
               </a>
               <button
                 type="button"
                 onClick={() => setSelecting(true)}
-                className="font-medium text-accent"
+                className={toolClass}
+                title="Select"
               >
-                Select
+                <ToolIcon>
+                  <circle cx="12" cy="12" r="8.5" />
+                  <path d="m8.5 12.5 2.5 2.5 4.5-5" />
+                </ToolIcon>
+                <span className="max-sm:sr-only">Select</span>
               </button>
             </>
           )
@@ -840,7 +852,8 @@ function FilterChips({
   return (
     <nav
       aria-label="Show"
-      className="mr-auto -ml-1 flex min-w-0 [scrollbar-width:none] gap-1.5 overflow-x-auto py-0.5 pl-1"
+      // On a phone the row scrolls sideways; the fade shows there's more.
+      className="mr-auto -ml-1 flex min-w-0 [scrollbar-width:none] gap-1.5 overflow-x-auto py-0.5 pr-4 pl-1 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]"
     >
       {chips.map((chip) => (
         <a
@@ -858,5 +871,26 @@ function FilterChips({
         </a>
       ))}
     </nav>
+  );
+}
+
+/** Slideshow and Select: an icon, with its word on wider screens. */
+const toolClass =
+  "-my-1 flex shrink-0 items-center gap-1.5 rounded-full p-1.5 font-medium text-accent hover:bg-accent-soft sm:px-2";
+
+function ToolIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
   );
 }
