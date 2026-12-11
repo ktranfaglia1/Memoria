@@ -38,6 +38,16 @@ const { title = "Memoria", tabs = true } = Astro.props;
       media="(prefers-color-scheme: dark)"
     />
     <title>{title}</title>
+    <script is:inline>
+      // Larger text on this device (the "Aa" button), before the page draws.
+      try {
+        if (localStorage.getItem("memoria:large-text") === "1") {
+          document.documentElement.classList.add("large-text");
+        }
+      } catch {
+        // Storage blocked: normal size.
+      }
+    </script>
   </head>
   <body
     class:list={[

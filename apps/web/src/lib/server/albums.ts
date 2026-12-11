@@ -13,9 +13,11 @@ export async function listAlbums(db: Db, id?: string): Promise<Album[]> {
     name: string;
     photo_count: number;
     cover_photo_id: string | null;
+    cover_rotation: number | null;
     updated_at: number;
   }>(sql`
-    SELECT a.id, a.name, a.updated_at,
+    SELECT x.*, (SELECT rotation FROM photos WHERE id = x.cover_photo_id) AS cover_rotation
+    FROM (SELECT a.id, a.name, a.updated_at,
       (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
         WHERE ap.album_id = a.id AND p.deleted_at IS NULL) AS photo_count,
       coalesce(
@@ -25,14 +27,15 @@ export async function listAlbums(db: Db, id?: string): Promise<Album[]> {
           ORDER BY ${sortDate} DESC, p.id DESC LIMIT 1)
       ) AS cover_photo_id
     FROM albums a
-    ${id ? sql`WHERE a.id = ${id}` : sql``}
-    ORDER BY a.updated_at DESC
+    ${id ? sql`WHERE a.id = ${id}` : sql``}) x
+    ORDER BY x.updated_at DESC
   `);
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
     photoCount: row.photo_count,
     coverPhotoId: row.cover_photo_id,
+    coverRotation: row.cover_rotation ?? 0,
     updatedAt: row.updated_at,
   }));
 }
@@ -51,7 +54,14 @@ export async function createAlbum(
   await db
     .insert(albums)
     .values({ id, name, createdBy: userId, createdAt: now, updatedAt: now });
-  return { id, name, photoCount: 0, coverPhotoId: null, updatedAt: now };
+  return {
+    id,
+    name,
+    photoCount: 0,
+    coverPhotoId: null,
+    coverRotation: 0,
+    updatedAt: now,
+  };
 }
 
 export async function updateAlbum(

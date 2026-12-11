@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { isVideoType } from "@memoria/shared";
+import { derivativeUrl, isVideoType } from "@memoria/shared";
 import type { GalleryPhoto } from "@memoria/shared";
+import { rotatePhoto } from "../lib/client/rotate.ts";
 import { restoreOriginal } from "../lib/client/restore.ts";
 import CommentsSheet from "./CommentsSheet.tsx";
 import Heart from "./Heart.tsx";
@@ -16,6 +17,11 @@ interface Props {
   onDelete: (photo: GalleryPhoto) => void;
   /** The original came back from the home PC and is in the cloud again. */
   onRestored: (photo: GalleryPhoto) => void;
+  /** Turned a quarter clockwise: its new rotation and preview size. */
+  onRotated: (
+    photo: GalleryPhoto,
+    turned: { rotation: number; width: number; height: number },
+  ) => void;
 }
 
 type Restore =
@@ -38,11 +44,13 @@ const DISPLAYABLE = new Set([
 
 /** The best image available without the home PC. */
 function imageUrl(photo: GalleryPhoto): string | null {
-  if (photo.hasPreview) return `/api/photos/${photo.id}/preview`;
+  if (photo.hasPreview) {
+    return derivativeUrl("preview", photo.id, photo.rotation);
+  }
   if (photo.originalInCloud && DISPLAYABLE.has(photo.contentType)) {
     return `/api/photos/${photo.id}/original`;
   }
-  if (photo.hasThumb) return `/api/photos/${photo.id}/thumb`;
+  if (photo.hasThumb) return derivativeUrl("thumb", photo.id, photo.rotation);
   return null;
 }
 
@@ -57,6 +65,7 @@ export default function Viewer({
   canDelete,
   onDelete,
   onRestored,
+  onRotated,
 }: Props) {
   const photo = photos[index]!;
   const [loaded, setLoaded] = useState(false);
@@ -65,6 +74,7 @@ export default function Viewer({
   const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [commenting, setCommenting] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
+  const [rotating, setRotating] = useState(false);
   const infoRef = useRef<HTMLDivElement>(null);
   const [infoHeight, setInfoHeight] = useState(0);
   const isVideo = isVideoType(photo.contentType);
@@ -105,6 +115,19 @@ export default function Viewer({
           message: "Couldn't reach Memoria. Check the connection.",
         });
       }
+    }
+  }
+
+  /** Turns the photo a quarter clockwise (its thumbnail and preview; never the original). */
+  async function turn() {
+    setRotating(true);
+    try {
+      const turned = await rotatePhoto(photo);
+      onRotated(photo, turned);
+    } catch {
+      alert("Couldn't turn the photo. Check the connection and try again.");
+    } finally {
+      setRotating(false);
     }
   }
 
@@ -262,7 +285,7 @@ export default function Viewer({
           <>
             {photo.hasThumb && !loaded && (
               <img
-                src={`/api/photos/${photo.id}/thumb`}
+                src={derivativeUrl("thumb", photo.id, photo.rotation)}
                 alt=""
                 className="absolute inset-0 size-full object-contain blur-sm"
               />
@@ -407,11 +430,23 @@ export default function Viewer({
                 // (A video's note sits over its poster frame instead.)
                 <span>{restoreNote(isVideo ? "video" : "photo")}</span>
               )}
+              {canDelete(photo) && !isVideo && photo.hasPreview && (
+                <button
+                  type="button"
+                  disabled={rotating}
+                  onClick={() => void turn()}
+                  className="ml-auto font-medium text-white/80 underline underline-offset-2 disabled:opacity-60"
+                >
+                  {rotating ? "Turning…" : "Rotate"}
+                </button>
+              )}
               {canDelete(photo) && (
                 <button
                   type="button"
                   onClick={() => onDelete(photo)}
-                  className="ml-auto font-medium text-white/80 underline underline-offset-2"
+                  className={`font-medium text-white/80 underline underline-offset-2 ${
+                    !isVideo && photo.hasPreview ? "" : "ml-auto"
+                  }`}
                 >
                   Delete
                 </button>
