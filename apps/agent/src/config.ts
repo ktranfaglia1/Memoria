@@ -32,6 +32,11 @@ const AgentConfig = z.object({
         "backup-password.txt",
       ),
     ),
+  /**
+   * Where Google Takeout or iCloud exports are unzipped for Admin → Import,
+   * e.g. F:\\Memoria_Import. The agent only reads it.
+   */
+  importDir: z.string().min(1).optional(),
   /** The restic program (installed with: winget install restic.restic). */
   resticPath: z.string().min(1).default("restic"),
 });
@@ -65,6 +70,7 @@ export function loadConfig(
     ...(env.MEMORIA_LIBRARY_DIR && { libraryDir: env.MEMORIA_LIBRARY_DIR }),
     ...(env.MEMORIA_AGENT_TOKEN && { token: env.MEMORIA_AGENT_TOKEN }),
     ...(env.MEMORIA_BACKUP_REPO && { backupRepo: env.MEMORIA_BACKUP_REPO }),
+    ...(env.MEMORIA_IMPORT_DIR && { importDir: env.MEMORIA_IMPORT_DIR }),
   });
   if (!result.success) {
     throw new Error(`Invalid agent config:\n${z.prettifyError(result.error)}`);

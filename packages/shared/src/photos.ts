@@ -75,7 +75,12 @@ export const PhotoTypeSchema = z.enum(
  * - in_cloud: the original is in the R2 inbox, waiting for the PC
  * - on_drive: the PC saved it and verified its hash
  */
-export const PhotoStatus = z.enum(["pending", "in_cloud", "on_drive"]);
+export const PhotoStatus = z.enum([
+  "pending",
+  "in_cloud",
+  "on_drive",
+  "importing",
+]);
 export type PhotoStatus = z.infer<typeof PhotoStatus>;
 
 export const Sha256Hex = z
@@ -126,4 +131,22 @@ export function libraryPath(date: Date, id: string, type: PhotoType): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `Photos/${year}/${year}-${month}-${day}_${id}.${PHOTO_TYPES[type]}`;
+}
+
+/** Longest path accepted inside the import folder. */
+export const MAX_IMPORT_PATH = 1024;
+
+/**
+ * A path inside the home PC's import folder, as the browser reports it
+ * (`webkitRelativePath`, starting with the chosen folder's name): forward
+ * slashes, at least a folder and a file, no "..", no drive letters.
+ */
+export function isImportPath(path: string): boolean {
+  const parts = path.split("/");
+  return (
+    path.length <= MAX_IMPORT_PATH &&
+    parts.length >= 2 &&
+    parts.every((part) => part !== "" && part !== "." && part !== "..") &&
+    !/[\\:\0]/.test(path)
+  );
 }

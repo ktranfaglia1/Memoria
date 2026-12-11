@@ -70,6 +70,17 @@ Then back up weekly (the site shows how many photos are waiting), and run **Test
 
 To restore everything after losing the library drive: `restic -r E:\MemoriaBackup restore latest --target D:\` (it asks for the password).
 
+## Importing a Google Photos or iCloud export
+
+The site's **Admin → Import** brings in an existing library without sending the originals through the cloud:
+
+1. Add `"importDir": "F:\\Memoria_Import"` to `config.json` (any folder on the PC), then restart the agent (Task Scheduler: **End**, then **Run**).
+2. Unzip the export into that folder, keeping its folders as they are. Google Takeout: every `takeout-*.zip`. iCloud (privacy.apple.com): every `iCloud Photos Part N of M.zip`.
+3. On this PC, open Admin → Import, choose the import folder, check the summary, and press Import. Keep the page open and in front until it's done: it hashes every file, reads its date (from the photo, then Google's `.json` files, then iCloud's `Photo Details.csv`), and makes the previews.
+4. The agent copies each original from the import folder into `Photos/`, with the same SHA-256 checks as a sync, and the next backup includes them. It only reads the import folder. Once Admin → Import no longer shows photos left to copy, you can delete the export.
+
+A photo whose file was moved, renamed or changed stays waiting and shows under the sync runs on the admin page.
+
 ## Moving the library to another drive
 
 Paths stored on the server are relative to the library folder (`Photos/2026/...`), so only this PC needs to know.
@@ -87,5 +98,7 @@ Paths stored on the server are relative to the library folder (`Photos/2026/...`
 | `apiUrl`      | `MEMORIA_API_URL`     | `https://memoria.kyletranfaglia.top` |
 | `libraryDir`  | `MEMORIA_LIBRARY_DIR` | required                             |
 | `token`       | `MEMORIA_AGENT_TOKEN` | required                             |
+| `backupRepo`  | `MEMORIA_BACKUP_REPO` | none (needed for backups)            |
+| `importDir`   | `MEMORIA_IMPORT_DIR`  | none (needed for Admin → Import)     |
 
 `MEMORIA_CONFIG` points to a config file somewhere else. To revoke a token, set `revoked_at` on its row in `agent_tokens`.

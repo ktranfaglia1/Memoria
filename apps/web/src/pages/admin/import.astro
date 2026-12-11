@@ -1,0 +1,41 @@
+---
+import { asc } from "drizzle-orm";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import AppHeader from "../../components/AppHeader.astro";
+import Importer from "../../components/Importer.tsx";
+import { roleOf } from "../../lib/server/admin.ts";
+import { db } from "../../lib/server/db.ts";
+import { users } from "../../lib/server/schema.ts";
+
+const user = Astro.locals.user!;
+if ((await roleOf(db, user.email)) !== "admin") {
+  return new Response("Not found", { status: 404 });
+}
+
+// Who imported photos can be credited to: everyone who has signed in.
+const people = await db
+  .select({ id: users.id, name: users.name })
+  .from(users)
+  .orderBy(asc(users.name))
+  .all();
+---
+
+<BaseLayout title="Import · Memoria">
+  <main class="mx-auto max-w-xl px-4 py-5 sm:px-6 sm:py-6">
+    <AppHeader current="admin" />
+
+    <p class="mt-7 text-sm">
+      <a href="/admin" class="text-accent">
+        ← Admin
+      </a>
+    </p>
+    <h1 class="mt-2 font-serif text-3xl font-medium">Import a library</h1>
+    <p class="text-fg-muted mt-1 text-sm">
+      Bring in a Google Photos (Takeout) or iCloud export. Do this on the home
+      PC: the originals go straight from its import folder into the library,
+      without passing through the cloud.
+    </p>
+
+    <Importer client:load people={people} meId={user.id} />
+  </main>
+</BaseLayout>
