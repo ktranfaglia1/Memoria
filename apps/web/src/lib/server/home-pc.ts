@@ -29,7 +29,9 @@ export type RestoreAsk =
   | { state: "offline" }
   | { state: "failed"; message: string };
 
-export function homePc(namespace: DurableObjectNamespace<HomePc>) {
+export function homePc(namespace: DurableObjectNamespace<HomePc> | undefined) {
+  // Only the demo deployment lacks the binding, and it never routes here.
+  if (!namespace) throw new Error("This deployment has no home PC.");
   return namespace.get(namespace.idFromName("home"));
 }
 

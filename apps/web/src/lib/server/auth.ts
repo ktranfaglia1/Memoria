@@ -1,8 +1,10 @@
 import { env } from "cloudflare:workers";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { anonymous } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import { db } from "./db.ts";
+import { isDemo } from "./demo.ts";
 import {
   accounts,
   allowedEmails,
@@ -11,7 +13,11 @@ import {
   verifications,
 } from "./schema.ts";
 
-/** Google sign-in only, limited to the emails in the allowed_emails table. */
+/**
+ * Google sign-in only, limited to the emails in the allowed_emails table. The
+ * demo deployment has no Google sign-in: visitors enter as anonymous guests,
+ * and the anonymous plugin exists only there.
+ */
 export const auth = betterAuth({
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
@@ -24,17 +30,32 @@ export const auth = betterAuth({
       verification: verifications,
     },
   }),
-  socialProviders: {
-    google: {
-      clientId: env.GOOGLE_CLIENT_ID,
-      clientSecret: env.GOOGLE_CLIENT_SECRET,
-      prompt: "select_account",
-    },
-  },
+  socialProviders:
+    isDemo || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET
+      ? {}
+      : {
+          google: {
+            clientId: env.GOOGLE_CLIENT_ID,
+            clientSecret: env.GOOGLE_CLIENT_SECRET,
+            prompt: "select_account",
+          },
+        },
+  plugins: isDemo
+    ? [
+        anonymous({
+          emailDomainName: "guest.invalid",
+          generateName: () => "Guest",
+          // Guests stay until the nightly reset removes them.
+          disableDeleteAnonymousUser: true,
+        }),
+      ]
+    : [],
   user: {
     // Runs before an account is created, linked, or signed in with Google,
     // using the email Google reports right now.
     async validateUserInfo({ user }) {
+      // The demo has no Google sign-in: its only way in is as a guest.
+      if (isDemo) return;
       const email = typeof user.email === "string" ? user.email : "";
       if (!email || user.emailVerified === false || !(await isAllowed(email))) {
         return {

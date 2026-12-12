@@ -2,6 +2,8 @@
 
 A private photo library for a small household. Phones upload photos to a cloud inbox that is always online, and a sync agent on a home PC pulls the originals onto a local drive whenever the PC is on. Nobody needs to know whether the PC is awake.
 
+**[Try the demo →](https://demo.memoria.kyletranfaglia.top)** No account needed: a copy of the app filled with sample photos, where you can favorite, comment, make albums and delete photos. Everything resets every night.
+
 > **Status:** Phase 2 (household MVP) in progress: gallery, viewer, albums, admin page and the home-screen app are built; backups to the WD drive are next.
 
 ## How it works
@@ -65,7 +67,7 @@ Local development runs in Cloudflare's own runtime (workerd), with local copies 
 
 ## Deployment
 
-Every push to `main` runs CI, applies new D1 migrations, and deploys to Cloudflare Workers through GitHub Actions (`.github/workflows/deploy.yml`). Pull requests run CI only.
+Every push to `main` runs CI, applies new D1 migrations, and deploys the family site and then the public demo to Cloudflare Workers through GitHub Actions (`.github/workflows/deploy.yml`). Pull requests run CI only.
 
 ### One-time Cloudflare setup
 
@@ -98,6 +100,23 @@ Weekly backup reminder email (Sundays 6 pm New York, to every admin in `allowed_
 
 The home PC agent has its own setup steps: [apps/agent/README.md](apps/agent/README.md).
 
+### The public demo
+
+The demo is the same code deployed as a second Worker, `memoria-demo` (the `demo` environment in `wrangler.jsonc`), at `demo.memoria.kyletranfaglia.top`. It has its own D1 database and R2 bucket and none of the family site's other bindings: no home PC, no email. Nothing in it can reach the family library or the PC. Visitors enter as anonymous guests (Better Auth's anonymous plugin, loaded only there). The demo has no uploads, admin pages or rotating, and a guest's albums and comments are hidden from other guests. Deleted photos come back after an hour, and at 08:00 UTC everything visitors did is undone.
+
+Astro builds the Wrangler config, so pick the environment when building (`CLOUDFLARE_ENV=demo`), not with `--env`:
+
+```bash
+cd apps/web
+pnpm exec wrangler r2 bucket create memoria-demo
+pnpm exec wrangler d1 create memoria-demo   # copy the database_id into env.demo in wrangler.jsonc
+pnpm exec wrangler secret put BETTER_AUTH_SECRET --env demo   # a different random value
+pnpm run deploy:demo
+pnpm demo:seed ~/path/to/sample-photos --remote
+```
+
+`demo:seed` re-encodes every image, which drops its location, camera and other metadata except the date it was taken. It renames each one `photo-001.jpg` and so on, and makes an album from each subfolder. Then it replaces everything in the demo. To try the demo locally, run `pnpm demo:seed <folder> --local`, then `CLOUDFLARE_ENV=demo pnpm dev`, with `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL=http://localhost:4321` in `apps/web/.dev.vars.demo`.
+
 Then, in the GitHub repo settings, create an environment named `production` with two secrets:
 
 - `CLOUDFLARE_ACCOUNT_ID`: shown on the Workers & Pages overview page.
@@ -111,6 +130,7 @@ Then, in the GitHub repo settings, create an environment named `production` with
 - Deploy credentials exist only in the `production` GitHub environment, used only by pushes to `main`.
 - Third-party GitHub Actions are pinned to commit SHAs, and Dependabot proposes updates after a 7-day cooldown.
 - Resource IDs in `wrangler.jsonc` are not secrets; using them requires an API token.
+- The public demo is a separate Worker with its own database and bucket of sample photos, and no binding to the family library, the home PC or email. Its middleware allows only a short list of changes (`apps/web/src/lib/server/demo-rules.ts`).
 
 ## License
 

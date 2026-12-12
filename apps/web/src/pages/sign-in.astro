@@ -2,17 +2,20 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Alert from "../components/Alert.tsx";
 import { PrintArt, type Scene } from "../components/Doodle";
+import { demoUrl, isDemo } from "../lib/server/demo.ts";
 
 if (Astro.locals.user) return Astro.redirect("/");
 
 // Better Auth sends people back here with ?error=<code> when sign-in fails.
 const error = Astro.url.searchParams.get("error");
-const message =
-  error === "not_allowed"
-    ? "That Google account doesn't have access to Memoria."
-    : error
-      ? "Sign-in didn't work. Please try again."
-      : null;
+const notAllowed = error === "not_allowed";
+const message = notAllowed
+  ? "That Google account doesn't have access to Memoria."
+  : error
+    ? isDemo
+      ? "The demo didn't open. Please try again."
+      : "Sign-in didn't work. Please try again."
+    : null;
 
 // Prints scattered on the table around the card, dropped in one by one.
 // The last three only show on wider screens.
@@ -45,51 +48,108 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
     ))}
   </div>
   <main class="relative mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 pb-16">
-    <img src="/favicon.svg" alt="" class="size-14 rounded-[14px] shadow-sm" />
+    <img
+      src="/favicon.svg?v=2"
+      alt=""
+      class="size-14 rounded-[14px] shadow-sm"
+    />
     <h1 class="mt-6 font-serif text-5xl font-medium">Memoria</h1>
     <p class="text-fg-muted mt-3 text-lg">
-      Our family's photos, kept together.
+      {isDemo
+        ? "A family photo library, filled here with sample photos."
+        : "Our family's photos, kept together."}
     </p>
 
     {message && (
       <Alert tone="error" className="mt-6">
         {message}
+        {notAllowed && demoUrl && (
+          <>
+            {" "}
+            You're welcome to look around{" "}
+            <a
+              href={demoUrl}
+              class="font-semibold underline underline-offset-2"
+            >
+              the demo
+            </a>{" "}
+            instead.
+          </>
+        )}
       </Alert>
     )}
 
-    <button
-      type="button"
-      data-google
-      class="border-line bg-surface mt-10 flex items-center justify-center gap-3 rounded-xl border px-5 py-4 text-lg font-semibold shadow-sm disabled:opacity-60"
-    >
-      <svg viewBox="0 0 48 48" class="size-6" aria-hidden="true">
-        <path
-          fill="#FFC107"
-          d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"
-        />
-        <path
-          fill="#FF3D00"
-          d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
-        />
-        <path
-          fill="#4CAF50"
-          d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"
-        />
-        <path
-          fill="#1976D2"
-          d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"
-        />
-      </svg>
-      Continue with Google
-    </button>
-    <p class="text-fg-muted mt-4 text-center text-sm">
-      Only invited family accounts can sign in.
-    </p>
+    {isDemo ? (
+      <>
+        <button
+          type="button"
+          data-guest
+          class="bg-accent text-on-accent mt-10 rounded-xl px-5 py-4 text-lg font-semibold shadow-sm disabled:opacity-60"
+        >
+          Enter the demo
+        </button>
+        <p class="text-fg-muted mt-4 text-center text-sm">
+          No account needed. Favorite, comment, make albums: everything you
+          change resets every night.
+        </p>
+      </>
+    ) : (
+      <>
+        <button
+          type="button"
+          data-google
+          class="border-line bg-surface mt-10 flex items-center justify-center gap-3 rounded-xl border px-5 py-4 text-lg font-semibold shadow-sm disabled:opacity-60"
+        >
+          <svg viewBox="0 0 48 48" class="size-6" aria-hidden="true">
+            <path
+              fill="#FFC107"
+              d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"
+            />
+            <path
+              fill="#FF3D00"
+              d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
+            />
+            <path
+              fill="#4CAF50"
+              d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"
+            />
+            <path
+              fill="#1976D2"
+              d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"
+            />
+          </svg>
+          Continue with Google
+        </button>
+        <p class="text-fg-muted mt-4 text-center text-sm">
+          Only invited family accounts can sign in.
+        </p>
+        {demoUrl && (
+          <a
+            href={demoUrl}
+            class="text-accent hit-area relative mt-8 self-center text-sm font-semibold"
+          >
+            Just visiting? Try the demo →
+          </a>
+        )}
+      </>
+    )}
   </main>
 </BaseLayout>
 
 <script>
   import { authClient } from "../lib/client/auth.ts";
+
+  // The demo: enter as a guest (Better Auth's anonymous sign-in).
+  const guest = document.querySelector<HTMLButtonElement>("[data-guest]");
+  guest?.addEventListener("click", async () => {
+    guest.disabled = true;
+    const response = await fetch("/api/auth/sign-in/anonymous", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }).catch(() => null);
+    window.location.href = response?.ok ? "/" : "/sign-in?error=guest_failed";
+  });
 
   const button = document.querySelector<HTMLButtonElement>("[data-google]");
   button?.addEventListener("click", async () => {

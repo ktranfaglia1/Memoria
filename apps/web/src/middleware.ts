@@ -1,5 +1,7 @@
 import { defineMiddleware } from "astro:middleware";
 import { auth } from "./lib/server/auth.ts";
+import { isDemo } from "./lib/server/demo.ts";
+import { demoRule } from "./lib/server/demo-rules.ts";
 import { jsonError } from "./lib/server/http.ts";
 
 /** Reachable without a browser session. The agent routes check their own token. */
@@ -21,6 +23,22 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (context.isPrerendered) return next();
 
   const { pathname } = context.url;
+  const isApi = pathname.startsWith("/api/");
+
+  if (isDemo) {
+    // Checked before anything else runs: the demo has no home PC, uploads or
+    // admin pages, and allows only the changes a guest can try.
+    const rule = demoRule(context.request.method, pathname);
+    if (rule === "gone") {
+      return isApi ? jsonError(404, "Not found.") : context.redirect("/");
+    }
+    if (rule === "blocked") {
+      return jsonError(403, "That's turned off in the demo.");
+    }
+  } else if (pathname.startsWith("/api/auth/sign-in/anonymous")) {
+    // Guests exist only in the demo (the plugin isn't loaded here either).
+    return jsonError(404, "Not found.");
+  }
 
   const isPublic =
     PUBLIC_PATHS.includes(pathname) ||
@@ -37,7 +55,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   if (!isPublic && !context.locals.user) {
-    if (pathname.startsWith("/api/")) return jsonError(401, "Sign in first.");
+    if (isApi) return jsonError(401, "Sign in first.");
     return context.redirect("/sign-in");
   }
 

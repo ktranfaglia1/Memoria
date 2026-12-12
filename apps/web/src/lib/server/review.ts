@@ -6,6 +6,23 @@ import { favorites, photos, users } from "./schema.ts";
 /** The first two weeks of January look back on the year just ended. */
 export const REVIEW_DAYS = 14;
 
+/**
+ * The demo shows a year in review all year round: the latest year before
+ * `year` with photos, or `year` itself if there are none before it.
+ */
+export async function latestReviewYear(db: Db, year: number): Promise<number> {
+  const row = await db
+    .select({
+      year: sql<
+        number | null
+      >`max(cast(strftime('%Y', ${sortDate} / 1000, 'unixepoch') AS integer))`,
+    })
+    .from(photos)
+    .where(and(...visible(), sql`${sortDate} < ${Date.UTC(year, 0, 1)}`))
+    .get();
+  return row?.year ?? year;
+}
+
 /** The year to look back on, on this (New York) date: last year, Jan 1–14. */
 export function reviewYearFor(day: {
   year: number;

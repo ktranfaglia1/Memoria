@@ -4,6 +4,7 @@ import PcPill from "./PcPill.tsx";
 import { env } from "cloudflare:workers";
 import type { PcStatus } from "@memoria/shared";
 import { db } from "../lib/server/db.ts";
+import { isDemo } from "../lib/server/demo.ts";
 import { roleOf } from "../lib/server/admin.ts";
 import { homePc } from "../lib/server/home-pc.ts";
 import { waitingCount } from "../lib/server/library.ts";
@@ -18,9 +19,12 @@ const user = Astro.locals.user!;
 const [role, connection, waiting] = await Promise.all([
   roleOf(db, user.email),
   // The pill is a nicety: a hiccup reaching the PC's object hides it.
-  homePc(env.HOME_PC)
-    .status()
-    .catch(() => null),
+  // The demo has no home PC.
+  env.HOME_PC
+    ? homePc(env.HOME_PC)
+        .status()
+        .catch(() => null)
+    : null,
   waitingCount(db),
 ]);
 const isAdmin = role === "admin";
@@ -46,7 +50,9 @@ const links: {
 }[] = [
   { href: "/", label: "Photos", key: "gallery" },
   { href: "/albums", label: "Albums", key: "albums" },
-  { href: "/upload", label: "Upload", key: "upload" },
+  ...(isDemo
+    ? []
+    : [{ href: "/upload", label: "Upload", key: "upload" } as const]),
   ...(isAdmin
     ? [{ href: "/admin", label: "Admin", key: "admin" } as const]
     : []),
@@ -64,7 +70,7 @@ const links: {
     class="flex items-center gap-2"
     aria-label="Memoria, Photos"
   >
-    <img src="/favicon.svg" alt="" class="size-7" />
+    <img src="/favicon.svg?v=2" alt="" class="size-7" />
     <span class="font-serif text-2xl font-medium @max-[19rem]:sr-only sm:@max-[39rem]:sr-only">
       Memoria
     </span>

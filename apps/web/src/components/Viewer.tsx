@@ -21,6 +21,7 @@ interface Props {
   onFavorite: (photo: GalleryPhoto, favorite: boolean) => void;
   onCommentCount: (photo: GalleryPhoto, count: number) => void;
   canDelete: (photo: GalleryPhoto) => boolean;
+  canRotate: (photo: GalleryPhoto) => boolean;
   onDelete: (photo: GalleryPhoto) => void;
   /** The original came back from the home PC and is in the cloud again. */
   onRestored: (photo: GalleryPhoto) => void;
@@ -68,6 +69,7 @@ export default function Viewer({
   onFavorite,
   onCommentCount,
   canDelete,
+  canRotate,
   onDelete,
   onRestored,
   onRotated,
@@ -526,7 +528,7 @@ export default function Viewer({
                     </a>
                   </>
                 )}
-                {canDelete(photo) && !isVideo && photo.hasPreview && (
+                {canRotate(photo) && !isVideo && photo.hasPreview && (
                   <button
                     type="button"
                     disabled={rotating}

@@ -55,7 +55,8 @@ if (Astro.request.method === "POST") {
     try {
       const sent = await sendReminder(
         db,
-        (from, to, raw) => env.EMAIL.send(new EmailMessage(from, to, raw)),
+        // Only the demo lacks EMAIL, and it has no admin page.
+        (from, to, raw) => env.EMAIL!.send(new EmailMessage(from, to, raw)),
         { force: true },
       );
       notice = `Test email sent to ${sent} admin${sent === 1 ? "" : "s"}.`;

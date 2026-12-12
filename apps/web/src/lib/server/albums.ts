@@ -1,13 +1,25 @@
 import { newPhotoId, type Album } from "@memoria/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
+import { isDemo, mineOrSample } from "./demo.ts";
 import { visible } from "./gallery.ts";
 import { albumPhotos, albums, photos } from "./schema.ts";
 
 const sortDate = sql`coalesce(p.taken_at, p.uploaded_at, p.created_at)`;
 
-/** Albums, most recently changed first, with photo counts and covers. */
-export async function listAlbums(db: Db, id?: string): Promise<Album[]> {
+/**
+ * Albums `viewerId` can see, most recently changed first, with photo counts
+ * and covers. (In the demo, other visitors' albums are hidden.)
+ */
+export async function listAlbums(
+  db: Db,
+  viewerId: string,
+  id?: string,
+): Promise<Album[]> {
+  const where = [
+    id ? sql`a.id = ${id}` : undefined,
+    mineOrSample(sql`a.created_by`, viewerId),
+  ].filter((c) => c !== undefined);
   const rows = await db.all<{
     id: string;
     name: string;
@@ -27,7 +39,7 @@ export async function listAlbums(db: Db, id?: string): Promise<Album[]> {
           ORDER BY ${sortDate} DESC, p.id DESC LIMIT 1)
       ) AS cover_photo_id
     FROM albums a
-    ${id ? sql`WHERE a.id = ${id}` : sql``}) x
+    ${where.length > 0 ? sql`WHERE ${sql.join(where, sql` AND `)}` : sql``}) x
     ORDER BY x.updated_at DESC
   `);
   return rows.map((row) => ({
@@ -40,8 +52,27 @@ export async function listAlbums(db: Db, id?: string): Promise<Album[]> {
   }));
 }
 
-export async function getAlbum(db: Db, id: string): Promise<Album | null> {
-  return (await listAlbums(db, id))[0] ?? null;
+export async function getAlbum(
+  db: Db,
+  viewerId: string,
+  id: string,
+): Promise<Album | null> {
+  return (await listAlbums(db, viewerId, id))[0] ?? null;
+}
+
+/** In the demo, visitors change only the albums they made, not the samples. */
+export async function mayChangeAlbum(
+  db: Db,
+  viewerId: string,
+  id: string,
+): Promise<boolean> {
+  if (!isDemo) return true;
+  const album = await db
+    .select({ createdBy: albums.createdBy })
+    .from(albums)
+    .where(eq(albums.id, id))
+    .get();
+  return album?.createdBy === viewerId;
 }
 
 export async function createAlbum(

@@ -5,7 +5,12 @@ import InstallHint from "../components/InstallHint.tsx";
 import Milestone from "../components/Milestone.tsx";
 import ReviewCard from "../components/ReviewCard.astro";
 import { newYorkNow } from "../lib/client/season.ts";
-import { reviewYearFor, yearReview } from "../lib/server/review.ts";
+import {
+  latestReviewYear,
+  reviewYearFor,
+  yearReview,
+} from "../lib/server/review.ts";
+import { isDemo } from "../lib/server/demo.ts";
 import { PhotoId } from "@memoria/shared";
 import { roleOf } from "../lib/server/admin.ts";
 import { db } from "../lib/server/db.ts";
@@ -47,12 +52,15 @@ const [span, memories, people, years, role, openPhoto, milestone] =
 const byName = filter.by
   ? people.find((person) => person.id === filter.by)?.name
   : undefined;
-// Jan 1–14: the year just ended, in review. ?review=2026 previews one.
+// Jan 1–14: the year just ended, in review (the demo: always). ?review=2026
+// previews one.
 const asked = Number(Astro.url.searchParams.get("review"));
 const reviewYear =
   Number.isInteger(asked) && asked > 1800 && asked < 3000
     ? asked
-    : reviewYearFor(newYorkNow());
+    : isDemo
+      ? await latestReviewYear(db, newYorkNow().year)
+      : reviewYearFor(newYorkNow());
 const review =
   reviewYear === null ? null : await yearReview(db, user.id, reviewYear);
 
@@ -82,6 +90,7 @@ const summary = summaryLine(
       people={people}
       years={years}
       isAdmin={role === "admin"}
+      demo={isDemo}
       openPhoto={openPhoto ?? undefined}
     />
     {milestone && (

@@ -3,6 +3,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import RecentlyDeleted from "../components/RecentlyDeleted.tsx";
 import { roleOf } from "../lib/server/admin.ts";
 import { db } from "../lib/server/db.ts";
+import { isDemo } from "../lib/server/demo.ts";
 import { listTrash } from "../lib/server/trash.ts";
 
 const user = Astro.locals.user!;
@@ -20,6 +21,11 @@ const [items, role] = await Promise.all([
       </a>
       <h1 class="mt-1 font-serif text-3xl font-medium">Recently deleted</h1>
     </div>
-    <RecentlyDeleted client:load items={items} isAdmin={role === "admin"} />
+    <RecentlyDeleted
+      client:load
+      items={items}
+      isAdmin={role === "admin"}
+      demo={isDemo}
+    />
   </main>
 </BaseLayout>

@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { TrashRequest, type TrashResponse } from "@memoria/shared";
 import { roleOf } from "../../../lib/server/admin.ts";
 import { db } from "../../../lib/server/db.ts";
+import { isDemo } from "../../../lib/server/demo.ts";
 import { json, jsonError, readJson } from "../../../lib/server/http.ts";
 import {
   moveToTrash,
@@ -12,7 +13,8 @@ import {
 
 /**
  * POST { action, photoIds }:
- * - trash: move to Recently deleted (your own uploads; admins: any)
+ * - trash: move to Recently deleted (your own uploads; admins, and demo
+ *   visitors, any: the demo puts them back within the hour)
  * - restore: put back (anyone)
  * - purge: remove for good now (admins only)
  */
@@ -24,7 +26,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   let result: TrashResponse;
   if (body.action === "trash") {
-    result = await moveToTrash(db, { id: user.id, isAdmin }, body.photoIds);
+    result = await moveToTrash(
+      db,
+      { id: user.id, isAdmin: isAdmin || isDemo },
+      body.photoIds,
+    );
   } else if (body.action === "restore") {
     result = {
       changed: await restoreFromTrash(db, body.photoIds),
