@@ -26,6 +26,8 @@ import {
   revokeEmail,
   roleOf,
 } from "../lib/server/admin.ts";
+import { demoLibrary, demoPhotoCount } from "../lib/server/demo-library.ts";
+import { demoUrl } from "../lib/server/demo.ts";
 
 const user = Astro.locals.user!;
 if ((await roleOf(db, user.email)) !== "admin") {
@@ -75,12 +77,14 @@ if (Astro.request.method === "POST") {
 
 const error = Astro.url.searchParams.get("error");
 const notice = Astro.url.searchParams.get("notice");
-const [o, pc] = await Promise.all([
+const demo = demoLibrary();
+const [o, pc, demoPhotos] = await Promise.all([
   adminOverview(db),
   // A hiccup reaching the PC's object shouldn't take the whole page down.
   homePc(env.HOME_PC)
     .status()
     .catch(() => null),
+  demo ? demoPhotoCount(demo).catch(() => null) : null,
 ]);
 
 const when = (ms: number | Date | null | undefined) =>
@@ -631,6 +635,38 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
         </button>
       </form>
     </section>
+
+    {demo && (
+      <section class="mt-10 scroll-mt-4" id="demo" aria-labelledby="demo-title">
+        <h2 id="demo-title" class="font-serif text-xl font-medium">
+          Demo
+        </h2>
+        <p class="mt-1 text-sm text-fg-muted">
+          The public demo's sample library. Nothing from the family library is
+          in it.
+        </p>
+        <p class="mt-3 text-sm">
+          <span class="text-lg font-medium">{demoPhotos ?? "?"}</span>{" "}
+          {demoPhotos === 1 ? "photo" : "photos"} in the demo
+        </p>
+        <div class="mt-3 flex flex-wrap gap-3 text-sm">
+          <a
+            href="/admin/demo"
+            class="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent"
+          >
+            Add or remove photos
+          </a>
+          {demoUrl && (
+            <a
+              href={`${demoUrl}/sign-in?from=family`}
+              class="rounded-lg border border-line bg-surface px-4 py-2 font-semibold"
+            >
+              View as a guest
+            </a>
+          )}
+        </div>
+      </section>
+    )}
   </main>
 </BaseLayout>
 

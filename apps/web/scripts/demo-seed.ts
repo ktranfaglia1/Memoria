@@ -6,13 +6,14 @@
  * Every image in <folder> becomes a photo; each subfolder also becomes an
  * album of its images. Each image is re-encoded, which drops all of its
  * metadata (location, camera, names) apart from the date it was taken, and
- * named photo-001.jpg and so on. The photos are shared among a made-up family
+ * named photo-001.jpg and so on. (Admins can also add photos one by one from
+ * the admin page: Admin → Demo.) The photos are shared among a made-up family
  * that also leaves a few comments and favorites.
  *
  * Without --local or --remote it only prepares .demo-seed/ (images and
  * seed.sql) to look over. --local fills the local demo (`CLOUDFLARE_ENV=demo
  * pnpm dev`); --remote fills the deployed one. Either way it replaces
- * everything in the demo, and it only ever touches the memoria-demo database
+ * everything in the demo, photos added from the admin page included, and it only ever touches the memoria-demo database
  * and bucket: never the family library.
  */
 import { spawnSync } from "node:child_process";
@@ -28,6 +29,7 @@ import {
 import { basename, extname, join, resolve } from "node:path";
 import exifr from "exifr";
 import sharp from "sharp";
+import { DEMO_FAMILY, demoFamilyEmail } from "../src/lib/server/demo-family.ts";
 
 const DATABASE = "memoria-demo";
 const BUCKET = "memoria-demo";
@@ -42,9 +44,6 @@ const IMAGE = new Set([
   ".tif",
   ".tiff",
 ]);
-
-/** The demo's made-up family. Never real people. */
-const FAMILY = ["Maya", "Daniel", "Nana", "Leo"];
 
 const COMMENTS = [
   "Look at those smiles!",
@@ -115,10 +114,10 @@ for (const dir of ["thumbs", "previews", "inbox"])
   mkdirSync(join(OUT, dir), { recursive: true });
 
 const now = Date.now();
-const family = FAMILY.map((name) => ({
+const family = DEMO_FAMILY.map((name) => ({
   id: newId(),
   name,
-  email: `${name.toLowerCase()}@example.com`,
+  email: demoFamilyEmail(name),
 }));
 const sql: string[] = [
   "-- The demo's sample library, made by scripts/demo-seed.ts. Replaces everything.",

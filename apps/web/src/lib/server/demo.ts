@@ -14,6 +14,12 @@ export const isDemo = env.DEMO === "true";
 export const demoUrl = env.DEMO_URL ?? null;
 
 /**
+ * In the demo, the family site's address: only a link, for the way back after
+ * an admin chose "View as a guest" (`?from=family`).
+ */
+export const familyUrl = env.FAMILY_URL ?? null;
+
+/**
  * In the demo, albums and comments a visitor makes are theirs alone: other
  * visitors see only their own and the sample family's. `column` is the
  * creator's user id. Undefined (no condition) outside the demo.

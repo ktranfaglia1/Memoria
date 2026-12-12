@@ -4,7 +4,11 @@ import Alert from "../components/Alert.tsx";
 import { PrintArt, type Scene } from "../components/Doodle";
 import { demoUrl, isDemo } from "../lib/server/demo.ts";
 
-if (Astro.locals.user) return Astro.redirect("/");
+// "View as a guest" on the family site's admin page comes here with
+// ?from=family: straight in, and the banner offers the way back.
+const fromFamily = isDemo && Astro.url.searchParams.get("from") === "family";
+if (Astro.locals.user)
+  return Astro.redirect(fromFamily ? "/?from=family" : "/");
 
 // Better Auth sends people back here with ?error=<code> when sign-in fails.
 const error = Astro.url.searchParams.get("error");
@@ -84,6 +88,7 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
         <button
           type="button"
           data-guest
+          data-auto={fromFamily ? "" : undefined}
           class="bg-accent text-on-accent mt-10 rounded-xl px-5 py-4 text-lg font-semibold shadow-sm disabled:opacity-60"
         >
           Enter the demo
@@ -148,8 +153,13 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
       headers: { "Content-Type": "application/json" },
       body: "{}",
     }).catch(() => null);
-    window.location.href = response?.ok ? "/" : "/sign-in?error=guest_failed";
+    window.location.href = response?.ok
+      ? guest.hasAttribute("data-auto")
+        ? "/?from=family"
+        : "/"
+      : "/sign-in?error=guest_failed";
   });
+  if (guest?.hasAttribute("data-auto")) guest.click();
 
   const button = document.querySelector<HTMLButtonElement>("[data-google]");
   button?.addEventListener("click", async () => {

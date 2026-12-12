@@ -1,5 +1,6 @@
 ---
 // Above every page of the demo deployment: what this is, and where the code is.
+import { familyUrl } from "../lib/server/demo.ts";
 ---
 
 <p
@@ -16,4 +17,35 @@
   >
     Source on GitHub
   </a>
+  {familyUrl && (
+    <a
+      href={`${familyUrl}/admin#demo`}
+      data-family-back
+      hidden
+      class="hit-area relative ml-2 font-semibold whitespace-nowrap text-accent"
+    >
+      ‹ Back to Memoria
+    </a>
+  )}
 </p>
+
+<script>
+  // An admin who chose "View as a guest" on the family site arrives with
+  // ?from=family: remember that in this tab, and show them the way back.
+  const KEY = "memoria:from-family";
+  const url = new URL(location.href);
+  if (url.searchParams.get("from") === "family") {
+    sessionStorage.setItem(KEY, "1");
+    url.searchParams.delete("from");
+    history.replaceState(
+      history.state,
+      "",
+      url.pathname + url.search + url.hash,
+    );
+  }
+  if (sessionStorage.getItem(KEY)) {
+    document
+      .querySelector<HTMLElement>("[data-family-back]")
+      ?.removeAttribute("hidden");
+  }
+</script>

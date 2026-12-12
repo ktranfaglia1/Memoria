@@ -1,0 +1,139 @@
+---
+import { PhotoId } from "@memoria/shared";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Alert from "../../components/Alert.tsx";
+import DemoUploader from "../../components/DemoUploader.tsx";
+import { roleOf } from "../../lib/server/admin.ts";
+import { db } from "../../lib/server/db.ts";
+import { demoUrl } from "../../lib/server/demo.ts";
+import {
+  DEMO_ORIGINAL_EDGE,
+  demoPhotoCount,
+  demoLibrary,
+  listDemoPhotos,
+  removeDemoPhoto,
+} from "../../lib/server/demo-library.ts";
+
+const user = Astro.locals.user!;
+const demo = demoLibrary();
+if (!demo || (await roleOf(db, user.email)) !== "admin") {
+  return Astro.rewrite("/404");
+}
+
+// Remove posts back here, then redirects (so a reload doesn't resubmit).
+if (Astro.request.method === "POST") {
+  if (Astro.request.headers.get("origin") !== Astro.url.origin) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  const form = await Astro.request.formData();
+  const id = PhotoId.safeParse(form.get("photoId"));
+  const removed =
+    form.get("action") === "remove" && id.success
+      ? await removeDemoPhoto(demo, id.data)
+      : false;
+  return Astro.redirect(removed ? "/admin/demo?removed=1" : "/admin/demo", 303);
+}
+
+const [total, list] = await Promise.all([
+  demoPhotoCount(demo),
+  listDemoPhotos(demo),
+]);
+const removed = Astro.url.searchParams.has("removed");
+const day = (ms: number | null) =>
+  ms == null
+    ? ""
+    : new Intl.DateTimeFormat("en-US", {
+        dateStyle: "short",
+        timeZone: "America/New_York",
+      }).format(ms);
+---
+
+<BaseLayout title="Demo · Memoria" current="admin">
+  <main class="shell pb-6 [--shell-max:47rem]">
+    <p class="mt-7 text-sm">
+      <a href="/admin" class="hit-area text-fg-muted hover:text-fg">
+        ‹ Admin
+      </a>
+    </p>
+    <h1 class="mt-2 font-serif text-3xl font-medium">Demo photos</h1>
+    <p class="text-fg-muted mt-1 text-sm">
+      {`${total} ${total === 1 ? "photo" : "photos"}.`} Anyone can see these:
+      choose only photos you're happy to share publicly. They're redrawn on this
+      device first, so their location and camera details aren't uploaded; the
+      made-up sample family is credited with them.
+    </p>
+    {demoUrl && (
+      <p class="mt-3 text-sm">
+        <a
+          href={`${demoUrl}/sign-in?from=family`}
+          class="text-accent font-medium"
+        >
+          View as a guest →
+        </a>
+      </p>
+    )}
+
+    <DemoUploader client:load originalEdge={DEMO_ORIGINAL_EDGE} />
+
+    {removed && (
+      <Alert tone="success" className="mt-4">
+        Removed from the demo.
+      </Alert>
+    )}
+
+    {list.length === 0 ? (
+      <p class="text-fg-muted mt-6 text-sm">No photos in the demo yet.</p>
+    ) : (
+      <ul class="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {list.map((p) => (
+          <li class="border-line bg-surface overflow-hidden rounded-lg border">
+            <img
+              src={`/api/admin/demo/photos/${p.id}/thumb`}
+              alt=""
+              loading="lazy"
+              class="bg-line aspect-square w-full object-cover"
+            />
+            <form
+              method="post"
+              class="flex items-center justify-between gap-1 px-2 py-1.5 text-xs"
+              data-confirm="Remove this photo from the demo?"
+              data-confirm-detail="Its comments and favorites go too."
+              data-confirm-label="Remove"
+            >
+              <span class="text-fg-muted truncate">{day(p.takenAt)}</span>
+              <input type="hidden" name="action" value="remove" />
+              <input type="hidden" name="photoId" value={p.id} />
+              <button type="submit" class="text-danger font-medium">
+                Remove
+              </button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    )}
+  </main>
+</BaseLayout>
+
+<script>
+  import { confirmDialog } from "../../lib/client/dialogs.ts";
+
+  for (const form of document.querySelectorAll<HTMLFormElement>(
+    "form[data-confirm]",
+  )) {
+    let confirmed = false;
+    form.addEventListener("submit", (event) => {
+      if (confirmed) return;
+      event.preventDefault();
+      void confirmDialog({
+        title: form.dataset.confirm ?? "Are you sure?",
+        message: form.dataset.confirmDetail,
+        confirmLabel: form.dataset.confirmLabel ?? "OK",
+        danger: true,
+      }).then((ok) => {
+        if (!ok) return;
+        confirmed = true;
+        form.requestSubmit();
+      });
+    });
+  }
+</script>
