@@ -1,0 +1,21 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import YearInReview from "../../components/YearInReview.tsx";
+import { db } from "../../lib/server/db.ts";
+import { busiestMonth, yearReview } from "../../lib/server/review.ts";
+
+// A look back at any year with photos; Photos links here in early January.
+const year = Number(Astro.params.year);
+if (!Number.isInteger(year) || year < 1800 || year > 3000)
+  return Astro.rewrite("/404");
+const review = await yearReview(db, Astro.locals.user!.id, year);
+if (review.photos + review.videos === 0) return Astro.rewrite("/404");
+---
+
+<BaseLayout title={`${year} in photos · Memoria`}>
+  <YearInReview
+    client:load
+    review={review}
+    busiest={busiestMonth(review.months)}
+  />
+</BaseLayout>
