@@ -23,7 +23,7 @@ import { albumPhotos, comments, favorites, photos, users } from "./schema.ts";
 export const GALLERY_PAGE_SIZE = 120;
 
 /** The gallery's sort key: date taken, else when it was uploaded. */
-const sortDate = sql<number>`coalesce(${photos.takenAt}, ${photos.uploadedAt}, ${photos.createdAt})`;
+export const sortDate = sql<number>`coalesce(${photos.takenAt}, ${photos.uploadedAt}, ${photos.createdAt})`;
 
 /** The columns behind a GalleryPhoto, as seen by `userId`. */
 const photoColumns = (userId: string) => ({

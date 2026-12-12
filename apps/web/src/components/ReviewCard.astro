@@ -1,0 +1,49 @@
+---
+import { derivativeUrl } from "@memoria/shared";
+import type { YearReview } from "../lib/server/review.ts";
+
+interface Props {
+  review: YearReview;
+}
+const { review } = Astro.props;
+const total = review.photos + review.videos;
+const turns = [-9, 4, 11];
+---
+
+{/* Early January: a way into the look back at the year just ended. */}
+<a
+  href={`/year/${review.year}`}
+  class="mt-6 flex items-center gap-5 overflow-hidden rounded-2xl bg-[#3b2a20] px-5 py-4 text-white shadow-md sm:px-6"
+>
+  <div class="relative h-20 w-24 shrink-0" aria-hidden="true">
+    {review.picks.slice(0, 3).map((photo, i) => (
+      <img
+        src={derivativeUrl("thumb", photo.id, photo.rotation)}
+        alt=""
+        class="absolute top-2 size-14 rounded-[3px] border-[3px] border-white object-cover shadow-md"
+        style={`left:${i * 1.1}rem;rotate:${turns[i]}deg`}
+      />
+    ))}
+  </div>
+  <div class="min-w-0 flex-1">
+    <p class="font-serif text-xl font-medium sm:text-2xl">
+      Your {review.year} in photos
+    </p>
+    <p class="mt-0.5 text-sm text-white/75">
+      {total.toLocaleString("en-US")}
+      {total === 1 ? " memory" : " memories"}. Take a look back.
+    </p>
+  </div>
+  <svg
+    viewBox="0 0 24 24"
+    class="size-6 shrink-0 text-white/80"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M9 6l6 6-6 6"></path>
+  </svg>
+</a>

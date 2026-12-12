@@ -3,6 +3,9 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import Gallery from "../components/Gallery.tsx";
 import InstallHint from "../components/InstallHint.tsx";
 import Milestone from "../components/Milestone.tsx";
+import ReviewCard from "../components/ReviewCard.astro";
+import { newYorkNow } from "../lib/client/season.ts";
+import { reviewYearFor, yearReview } from "../lib/server/review.ts";
 import { PhotoId } from "@memoria/shared";
 import { roleOf } from "../lib/server/admin.ts";
 import { db } from "../lib/server/db.ts";
@@ -44,6 +47,15 @@ const [span, memories, people, years, role, openPhoto, milestone] =
 const byName = filter.by
   ? people.find((person) => person.id === filter.by)?.name
   : undefined;
+// Jan 1–14: the year just ended, in review. ?review=2026 previews one.
+const asked = Number(Astro.url.searchParams.get("review"));
+const reviewYear =
+  Number.isInteger(asked) && asked > 1800 && asked < 3000
+    ? asked
+    : reviewYearFor(newYorkNow());
+const review =
+  reviewYear === null ? null : await yearReview(db, user.id, reviewYear);
+
 const summary = summaryLine(
   span,
   { favorites: filter.favorites, byName },
@@ -60,6 +72,9 @@ const summary = summaryLine(
       </h1>
       {summary && <p class="text-fg-muted mt-1 text-sm">{summary}</p>}
     </div>
+    {review && review.photos + review.videos > 0 && (
+      <ReviewCard review={review} />
+    )}
     <Gallery
       client:load
       memories={memories}
