@@ -1,4 +1,6 @@
-# Memoria
+<p align="center"><img src="apps/web/public/mark.svg" width="88" alt=""></p>
+
+<h1 align="center">Memoria</h1>
 
 A private photo library for a small household. Phones upload photos to a cloud inbox that is always online, and a sync agent on a home PC pulls the originals onto a local drive whenever the PC is on. Nobody needs to know whether the PC is awake.
 

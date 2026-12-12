@@ -9,6 +9,10 @@
  *   squares; iOS and Android round the corners themselves.
  * - icon-maskable-512.png: the flower kept inside the circle Android may crop
  *   to (the middle 80%).
+ * - mark.svg, mark-light.svg: the flower without its tile, beside the
+ *   wordmark and on pages (terracotta, lighter in dark mode) or on photos and
+ *   dark slides (cream). The gaps between petals are cut out, so the
+ *   background shows through.
  *
  * After a change, bump the ?v= on every icon URL (manifest.webmanifest,
  * BaseLayout, AppHeader, sign-in, InstallHint) so browsers and installed apps fetch the
@@ -22,6 +26,8 @@ const PUBLIC = resolve(import.meta.dirname, "../public");
 const TERRACOTTA = "#b4532a";
 const CREAM = "#faf8f5";
 const GOLD = "#ecc15a";
+/** The app's accent in dark mode, for the mark on dark pages. */
+const TERRACOTTA_ON_DARK = "#e39a72";
 
 const n = (v: number) => Number(v.toFixed(2));
 const at = (r: number, deg: number): [number, number] => {
@@ -31,14 +37,24 @@ const at = (r: number, deg: number): [number, number] => {
 
 /** The flower, centred in a 512 square, `scale` times its drawn size. */
 function flower(scale: number): string {
-  const petals = [0, 1, 2, 3, 4]
+  return `<g transform="${place(scale)}">${petals(CREAM, TERRACOTTA)}${aperture(TERRACOTTA, CREAM)}</g>`;
+}
+
+const place = (scale: number) =>
+  `translate(256 256) scale(${scale}) rotate(-8) translate(-256 -256)`;
+
+/** Five petals, each outlined in `edge` so it stands apart from the last. */
+function petals(fill: string, edge: string): string {
+  return [0, 1, 2, 3, 4]
     .map((k) => {
       const [x, y] = at(104, -90 + 72 * k);
-      return `<circle cx="${x}" cy="${y}" r="76" fill="${CREAM}" stroke="${TERRACOTTA}" stroke-width="12"/>`;
+      return `<circle cx="${x}" cy="${y}" r="76" fill="${fill}" stroke="${edge}" stroke-width="12"/>`;
     })
     .join("");
+}
 
-  // The aperture: a gold pentagon whose edges run on to the rim, like iris blades.
+/** The aperture at the heart: a gold pentagon whose edges run on to a rim. */
+function aperture(gap: string, lines: string, eye = GOLD): string {
   const rim = 46;
   const corners = [0, 1, 2, 3, 4].map((k) => at(19, -90 + 72 * k));
   const blades = corners
@@ -54,7 +70,21 @@ function flower(scale: number): string {
     })
     .join("");
 
-  return `<g transform="translate(256 256) scale(${scale}) rotate(-8) translate(-256 -256)">${petals}<circle cx="256" cy="256" r="${rim + 8}" fill="${TERRACOTTA}"/><circle cx="256" cy="256" r="${rim}" fill="none" stroke="${CREAM}" stroke-width="7"/><polygon points="${corners.map((c) => c.join(",")).join(" ")}" fill="${GOLD}"/><g stroke="${CREAM}" stroke-width="6" stroke-linecap="round">${blades}</g></g>`;
+  return `<circle cx="256" cy="256" r="${rim + 8}" fill="${gap}"/><circle cx="256" cy="256" r="${rim}" fill="none" stroke="${lines}" stroke-width="7"/><polygon points="${corners.map((c) => c.join(",")).join(" ")}" fill="${eye}"/><g stroke="${lines}" stroke-width="6" stroke-linecap="round">${blades}</g>`;
+}
+
+/**
+ * The flower alone, in `color`, with the gaps between petals cut out: drawn
+ * as a mask (white shows, black cuts), then filled. No tile, so it fills more
+ * of the square.
+ */
+function mark(color: string, id: string, onDark?: string): string {
+  const scale = 1.3;
+  // An SVG used as an image still follows the device's light or dark mode.
+  const style = onDark
+    ? `<style>.f{fill:${color}}@media (prefers-color-scheme:dark){.f{fill:${onDark}}}</style>`
+    : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${style}<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><g transform="${place(scale)}">${petals("#fff", "#000")}${aperture("#000", "#fff", "#000")}</g></mask><rect class="f" width="512" height="512" fill="${color}" mask="url(#${id})"/><g transform="${place(scale)}">${aperture("none", "none")}</g></svg>\n`;
 }
 
 const svg = (background: string, scale: number) =>
@@ -77,6 +107,11 @@ const maskable = svg(
 
 writeFileSync(resolve(PUBLIC, "favicon.svg"), tile);
 writeFileSync(resolve(PUBLIC, "icon.svg"), square);
+writeFileSync(
+  resolve(PUBLIC, "mark.svg"),
+  mark(TERRACOTTA, "petals", TERRACOTTA_ON_DARK),
+);
+writeFileSync(resolve(PUBLIC, "mark-light.svg"), mark(CREAM, "petals-light"));
 const png = (source: string, size: number, name: string) =>
   sharp(Buffer.from(source), { density: (72 * size) / 512 })
     .resize(size, size)

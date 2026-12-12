@@ -378,6 +378,11 @@ function buildSlides(review: YearReview, busiest: number | null): Slide[] {
     body: (
       <>
         <Rise>
+          <img
+            src="/mark-light.svg?v=1"
+            alt=""
+            className="mx-auto mb-6 size-14 opacity-90"
+          />
           <h2 className="font-serif text-5xl font-medium">
             Here's to {year + 1}
           </h2>
