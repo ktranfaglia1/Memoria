@@ -8,7 +8,7 @@ import { users } from "../../lib/server/schema.ts";
 
 const user = Astro.locals.user!;
 if ((await roleOf(db, user.email)) !== "admin") {
-  return new Response("Not found", { status: 404 });
+  return Astro.rewrite("/404");
 }
 
 // Who imported photos can be credited to: everyone who has signed in.

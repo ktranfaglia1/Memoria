@@ -20,6 +20,7 @@ import { changeTrash } from "../lib/client/trash.ts";
 import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
 import Heart from "./Heart.tsx";
+import { ToolIcon, toolClass } from "./Tool.tsx";
 import YearScrubber from "./YearScrubber.tsx";
 import { tileGrid } from "../lib/client/layout.ts";
 import Viewer from "./Viewer.tsx";
@@ -85,6 +86,12 @@ export default function Gallery({
   const [memories, setMemories] = useState(initialMemories);
   const filtered = Boolean(filter.favorites || filter.by);
   const [selecting, setSelecting] = useState(false);
+  // The album header's Select button.
+  useEffect(() => {
+    const onSelect = () => setSelecting(true);
+    window.addEventListener("memoria:select", onSelect);
+    return () => window.removeEventListener("memoria:select", onSelect);
+  }, []);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState(false);
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
@@ -386,8 +393,36 @@ export default function Gallery({
     }
   }
 
-  /** Hearts or un-hearts a photo right away; puts it back if saving fails. */
-  async function toggleFavorite(id: string, favorite: boolean) {
+  const selectedPhotos = photos.filter((p) => selected.has(p.id));
+  const allSelected = photos.length > 0 && selected.size >= photos.length;
+  const selectedAllFavorite =
+    selectedPhotos.length > 0 && selectedPhotos.every((p) => p.favorite);
+
+  /** Hearts the selected photos, or un-hearts them if all already are. */
+  async function favoriteSelected() {
+    const value = !selectedAllFavorite;
+    const n = selectedPhotos.length;
+    stopSelecting();
+    const saved = await Promise.all(
+      selectedPhotos.map((p) => toggleFavorite(p.id, value)),
+    );
+    // A failure has already said so.
+    if (saved.includes(false)) return;
+    flash(
+      value
+        ? `${n === 1 ? "Photo" : `${n} photos`} added to favorites.`
+        : `${n === 1 ? "Photo" : `${n} photos`} removed from favorites.`,
+    );
+  }
+
+  /**
+   * Hearts or un-hearts a photo right away; puts it back if saving fails.
+   * Returns whether it saved.
+   */
+  async function toggleFavorite(
+    id: string,
+    favorite: boolean,
+  ): Promise<boolean> {
     const apply = (value: boolean) => {
       const update = (list: GalleryPhoto[]) =>
         list.map((p) => (p.id === id ? { ...p, favorite: value } : p));
@@ -397,9 +432,11 @@ export default function Gallery({
     apply(favorite);
     try {
       await setFavorite(id, favorite);
+      return true;
     } catch {
       apply(!favorite);
       fail("Couldn't save that. Check your connection and try again.");
+      return false;
     }
   }
 
@@ -467,7 +504,12 @@ export default function Gallery({
           onOpen={(index) => openViewer(index, "memories")}
         />
       )}
-      <div className="mt-4 flex items-center justify-end gap-2 px-1 text-sm sm:gap-4">
+      {/* In an album, Slideshow and Select sit by its name (AlbumHeader). */}
+      <div
+        className={`mt-4 items-center justify-end gap-2 px-1 text-sm sm:gap-4 ${
+          albumId && !selecting ? "hidden" : "flex"
+        }`}
+      >
         {!albumId && !selecting && (photos.length > 0 || filtered) && (
           <FilterChips filter={filter} people={people} />
         )}
@@ -478,6 +520,19 @@ export default function Gallery({
                 ? "Tap photos to select them"
                 : `${selected.size} selected`}
             </span>
+            {photos.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setSelected(
+                    allSelected ? new Set() : new Set(photos.map((p) => p.id)),
+                  )
+                }
+                className="font-medium text-accent"
+              >
+                {allSelected ? "Select none" : "Select all"}
+              </button>
+            )}
             <button
               type="button"
               onClick={stopSelecting}
@@ -539,13 +594,20 @@ export default function Gallery({
             </h2>
             <ul className={tileGrid}>
               {group.items.map(({ photo, index }) => (
-                <li key={photo.id} className="relative">
+                <li
+                  key={photo.id}
+                  className={`relative rounded-[4px] transition-colors ${
+                    selecting && selected.has(photo.id) ? "bg-accent-soft" : ""
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() =>
                       selecting ? toggle(photo.id) : openViewer(index)
                     }
-                    className="block aspect-square w-full overflow-hidden rounded-[3px] bg-line"
+                    className={`block aspect-square w-full overflow-hidden rounded-[3px] bg-line transition-transform duration-150 ${
+                      selecting && selected.has(photo.id) ? "scale-[0.86]" : ""
+                    }`}
                     aria-label={
                       selecting
                         ? `Select ${photo.originalName}`
@@ -611,9 +673,6 @@ export default function Gallery({
                       {selected.has(photo.id) ? "✓" : ""}
                     </span>
                   )}
-                  {selecting && selected.has(photo.id) && (
-                    <span className="pointer-events-none absolute inset-0 rounded-[3px] bg-white/25 ring-2 ring-accent ring-inset" />
-                  )}
                 </li>
               ))}
             </ul>
@@ -645,41 +704,43 @@ export default function Gallery({
       )}
 
       {selecting && selected.size > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-          <div className="mx-auto flex max-w-5xl justify-center gap-6 text-sm font-medium">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur">
+          <div className="mx-auto flex max-w-xl justify-around gap-1">
+            <SelectAction onClick={() => void favoriteSelected()}>
+              <path d="M12 19.5s-7-4.3-7-9.4A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.5c0 5.1-7 9.4-7 9.4Z" />
+              {selectedAllFavorite ? "Unfavorite" : "Favorite"}
+            </SelectAction>
             {albumId ? (
               <>
                 {selected.size === 1 && (
-                  <button type="button" onClick={() => void setCover()}>
+                  <SelectAction onClick={() => void setCover()}>
+                    <rect x="4.5" y="5" width="15" height="14" rx="2" />
+                    <path d="m4.5 15.5 4-4 4 4 2-2 5 5" />
                     Set as cover
-                  </button>
+                  </SelectAction>
                 )}
-                <button
-                  type="button"
-                  onClick={() => void removeFromAlbum()}
-                  className="text-accent"
-                >
+                <SelectAction onClick={() => void removeFromAlbum()}>
+                  <rect x="6.5" y="7.5" width="13" height="12" rx="2" />
+                  <path d="M3.5 15.5V6a2 2 0 0 1 2-2h11M10 13.5h6" />
                   Remove from album
-                </button>
+                </SelectAction>
               </>
             ) : (
-              <button
-                type="button"
-                onClick={() => setPicking(true)}
-                className="text-accent"
-              >
+              <SelectAction onClick={() => setPicking(true)}>
+                <rect x="6.5" y="7.5" width="13" height="12" rx="2" />
+                <path d="M3.5 15.5V6a2 2 0 0 1 2-2h11M13 10.5v6M10 13.5h6" />
                 Add to album
-              </button>
+              </SelectAction>
             )}
-            <button
-              type="button"
+            <SelectAction
+              danger
               onClick={() =>
                 void deletePhotos(photos.filter((p) => selected.has(p.id)))
               }
-              className="text-danger"
             >
+              <path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7" />
               Delete
-            </button>
+            </SelectAction>
           </div>
         </div>
       )}
@@ -887,23 +948,38 @@ function FilterChips({
   );
 }
 
-/** Slideshow and Select: an icon, with its word on wider screens. */
-const toolClass =
-  "-my-1 flex shrink-0 items-center gap-1.5 rounded-full p-1.5 font-medium text-accent hover:bg-accent-soft sm:px-2";
-
-function ToolIcon({ children }: { children: ReactNode }) {
+/** A Select-mode action: an icon over a short label (children: SVG parts, then the label). */
+function SelectAction({
+  children,
+  onClick,
+  danger = false,
+}: {
+  children: ReactNode[];
+  onClick: () => void;
+  danger?: boolean;
+}) {
+  const label = children.at(-1);
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className="size-5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex min-w-16 flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-canvas ${
+        danger ? "text-danger" : "text-fg"
+      }`}
     >
-      {children}
-    </svg>
+      <svg
+        viewBox="0 0 24 24"
+        className="size-6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        {children.slice(0, -1)}
+      </svg>
+      {label}
+    </button>
   );
 }

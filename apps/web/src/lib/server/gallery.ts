@@ -284,9 +284,14 @@ export function dayOfYearOf(date: Date): number {
   return (today - start) / 86_400_000 + 1;
 }
 
-/** How many photos (and videos) the library holds, and the year of the oldest. */
+/**
+ * How many photos (and videos) the library holds, and the year of the oldest:
+ * all of it, or what a filter keeps as `userId` sees it.
+ */
 export async function librarySpan(
   db: Db,
+  userId?: string,
+  filter: GalleryFilter = {},
 ): Promise<{ count: number; videos: number; since: number | null }> {
   const row = await db
     .select({
@@ -295,7 +300,7 @@ export async function librarySpan(
       oldest: sql<number | null>`min(${sortDate})`,
     })
     .from(photos)
-    .where(and(...visible()))
+    .where(and(...(userId ? filterConditions(userId, filter) : visible())))
     .get();
   return {
     count: row?.count ?? 0,

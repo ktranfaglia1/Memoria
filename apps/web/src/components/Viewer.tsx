@@ -29,10 +29,8 @@ type Restore =
   | { state: "idle" | "asking" | "fetching" | "offline" }
   | { state: "failed"; message: string };
 
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "long",
-  timeStyle: "short",
-});
+const dayFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "long" });
+const timeFormat = new Intl.DateTimeFormat("en-US", { timeStyle: "short" });
 
 /** Types every browser can show directly (HEIC only works in Safari). */
 const DISPLAYABLE = new Set([
@@ -234,7 +232,10 @@ export default function Viewer({
   }, [photos, index]);
 
   const url = imageUrl(photo);
-  const date = `${photo.dateIsTaken ? "" : "Uploaded "}${dateFormat.format(photo.date)}`;
+  // The day is the headline; the time (and whether it's only the upload
+  // time) goes on the small line under it.
+  const day = dayFormat.format(photo.date);
+  const time = `${photo.dateIsTaken ? "" : "Uploaded at "}${timeFormat.format(photo.date)}`;
 
   return (
     <div
@@ -342,23 +343,34 @@ export default function Viewer({
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
               onClick={onClose}
-              className="rounded-full px-3 py-1.5 text-sm font-medium hover:bg-white/10"
+              aria-label="Close"
+              className="flex size-10 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm hover:bg-black/70"
             >
-              Close
+              <svg
+                viewBox="0 0 24 24"
+                className="size-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+              </svg>
             </button>
-            <span className="self-center text-xs text-white/70">
+            <span className="self-center rounded-full bg-black/45 px-3 py-1 text-xs text-white/85 tabular-nums backdrop-blur-sm">
               {index + 1} of {photos.length}
             </span>
           </div>
 
           <div
             ref={infoRef}
-            className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm"
+            className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent p-4 pt-12 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm"
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
-              <p className="font-serif text-lg font-medium">{date}</p>
+              <p className="font-serif text-lg font-medium">{day}</p>
               <div className="flex shrink-0 items-center gap-3">
                 <button
                   type="button"
@@ -405,7 +417,10 @@ export default function Viewer({
               </div>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-white/70">
-              {photo.uploadedBy && <span>Added by {photo.uploadedBy}</span>}
+              <span>
+                {time}
+                {photo.uploadedBy && ` · Added by ${photo.uploadedBy}`}
+              </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2 py-0.5 text-xs text-white/85">
                 <span
                   aria-hidden="true"
@@ -431,7 +446,8 @@ export default function Viewer({
               </p>
             )}
             {(photo.originalInCloud || canDelete(photo)) && (
-              <div className="mt-3 flex justify-around gap-1 border-t border-white/15 pt-2 sm:justify-start sm:gap-4">
+              // On its own dark backing, so every label reads over any photo.
+              <div className="mt-3 flex justify-around gap-1 rounded-xl bg-black/55 p-1 backdrop-blur-sm sm:inline-flex sm:justify-start sm:gap-2">
                 {photo.originalInCloud && (
                   <>
                     <a
@@ -495,9 +511,9 @@ export default function Viewer({
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
             onClick={prev}
-            className="absolute top-1/2 left-2 hidden -translate-y-1/2 rounded-full bg-black/40 px-3 py-2 text-xl disabled:opacity-0 sm:block"
+            className="absolute top-1/2 left-4 hidden size-12 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm hover:bg-black/70 disabled:opacity-0 sm:flex"
           >
-            ‹
+            <Chevron d="m14.5 6-6 6 6 6" />
           </button>
           <button
             type="button"
@@ -506,9 +522,9 @@ export default function Viewer({
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
             onClick={next}
-            className="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-full bg-black/40 px-3 py-2 text-xl disabled:opacity-0 sm:block"
+            className="absolute top-1/2 right-4 hidden size-12 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm hover:bg-black/70 disabled:opacity-0 sm:flex"
           >
-            ›
+            <Chevron d="m9.5 6 6 6-6 6" />
           </button>
         </>
       )}
@@ -540,6 +556,23 @@ function ActionIcon({ children }: { children: ReactNode }) {
       aria-hidden="true"
     >
       {children}
+    </svg>
+  );
+}
+
+function Chevron({ d }: { d: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-6"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={d} />
     </svg>
   );
 }
