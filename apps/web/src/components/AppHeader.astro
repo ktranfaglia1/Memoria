@@ -1,5 +1,6 @@
 ---
 import AccountMenu from "./AccountMenu.astro";
+import Mark from "./Mark.astro";
 import PcPill from "./PcPill.tsx";
 import { env } from "cloudflare:workers";
 import type { PcStatus } from "@memoria/shared";
@@ -73,7 +74,7 @@ const links: {
     class="flex items-center gap-2"
     aria-label="Memoria, Photos"
   >
-    <img src="/mark.svg?v=1" alt="" class="size-8" />
+    <Mark class="size-8" />
     <span class="font-serif text-2xl font-medium @max-[19rem]:sr-only sm:@max-[39rem]:sr-only">
       Memoria
     </span>

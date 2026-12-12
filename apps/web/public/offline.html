@@ -3,23 +3,38 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark light" />
     <title>Offline · Memoria</title>
+    <!-- Light or dark as the app is set (Appearance in the account menu),
+         like BaseLayout's script. -->
+    <script>
+      // Dark unless light was chosen in Memoria (BaseLayout keeps this copy).
+      (() => {
+        let light = false;
+        try {
+          light = localStorage.getItem("memoria:theme") === "light";
+        } catch {
+          // No storage: dark.
+        }
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+      })();
+    </script>
     <style>
       :root {
-        color-scheme: light dark;
+        color-scheme: light;
         --bg: #f6f1e8;
         --fg: #2b241c;
         --muted: #75695b;
         --accent: #a24e2a;
+        --mark: #b4532a;
       }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #191512;
-          --fg: #f0e9de;
-          --muted: #a99d8e;
-          --accent: #e39a72;
-        }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #191512;
+        --fg: #f0e9de;
+        --muted: #a99d8e;
+        --accent: #e39a72;
+        --mark: #e39a72;
       }
       body {
         margin: 0;
@@ -64,7 +79,8 @@
   </head>
   <body>
     <main>
-      <!-- The logo inline: a separate image isn't cached for offline use. Copy of mark.svg. -->
+      <!-- The logo inline: a separate image isn't cached for offline use. Copy of mark.svg,
+           coloured by the page's --mark. -->
       <svg
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 512 512"
@@ -74,12 +90,7 @@
       >
         <style>
           .f {
-            fill: #b4532a;
-          }
-          @media (prefers-color-scheme: dark) {
-            .f {
-              fill: #e39a72;
-            }
+            fill: var(--mark);
           }
         </style>
         <mask

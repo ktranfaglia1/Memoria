@@ -19,6 +19,7 @@ import {
   type Season,
   type SeasonDay,
 } from "../lib/client/season.ts";
+import { isDarkPage } from "../lib/client/theme.ts";
 
 /**
  * Several seconds of something seasonal (snow, leaves, fireworks…) over the
@@ -69,10 +70,7 @@ export default function Seasonal() {
   useEffect(() => {
     const play = (day: SeasonDay) => {
       const now = newYorkNow();
-      const night =
-        matchMedia("(prefers-color-scheme: dark)").matches ||
-        now.hour >= 20 ||
-        now.hour < 6;
+      const night = isDarkPage() || now.hour >= 20 || now.hour < 6;
       timers.current.forEach((t) => window.clearTimeout(t));
       setLeaving(false);
       setShow((last) => ({ day, night, run: (last?.run ?? 0) + 1 }));
@@ -1017,7 +1015,7 @@ function Cobweb() {
 
 function Frost() {
   // On the dark page, a dim blue haze; full frost would glare.
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = isDarkPage();
   const ice = dark ? "120 150 190" : "214 232 250";
   const [inner, outer] = dark ? [0.28, 0.12] : [0.8, 0.35];
   const corner = (position: string, origin: string) => (

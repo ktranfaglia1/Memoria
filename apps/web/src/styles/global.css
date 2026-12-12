@@ -88,36 +88,43 @@ html {
   --color-danger-on-dark: #f2958a;
   /* A favorite's heart on a photo. */
   --color-heart: #f08a7a;
+  /* The logo's petals (the logo's own terracotta; lighter on dark). */
+  --color-mark: #b4532a;
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "Fraunces Variable", ui-serif, Georgia, serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-canvas: #191512;
-    --color-surface: #231e1a;
-    --color-fg: #f0e9de;
-    --color-fg-muted: #a99d8e;
-    --color-line: #3a332c;
-    --color-accent: #e39a72;
-    --color-accent-soft: #3b2a20;
-    --color-on-accent: #191512;
-    --color-ok: #8fcf9f;
-    --color-ok-soft: #1f3124;
-    --color-warn: #e6b862;
-    --color-warn-soft: #3a2c12;
-    --color-danger: #f2958a;
-    --color-danger-soft: #3e201c;
-    --color-on-danger: #191512;
-  }
+/* Dark mode: html[data-theme] is set before the page draws, by the script at
+   the top of BaseLayout, from the setting in the account menu (Auto, Light
+   or Dark; Auto follows the device). */
+:root[data-theme="dark"] {
+  --color-canvas: #191512;
+  --color-surface: #231e1a;
+  --color-fg: #f0e9de;
+  --color-fg-muted: #a99d8e;
+  --color-line: #3a332c;
+  --color-accent: #e39a72;
+  --color-accent-soft: #3b2a20;
+  --color-on-accent: #191512;
+  --color-ok: #8fcf9f;
+  --color-ok-soft: #1f3124;
+  --color-warn: #e6b862;
+  --color-warn-soft: #3a2c12;
+  --color-danger: #f2958a;
+  --color-danger-soft: #3e201c;
+  --color-on-danger: #191512;
+  --color-mark: #e39a72;
 }
 
 html {
-  color-scheme: light dark;
+  color-scheme: light;
   /* Checkboxes, radios and range sliders in the app's colour. */
   accent-color: var(--color-accent);
   -webkit-tap-highlight-color: transparent;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 /* Drop-downs: the browser's own arrow sits against the right edge, so draw a
@@ -125,10 +132,8 @@ html {
 :root {
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2375695b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a99d8e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  }
+:root[data-theme="dark"] {
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a99d8e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 select:not([multiple], [size]) {
   appearance: none;

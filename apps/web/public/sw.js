@@ -1,7 +1,8 @@
 // Memoria service worker. Deliberately small: it never caches signed-in
 // pages or API responses (those stay private and fresh). It only shows an
 // offline page when a page can't load, and makes the site installable.
-const CACHE = "memoria-offline-v1";
+// Bump the version whenever offline.html changes, so installed apps fetch it again.
+const CACHE = "memoria-offline-v2";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {
