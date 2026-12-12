@@ -48,11 +48,14 @@ const links: { href: string; label: string; key: Props["current"] }[] = [
 ];
 ---
 
-<header class="flex items-center justify-between gap-4">
+<!-- A size container: when the header runs short of room (big text on a
+     phone, or the full nav on a small tablet), the wordmark and then the
+     pill's words give way. Container rules measure in rem at the page's text
+     size, which media queries can't. -->
+<header class="@container flex items-center justify-between gap-4">
   <a href="/" class="flex items-center gap-2" aria-label="Memoria, Photos">
     <img src="/favicon.svg" alt="" class="size-7" />
-    <!-- Large text on a phone: the logo alone, so the header fits. -->
-    <span class="large:max-sm:sr-only font-serif text-2xl font-medium">
+    <span class="font-serif text-2xl font-medium @max-[19rem]:sr-only sm:@max-[39rem]:sr-only">
       Memoria
     </span>
   </a>
@@ -92,7 +95,7 @@ const links: { href: string; label: string; key: Props["current"] }[] = [
         <a
           href={link.href}
           aria-current={current === link.key ? "page" : undefined}
-          class={`large:text-[13px] flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium ${
+          class={`flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[0.6875rem] font-medium ${
             current === link.key ? "text-accent" : "text-fg-muted"
           }`}
         >

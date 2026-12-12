@@ -1,6 +1,5 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import AppHeader from "../components/AppHeader.astro";
 import RecentlyDeleted from "../components/RecentlyDeleted.tsx";
 import { roleOf } from "../lib/server/admin.ts";
 import { db } from "../lib/server/db.ts";
@@ -13,16 +12,13 @@ const [items, role] = await Promise.all([
 ]);
 ---
 
-<BaseLayout title="Recently deleted · Memoria">
-  <main class="mx-auto max-w-5xl px-2 py-5 sm:px-6 sm:py-6">
-    <div class="px-2 sm:px-0">
-      <AppHeader current="albums" />
-      <div class="mt-7">
-        <a href="/albums" class="text-fg-muted hover:text-fg text-sm">
-          ‹ Albums
-        </a>
-        <h1 class="mt-1 font-serif text-3xl font-medium">Recently deleted</h1>
-      </div>
+<BaseLayout title="Recently deleted · Memoria" current="albums">
+  <main class="shell pb-6">
+    <div class="mt-7">
+      <a href="/albums" class="text-fg-muted hover:text-fg text-sm">
+        ‹ Albums
+      </a>
+      <h1 class="mt-1 font-serif text-3xl font-medium">Recently deleted</h1>
     </div>
     <RecentlyDeleted client:load items={items} isAdmin={role === "admin"} />
   </main>

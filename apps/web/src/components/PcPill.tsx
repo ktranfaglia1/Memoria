@@ -97,7 +97,7 @@ export default function PcPill({
       >
         <House tone={pc.tone} />
         {/* Large text on a phone: the house alone, so the header fits. */}
-        <span className="large:max-sm:hidden">{pc.short}</span>
+        <span className="@max-[14rem]:hidden">{pc.short}</span>
         {waiting > 0 && (
           <span
             className={`rounded-full px-1.5 text-[0.6875rem] leading-4 font-semibold ${

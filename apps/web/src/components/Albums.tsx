@@ -29,7 +29,7 @@ export default function Albums({ albums }: { albums: Album[] }) {
           </p>
         </div>
       ) : (
-        <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-8 px-1 sm:grid-cols-3 md:grid-cols-4">
+        <ul className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(9rem,42%),1fr))] gap-x-6 gap-y-8 px-1 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
           {albums.map((album) => (
             <li key={album.id}>
               <a href={`/albums/${album.id}`} className="group block">

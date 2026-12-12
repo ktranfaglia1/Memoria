@@ -21,6 +21,7 @@ import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
 import Heart from "./Heart.tsx";
 import YearScrubber from "./YearScrubber.tsx";
+import { tileGrid } from "../lib/client/layout.ts";
 import Viewer from "./Viewer.tsx";
 
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long" });
@@ -446,8 +447,12 @@ export default function Gallery({
     </div>
   );
 
+  // The year scrubber sits beside the gallery from tablet size up, in a
+  // gutter of its own (kept while selecting, when it hides, so nothing shifts).
+  const scrubber = years.length >= 2;
+
   return (
-    <>
+    <div className={scrubber ? "sm:pr-16" : undefined}>
       {memories.length > 0 && !albumId && !filtered && (
         <Memories
           photos={memories}
@@ -505,7 +510,7 @@ export default function Gallery({
         )}
       </div>
       {empty && emptyState}
-      <div ref={gridRef} className="scroll-mt-2">
+      <div ref={gridRef} className="scroll-mt-2 max-sm:-mx-2">
         <div ref={topSentinelRef} className="h-px" />
         {newerCursor && (
           <p className="py-4 text-center text-sm text-fg-muted">
@@ -524,7 +529,7 @@ export default function Gallery({
               </span>{" "}
               <span className="text-sm text-fg-muted">{group.year}</span>
             </h2>
-            <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-6 large:grid-cols-2 large:sm:grid-cols-3 large:md:grid-cols-4">
+            <ul className={tileGrid}>
               {group.items.map(({ photo, index }) => (
                 <li key={photo.id} className="relative">
                   <button
@@ -566,7 +571,7 @@ export default function Gallery({
                           ? "Video"
                           : `Video, ${formatDuration(photo.durationMs)}`
                       }
-                      className="pointer-events-none absolute right-1.5 bottom-1 flex items-center gap-0.5 text-[11px] font-semibold text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]"
+                      className="pointer-events-none absolute right-1.5 bottom-1 flex items-center gap-0.5 text-[0.6875rem] font-semibold text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]"
                     >
                       <svg
                         viewBox="0 0 24 24"
@@ -608,7 +613,7 @@ export default function Gallery({
         ))}
       </div>
       <div ref={sentinelRef} className="h-px" />
-      {years.length >= 2 && !selecting && (
+      {scrubber && !selecting && (
         <YearScrubber
           years={years}
           current={currentYear}
@@ -732,7 +737,7 @@ export default function Gallery({
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

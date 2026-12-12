@@ -3,15 +3,46 @@
    only the Latin file (~62 KB) downloads, and it is cached after that. */
 @import "@fontsource-variable/fraunces/soft.css";
 
-/* Design tokens. Components use these through Tailwind utilities
-   (bg-canvas, text-fg, ...) rather than raw colors. The palette is warm
-   paper and ink by day, lamplight by night. */
-/* Larger text on this device ("Aa" in the header). Sizes are in rem, so
-   text, spacing and buttons all grow; large: adjusts what needs more. */
-@custom-variant large (.large-text &);
+/* Sizes are in rem, so text, spacing and buttons all follow the root size:
+   16px on phones, growing with the screen to a cap of 19px on big ones.
+   (Breakpoints are unaffected: media queries measure rem at 16px.) */
+html {
+  font-size: clamp(100%, 87.5% + 0.25vw, 118.75%);
+}
+/* iPhone and iPad: follow the device's own text size (Settings → Display
+   → Text Size), which also covers the installed home-screen app. */
+@supports (-webkit-touch-callout: none) {
+  html {
+    font: -apple-system-body;
+    /* The shorthand resets these; keep the app's own. */
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+}
 
-html.large-text {
-  font-size: 125%;
+/* The page width: one column, centred, capped so photos stay sharp. A page
+   of forms or lists sets a narrower --shell-max and keeps the same left
+   edge, in line with the header. Its side padding is --gutter, which the
+   year scrubber also lines up with. */
+:root {
+  --gutter: 1rem;
+}
+@media (width >= 40rem) {
+  :root {
+    --gutter: 1.5rem;
+  }
+}
+@media (width >= 64rem) {
+  :root {
+    --gutter: 2.5rem;
+  }
+}
+@utility shell {
+  width: 100%;
+  max-width: var(--shell-max, 1600px);
+  margin-left: max(0px, (100% - 1600px) / 2);
+  margin-right: auto;
+  padding-inline: var(--gutter);
 }
 
 @keyframes slide-in {
@@ -23,6 +54,9 @@ html.large-text {
   }
 }
 
+/* Design tokens. Components use these through Tailwind utilities
+   (bg-canvas, text-fg, ...) rather than raw colors. The palette is warm
+   paper and ink by day, lamplight by night. */
 @theme {
   --color-*: initial;
   --color-canvas: #f6f1e8;
@@ -81,6 +115,8 @@ html.large-text {
 
 html {
   color-scheme: light dark;
+  /* Checkboxes, radios and range sliders in the app's colour. */
+  accent-color: var(--color-accent);
   -webkit-tap-highlight-color: transparent;
 }
 

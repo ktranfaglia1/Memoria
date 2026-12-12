@@ -4,7 +4,6 @@ import { EmailMessage } from "cloudflare:email";
 import { sendReminder } from "../lib/server/reminder.ts";
 import { PhotoId } from "@memoria/shared";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import AppHeader from "../components/AppHeader.astro";
 import AdminPreviews from "../components/AdminPreviews.tsx";
 import HomeStatus from "../components/HomeStatus.tsx";
 import Alert from "../components/Alert.tsx";
@@ -174,9 +173,8 @@ const KIND_TONE: Record<string, BadgeTone> = {
 const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
 ---
 
-<BaseLayout title="Admin · Memoria">
-  <main class="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-    <AppHeader current="admin" />
+<BaseLayout title="Admin · Memoria" current="admin">
+  <main class="shell pb-8 [--shell-max:64rem]">
     <h1 class="mt-7 font-serif text-3xl font-medium">Admin</h1>
 
     {error && (

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TRASH_DAYS, derivativeUrl, type TrashedPhoto } from "@memoria/shared";
 import { changeTrash } from "../lib/client/trash.ts";
 import { confirmDialog } from "../lib/client/dialogs.ts";
+import { tileGrid } from "../lib/client/layout.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -80,16 +81,16 @@ export default function RecentlyDeleted({
 
   return (
     <>
-      <p className="mt-1 px-2 text-sm text-fg-muted sm:px-0">
+      <p className="mt-1 text-sm text-fg-muted">
         Photos are removed for good {TRASH_DAYS} days after they're deleted. Tap
         photos to choose them.
       </p>
       {message && (
-        <p role="status" className="mt-3 px-2 text-sm sm:px-0">
+        <p role="status" className="mt-3 text-sm">
           {message}
         </p>
       )}
-      <ul className="mt-4 grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-6">
+      <ul className={`mt-4 max-sm:-mx-2 ${tileGrid}`}>
         {items.map((photo) => {
           const isSelected = selected.has(photo.id);
           return (
@@ -111,7 +112,7 @@ export default function RecentlyDeleted({
                   />
                 )}
               </button>
-              <span className="pointer-events-none absolute inset-x-0 bottom-0 rounded-b-[3px] bg-gradient-to-t from-black/60 to-transparent px-1.5 pt-4 pb-1 text-[11px] font-medium text-white">
+              <span className="pointer-events-none absolute inset-x-0 bottom-0 rounded-b-[3px] bg-gradient-to-t from-black/60 to-transparent px-1.5 pt-4 pb-1 text-[0.6875rem] font-medium text-white">
                 {daysLeft(photo)}
               </span>
               <span
