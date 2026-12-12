@@ -116,7 +116,7 @@ export default function AdminPreviews({ missing }: { missing: number }) {
     <button
       type="button"
       onClick={() => void run()}
-      className="text-sm font-medium text-accent"
+      className="hit-area text-sm font-medium text-accent"
     >
       Make {missing} missing preview{missing === 1 ? "" : "s"}
     </button>

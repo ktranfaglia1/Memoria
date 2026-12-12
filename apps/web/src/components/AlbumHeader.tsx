@@ -62,7 +62,10 @@ export default function AlbumHeader({ album }: { album: Album }) {
 
   return (
     <div className="mt-7 px-1">
-      <a href="/albums" className="text-sm text-fg-muted hover:text-fg">
+      <a
+        href="/albums"
+        className="hit-area text-sm text-fg-muted hover:text-fg"
+      >
         ‹ Albums
       </a>
       <div className="mt-1 flex items-start justify-between gap-3">

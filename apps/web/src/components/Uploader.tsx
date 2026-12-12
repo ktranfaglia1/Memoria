@@ -44,6 +44,8 @@ type Status =
 
 interface Item {
   id: string;
+  /** Which pick of files it came in, counting from 1. */
+  batch: number;
   file: File;
   status: Status;
   progress: number;
@@ -87,6 +89,7 @@ export default function Uploader() {
   const dragDepthRef = useRef(0);
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const batchCount = useRef(0);
   const busyRef = useRef(busy);
   busyRef.current = busy;
   // Aborted to restart in-flight uploads when the page returns from the background.
@@ -350,8 +353,10 @@ export default function Uploader() {
     );
     if (files.length === 0) return;
     setBusy(true);
+    const batchNumber = ++batchCount.current;
     const batch: Item[] = files.map((file) => ({
       id: crypto.randomUUID(),
+      batch: batchNumber,
       file,
       status: "checking",
       progress: 0,
@@ -451,7 +456,10 @@ export default function Uploader() {
       ? items
       : items.filter((item) => ALWAYS_LISTED.has(item.status));
   const inProgress = count("checking", "waiting");
-  const uploaded = items.filter((item) => item.status === "done");
+  // The latest pick of files (listed first), for the "All done" pile.
+  const uploaded = items.filter(
+    (item) => item.status === "done" && item.batch === items[0]?.batch,
+  );
 
   return (
     <section aria-labelledby="upload-heading" className="mt-8">
@@ -574,7 +582,7 @@ export default function Uploader() {
       {!busy && uploaded.length > 0 && finished === items.length && (
         <DoneStack
           key={uploaded[0]!.id}
-          files={uploaded.slice(-5).map((item) => item.file)}
+          files={uploaded.slice(0, 5).map((item) => item.file)}
           total={uploaded.length}
         />
       )}

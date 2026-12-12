@@ -136,7 +136,7 @@ export default function Slideshow({
   const count = slides?.length ?? 0;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6 py-10">
-      <a href={back} className="text-sm text-fg-muted hover:text-fg">
+      <a href={back} className="hit-area text-sm text-fg-muted hover:text-fg">
         ‹ Back
       </a>
       <p className="mt-6 text-sm text-fg-muted">Slideshow</p>
@@ -147,7 +147,7 @@ export default function Slideshow({
             ? "Gathering photos…"
             : count === 0
               ? "No photos with previews here yet."
-              : `${count.toLocaleString()} ${count === 1 ? "photo" : "photos"}${count >= 5000 ? " (the first 5,000)" : ""}`)}
+              : `${countLabel(slides)}${count >= 5000 ? " (the first 5,000)" : ""}`)}
       </p>
 
       <div className="mt-8 space-y-5 text-sm">
@@ -174,7 +174,7 @@ export default function Slideshow({
         )}
         <Choice
           label="Each photo for"
-          options={SPEEDS.map((s) => ({ value: s, label: `${s} seconds` }))}
+          options={SPEEDS.map((s) => ({ value: s, label: `${s} sec` }))}
           value={settings.seconds}
           onChange={(seconds) => change({ seconds })}
         />
@@ -226,7 +226,7 @@ function Choice<T extends string | number | boolean>({
   onChange: (value: T) => void;
 }) {
   return (
-    <fieldset className="flex items-center justify-between gap-4">
+    <fieldset className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <legend className="float-left font-medium">{label}</legend>
       <div className="flex gap-1.5">
         {options.map((option) => (
@@ -235,7 +235,7 @@ function Choice<T extends string | number | boolean>({
             type="button"
             aria-pressed={option.value === value}
             onClick={() => onChange(option.value)}
-            className={`rounded-full border px-3 py-1.5 ${
+            className={`rounded-full border px-3 py-1.5 whitespace-nowrap ${
               option.value === value
                 ? "border-transparent bg-accent-soft font-medium text-fg"
                 : "border-line text-fg-muted hover:text-fg"
@@ -484,4 +484,15 @@ function SlideView({
       decoding="async"
     />
   );
+}
+
+/** "65 photos and 2 videos", as Photos puts it. */
+function countLabel(slides: Slide[]): string {
+  const videos = slides.filter((slide) => slide.video).length;
+  const photos = slides.length - videos;
+  const n = (k: number, one: string) =>
+    `${k.toLocaleString()} ${one}${k === 1 ? "" : "s"}`;
+  if (videos === 0) return n(photos, "photo");
+  if (photos === 0) return n(videos, "video");
+  return `${n(photos, "photo")} and ${n(videos, "video")}`;
 }

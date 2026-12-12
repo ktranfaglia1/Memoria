@@ -246,8 +246,20 @@ export default function Gallery({
     let frame = 0;
     const update = () => {
       frame = 0;
-      const sections =
-        gridRef.current?.querySelectorAll<HTMLElement>("[data-year]") ?? [];
+      const sections = [
+        ...(gridRef.current?.querySelectorAll<HTMLElement>("[data-year]") ??
+          []),
+      ];
+      // At the very bottom, the oldest year can be too short to reach the
+      // top of the screen; it's still the one being looked at.
+      const atBottom =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 4;
+      const last = sections.at(-1);
+      if (done && atBottom && last) {
+        setCurrentYear(Number(last.dataset.year));
+        return;
+      }
       for (const section of sections) {
         if (section.getBoundingClientRect().bottom > 80) {
           setCurrentYear(Number(section.dataset.year));
@@ -264,7 +276,7 @@ export default function Gallery({
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
     };
-  }, [years.length, photos]);
+  }, [years.length, photos, done]);
 
   // Load the first page, then the next whenever the bottom comes into view.
   useEffect(() => {
@@ -893,7 +905,7 @@ function Memories({
         </h2>
         <a
           href="/slideshow?onthisday=1"
-          className="text-sm font-medium text-accent"
+          className="hit-area text-sm font-medium text-accent"
         >
           Play
         </a>
