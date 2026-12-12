@@ -31,8 +31,8 @@ describe("ago", () => {
     expect(ago(now + 5_000, now)).toBe("just now");
     expect(ago(minutes(12), now)).toBe("12 min ago");
     expect(ago(minutes(59), now)).toBe("59 min ago");
-    expect(ago(minutes(60), now)).toBe("1 h ago");
-    expect(ago(minutes(23 * 60 + 59), now)).toBe("23 h ago");
+    expect(ago(minutes(60), now)).toBe("1hr ago");
+    expect(ago(minutes(23 * 60 + 59), now)).toBe("23hrs ago");
     expect(ago(minutes(30 * 60), now)).toBe("1 day ago");
     expect(ago(minutes(4 * 24 * 60), now)).toBe("4 days ago");
   });

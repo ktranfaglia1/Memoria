@@ -1,0 +1,64 @@
+---
+// Upload's "Recently added": the last few batches people added, as small
+// prints, each linking to that person's photos.
+import { derivativeUrl } from "@memoria/shared";
+import { describeBatch, type Batch } from "../lib/server/batches.ts";
+import { ago } from "../lib/client/when.ts";
+
+interface Props {
+  batches: Batch[];
+  /** The server's clock, for "2hrs ago". */
+  now: number;
+  class?: string;
+}
+
+const { batches, now, class: className } = Astro.props;
+// A slight, steady tilt per print, like a handful dropped on a table.
+const tilt = (i: number) => [-2, 1.5, -1, 2, -1.5, 1][i % 6];
+---
+
+<section class={className} aria-labelledby="recent-title">
+  <h2 id="recent-title" class="font-serif text-xl font-medium">
+    Recently added
+  </h2>
+  <ul class="mt-3 space-y-6">
+    {batches.map((batch) => {
+      const href = batch.uploaderId
+        ? `/?by=${encodeURIComponent(batch.uploaderId)}`
+        : "/";
+      return (
+        <li>
+          <a href={href} class="group block">
+            <p class="text-sm">
+              <span class="font-medium">{batch.uploaderName ?? "Someone"}</span>{" "}
+              added {describeBatch(batch)}
+              <span class="text-fg-muted"> · {ago(batch.addedAt, now)}</span>
+            </p>
+            <!-- Phones: one row that scrolls; computers: a small grid. -->
+            <ul class="-mx-1 mt-2 flex gap-3 overflow-x-auto px-1 pt-1 pb-2 [scrollbar-width:none] lg:grid lg:grid-cols-3 lg:overflow-visible">
+              {batch.shown.map((photo, i) => (
+                <li
+                  class="w-20 shrink-0 lg:w-auto"
+                  style={{ rotate: `${tilt(i)}deg` }}
+                >
+                  <span class="print block transition-transform group-hover:-translate-y-0.5">
+                    <img
+                      src={derivativeUrl("thumb", photo.id, photo.rotation)}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      class="aspect-square w-full rounded-[2px] object-cover"
+                    />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </a>
+        </li>
+      );
+    })}
+  </ul>
+  <a href="/" class="text-accent mt-4 inline-block text-sm font-medium">
+    See all in Photos ›
+  </a>
+</section>

@@ -482,25 +482,57 @@ export default function Uploader() {
           void start({ files, fromFolder: true });
         }}
       />
+      {/* Phones: one big button. */}
       <button
         type="button"
         disabled={busy}
         onClick={() => inputRef.current?.click()}
-        className="w-full rounded-xl bg-accent px-5 py-4 text-lg font-semibold text-on-accent disabled:opacity-60"
+        className="w-full rounded-xl bg-accent px-5 py-4 text-lg font-semibold text-on-accent disabled:opacity-60 pointer-fine:hidden"
       >
         {busy ? "Uploading… keep this screen open" : "Choose photos"}
       </button>
-      {/* Computers only: phones can't pick folders or drag files. */}
-      <div className="mt-3 hidden flex-wrap items-center gap-x-3 gap-y-2 text-sm text-fg-muted pointer-fine:flex">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => folderRef.current?.click()}
-          className="rounded-lg border border-line bg-surface px-3 py-2 font-medium text-fg disabled:opacity-60"
+      {/* Computers: a place to drop photos and folders (anywhere on the page
+          works too), with buttons for picking them instead. */}
+      <div className="hidden flex-col items-center rounded-2xl border-2 border-dashed border-line bg-surface/60 px-6 py-12 text-center pointer-fine:flex">
+        <svg
+          viewBox="0 0 24 24"
+          className="size-10 text-accent"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
-          Choose a folder
-        </button>
-        <span>or drag photos and folders onto this page</span>
+          <path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9" />
+          <path d="M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3" />
+        </svg>
+        <p className="mt-3 font-serif text-xl font-medium">
+          {busy
+            ? "Uploading… keep this page open"
+            : "Drag photos and folders here"}
+        </p>
+        <p className="mt-1 text-sm text-fg-muted">
+          or pick them from this computer
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => inputRef.current?.click()}
+            className="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent disabled:opacity-60"
+          >
+            Choose photos
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => folderRef.current?.click()}
+            className="rounded-lg border border-line bg-surface px-4 py-2 font-medium disabled:opacity-60"
+          >
+            Choose a folder
+          </button>
+        </div>
       </div>
 
       {dragging && (

@@ -17,6 +17,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { Db } from "./db.ts";
+import type { RecentPhoto } from "./batches.ts";
 import { albumPhotos, comments, favorites, photos, users } from "./schema.ts";
 
 export const GALLERY_PAGE_SIZE = 120;
@@ -300,6 +301,46 @@ export async function librarySpan(
     count: row?.count ?? 0,
     videos: row?.videos ?? 0,
     since: row?.oldest == null ? null : new Date(row.oldest).getUTCFullYear(),
+  };
+}
+
+/** How many recent photos Upload looks at to find the latest batches. */
+export const RECENT_LOOKBACK = 200;
+
+/**
+ * The most recently added photos that have a thumbnail, newest first, for
+ * Upload's "Recently added". `complete` says there are no more.
+ */
+export async function recentlyAdded(
+  db: Db,
+  limit = RECENT_LOOKBACK,
+): Promise<{ photos: RecentPhoto[]; complete: boolean }> {
+  const addedAt = sql<number>`coalesce(${photos.uploadedAt}, ${photos.createdAt})`;
+  const rows = await db
+    .select({
+      id: photos.id,
+      rotation: photos.rotation,
+      contentType: photos.contentType,
+      addedAt,
+      uploaderId: photos.uploadedBy,
+      uploaderName: users.name,
+    })
+    .from(photos)
+    .leftJoin(users, eq(users.id, photos.uploadedBy))
+    .where(and(...visible(), eq(photos.hasThumb, true)))
+    .orderBy(desc(addedAt), desc(photos.id))
+    .limit(limit + 1)
+    .all();
+  return {
+    photos: rows.slice(0, limit).map((row) => ({
+      id: row.id,
+      rotation: row.rotation,
+      isVideo: row.contentType.startsWith("video/"),
+      addedAt: row.addedAt,
+      uploaderId: row.uploaderId,
+      uploaderName: row.uploaderName,
+    })),
+    complete: rows.length <= limit,
   };
 }
 
