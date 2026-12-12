@@ -1,7 +1,15 @@
 ---
 // The signed-in person's menu (top right): who's signed in, Recently
-// deleted, and Sign out. Demo visitors are guests with a made-up address.
+// deleted, the seasonal show, and Sign out. Demo visitors are guests with a
+// made-up address.
 import { isDemo } from "../lib/server/demo.ts";
+import { SEASON_NAMES, SEASONS } from "../lib/client/season.ts";
+
+interface Props {
+  /** Admins (and demo visitors) may preview any season's show. */
+  canPreview?: boolean;
+}
+const { canPreview = false } = Astro.props;
 
 const user = Astro.locals.user!;
 const name = user.name.trim() || user.email;
@@ -16,7 +24,7 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
   >
     <span aria-hidden="true">{initial}</span>
   </summary>
-  <div class="absolute top-full right-0 z-40 mt-2 w-64 rounded-xl border border-line bg-surface py-1 text-sm text-fg shadow-lg">
+  <div class="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-line bg-surface py-1 text-sm text-fg shadow-lg">
     <div class="border-b border-line px-4 py-3">
       <p class="truncate font-medium">{user.name || "Signed in"}</p>
       <p class="truncate text-xs text-fg-muted">
@@ -29,6 +37,60 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
     >
       Recently deleted
     </a>
+    <div class="border-t border-line px-4 pt-2.5 pb-3" data-season>
+      <p class="text-xs font-semibold tracking-wide text-fg-muted uppercase">
+        Seasonal show
+      </p>
+      <button
+        type="button"
+        data-season-play
+        class="mt-1.5 -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-canvas disabled:opacity-50"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          class="size-5 shrink-0 text-accent"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M8 5.5v13l10.5-6.5z" />
+        </svg>
+        <span class="min-w-0">
+          <span class="block">Play today's show</span>
+          <span
+            class="block truncate text-xs text-fg-muted"
+            data-season-name
+          ></span>
+        </span>
+      </button>
+      {canPreview && (
+        <label class="mt-1 flex items-center justify-between gap-3 py-1">
+          <span>Preview</span>
+          <select
+            data-season-pick
+            class="min-w-0 max-w-36 rounded-md border border-line bg-canvas px-2 py-1 text-xs disabled:opacity-50"
+          >
+            <option value="">Choose…</option>
+            {SEASONS.map((season) => (
+              <option value={season}>{SEASON_NAMES[season]}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label class="mt-1 grid cursor-pointer grid-cols-[1fr_auto] items-center gap-x-3 py-1">
+        <span>Every day</span>
+        <input
+          type="checkbox"
+          role="switch"
+          data-season-daily
+          checked
+          class="relative row-span-2 h-5 w-9 shrink-0 cursor-pointer appearance-none disabled:cursor-default disabled:opacity-50 rounded-full bg-line transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-surface before:shadow-sm before:transition-transform checked:bg-accent checked:before:translate-x-4"
+        />
+        <span class="text-xs text-fg-muted">On the first visit of the day</span>
+      </label>
+      <p data-season-still hidden class="mt-1 text-xs text-fg-muted">
+        Off while Reduce Motion is on in this device's settings.
+      </p>
+    </div>
     <button
       type="button"
       data-sign-out
@@ -41,6 +103,53 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
 
 <script>
   import { authClient } from "../lib/client/auth.ts";
+  import {
+    newYorkNow,
+    seasonFor,
+    SEASON_NAMES,
+    SEASON_OFF_KEY,
+    SEASON_PLAY_EVENT,
+  } from "../lib/client/season.ts";
+
+  // The seasonal show's controls, in both copies of the menu. The setting is
+  // per device, like the show's once-a-day memory.
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const today = SEASON_NAMES[seasonFor(newYorkNow()).season];
+  const play = (season?: string) =>
+    window.dispatchEvent(
+      new CustomEvent(SEASON_PLAY_EVENT, { detail: season }),
+    );
+  const dailyOn = () => {
+    try {
+      return localStorage.getItem(SEASON_OFF_KEY) !== "1";
+    } catch {
+      return true;
+    }
+  };
+  const switches = document.querySelectorAll<HTMLInputElement>(
+    "[data-season-daily]",
+  );
+  for (const box of switches) {
+    box.checked = dailyOn();
+    box.disabled = still;
+    box.addEventListener("change", () => {
+      try {
+        if (box.checked) localStorage.removeItem(SEASON_OFF_KEY);
+        else localStorage.setItem(SEASON_OFF_KEY, "1");
+      } catch {
+        // No storage: the setting can't be kept.
+      }
+      for (const other of switches) other.checked = box.checked;
+    });
+  }
+  for (const label of document.querySelectorAll("[data-season-name]")) {
+    label.textContent = today;
+  }
+  for (const note of document.querySelectorAll<HTMLElement>(
+    "[data-season-still]",
+  )) {
+    note.hidden = !still;
+  }
 
   // The header has two copies of the menu: one for phones, one for wider screens.
   for (const menu of document.querySelectorAll<HTMLDetailsElement>(
@@ -56,6 +165,26 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
         menu.querySelector("summary")?.focus();
       }
     });
+
+    const playButton =
+      menu.querySelector<HTMLButtonElement>("[data-season-play]")!;
+    playButton.disabled = still;
+    playButton.addEventListener("click", () => {
+      menu.open = false;
+      play();
+    });
+    const picker = menu.querySelector(
+      "[data-season-pick]",
+    ) as HTMLSelectElement | null;
+    if (picker) {
+      picker.disabled = still;
+      picker.addEventListener("change", () => {
+        if (!picker.value) return;
+        menu.open = false;
+        play(picker.value);
+        picker.value = "";
+      });
+    }
 
     menu
       .querySelector("[data-sign-out]")!

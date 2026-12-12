@@ -91,12 +91,12 @@ const links: {
     ))}
     <span class="border-line flex items-center gap-3 border-l pl-5">
       {pc && <PcPill client:load initial={pc} renderedAt={renderedAt} />}
-      <AccountMenu />
+      <AccountMenu canPreview={isAdmin || isDemo} />
     </span>
   </nav>
   <span class="flex items-center gap-2.5 text-sm sm:hidden">
     {pc && <PcPill client:load initial={pc} renderedAt={renderedAt} />}
-    <AccountMenu />
+    <AccountMenu canPreview={isAdmin || isDemo} />
   </span>
 </header>
 

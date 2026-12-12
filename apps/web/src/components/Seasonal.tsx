@@ -1,6 +1,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -10,6 +11,8 @@ import {
   easterSunday,
   MILESTONE_KEY,
   newYorkNow,
+  SEASON_OFF_KEY,
+  SEASON_PLAY_EVENT,
   seasonFor,
   SEASONS,
   thanksgivingDay,
@@ -18,15 +21,18 @@ import {
 } from "../lib/client/season.ts";
 
 /**
- * A few seconds of something seasonal (snow, leaves, fireworks…) over the
- * page, the first time Memoria is opened each day on this device. Never
- * blocks a tap, and stays away with Reduce Motion. `?season=halloween`
+ * Several seconds of something seasonal (snow, leaves, fireworks…) over the
+ * page, the first time Memoria is opened each day on this device (unless
+ * turned off in the account menu, whose Play button replays it any time).
+ * Never blocks a tap, and stays away with Reduce Motion. `?season=halloween`
  * (any name in SEASONS) previews one.
  */
 
 const PLAYED_KEY = "memoria:season-played";
-const SHOW_MS = 5000;
-const FADE_MS = 800;
+const SHOW_MS = 9000;
+const FADE_MS = 900;
+/** One-off crossings (sleigh, bats…) were timed for a 5 s show. */
+const PACE = SHOW_MS / 5000;
 
 /** A date that shows each season at its fullest, for previews. */
 function previewDay(season: Season, year: number): SeasonDay {
@@ -51,52 +57,61 @@ function previewDay(season: Season, year: number): SeasonDay {
 }
 
 export default function Seasonal() {
-  const [show, setShow] = useState<{ day: SeasonDay; night: boolean } | null>(
-    null,
-  );
+  const [show, setShow] = useState<{
+    day: SeasonDay;
+    night: boolean;
+    /** A new one each play, so a replay starts its effects afresh. */
+    run: number;
+  } | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const timers = useRef<number[]>([]);
 
   useEffect(() => {
+    const play = (day: SeasonDay) => {
+      const now = newYorkNow();
+      const night =
+        matchMedia("(prefers-color-scheme: dark)").matches ||
+        now.hour >= 20 ||
+        now.hour < 6;
+      timers.current.forEach((t) => window.clearTimeout(t));
+      setLeaving(false);
+      setShow((last) => ({ day, night, run: (last?.run ?? 0) + 1 }));
+      timers.current = [
+        window.setTimeout(() => setLeaving(true), SHOW_MS),
+        window.setTimeout(() => setShow(null), SHOW_MS + FADE_MS),
+      ];
+    };
+
+    // The account menu's Play button: today's show, or the season it names.
+    const onPlay = (event: Event) => {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const asked = (event as CustomEvent<Season | undefined>).detail;
+      const now = newYorkNow();
+      play(
+        asked && (SEASONS as string[]).includes(asked)
+          ? previewDay(asked, now.year)
+          : seasonFor(now),
+      );
+    };
+    window.addEventListener(SEASON_PLAY_EVENT, onPlay);
+
     const now = newYorkNow();
     const asked = new URLSearchParams(window.location.search).get("season");
-    let day: SeasonDay;
     if (asked && (SEASONS as string[]).includes(asked)) {
-      day = previewDay(asked as Season, now.year);
-    } else {
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      try {
-        if (localStorage.getItem(PLAYED_KEY) === dayKey(now)) return;
-        // A milestone celebration plays instead; the season can wait.
-        const milestone =
-          document.querySelector<HTMLElement>("[data-milestone]")?.dataset
-            .milestone;
-        if (
-          milestone &&
-          Number(localStorage.getItem(MILESTONE_KEY) ?? 0) < Number(milestone)
-        )
-          return;
-        localStorage.setItem(PLAYED_KEY, dayKey(now));
-      } catch {
-        return; // No storage: it would play on every page.
-      }
-      day = seasonFor(now);
+      play(previewDay(asked as Season, now.year));
+    } else if (shouldPlayToday(now)) {
+      play(seasonFor(now));
     }
-    const night =
-      matchMedia("(prefers-color-scheme: dark)").matches ||
-      now.hour >= 20 ||
-      now.hour < 6;
-    setShow({ day, night });
-    const fade = window.setTimeout(() => setLeaving(true), SHOW_MS);
-    const end = window.setTimeout(() => setShow(null), SHOW_MS + FADE_MS);
     return () => {
-      window.clearTimeout(fade);
-      window.clearTimeout(end);
+      window.removeEventListener(SEASON_PLAY_EVENT, onPlay);
+      timers.current.forEach((t) => window.clearTimeout(t));
     };
   }, []);
 
   if (!show) return null;
   return (
     <div
+      key={show.run}
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-40 overflow-hidden"
       style={{
@@ -105,9 +120,39 @@ export default function Seasonal() {
         animation: "season-in 0.6s ease-out both",
       }}
     >
-      <Show day={show.day} night={show.night} />
+      {/* On phones the stage stops at the bottom tabs, so peeking pumpkins
+          and hopping bunnies stand on them instead of covering them. */}
+      <div className="absolute inset-x-0 top-0 bottom-0 overflow-hidden max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]">
+        <Show day={show.day} night={show.night} />
+      </div>
     </div>
   );
+}
+
+/**
+ * The first page of the day on this device plays the show, unless it's
+ * turned off here, Reduce Motion is on, or a milestone is waiting to
+ * celebrate first. Marks the day as played.
+ */
+function shouldPlayToday(now: ReturnType<typeof newYorkNow>): boolean {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  try {
+    if (localStorage.getItem(SEASON_OFF_KEY) === "1") return false;
+    if (localStorage.getItem(PLAYED_KEY) === dayKey(now)) return false;
+    // A milestone celebration plays instead; the season can wait.
+    const milestone =
+      document.querySelector<HTMLElement>("[data-milestone]")?.dataset
+        .milestone;
+    if (
+      milestone &&
+      Number(localStorage.getItem(MILESTONE_KEY) ?? 0) < Number(milestone)
+    )
+      return false;
+    localStorage.setItem(PLAYED_KEY, dayKey(now));
+    return true;
+  } catch {
+    return false; // No storage: it would play on every page.
+  }
 }
 
 function Show({ day, night }: { day: SeasonDay; night: boolean }) {
@@ -283,7 +328,8 @@ export function Particles({
               height: item.size,
               "--sway": `${item.sway}px`,
               "--spin": `${item.spin}deg`,
-              animation: `season-${motion} ${item.duration}s linear ${item.delay}s both`,
+              // Round and round until the show fades.
+              animation: `season-${motion} ${item.duration}s linear ${item.delay}s infinite both`,
             } as CSSProperties
           }
         >
@@ -529,13 +575,20 @@ function Fireflies() {
 function Fireworks({ colors }: { colors: string[] }) {
   const bursts = useMemo(
     () =>
-      Array.from({ length: 7 }, (_, i) => ({
-        left: between(12, 88),
-        top: between(12, 48),
-        delay: i * 0.55 + between(0, 0.3),
-        color: colors[i % colors.length]!,
-        reach: between(60, 110),
-      })),
+      // A burst about every 0.6 s, until a second before the fade.
+      Array.from(
+        { length: Math.floor((SHOW_MS / 1000 - 1.5) / 0.6) },
+        (_, i) => ({
+          left: between(12, 88),
+          top: between(12, 48),
+          delay: i * 0.6 + between(0, 0.3),
+          color: colors[i % colors.length]!,
+          // Bigger bursts on bigger screens.
+          reach:
+            between(60, 110) *
+            Math.min(1.8, Math.max(1, window.innerWidth / 640)),
+        }),
+      ),
     [],
   );
   return (
@@ -593,7 +646,7 @@ function Crossing({
       className="absolute left-0"
       style={{
         top,
-        animation: `season-cross ${seconds}s linear ${delay}s both`,
+        animation: `season-cross ${seconds * PACE}s linear ${delay * PACE}s both`,
       }}
     >
       <div style={{ animation: bounce }}>{children}</div>
@@ -963,11 +1016,15 @@ function Cobweb() {
 }
 
 function Frost() {
+  // On the dark page, a dim blue haze; full frost would glare.
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const ice = dark ? "120 150 190" : "214 232 250";
+  const [inner, outer] = dark ? [0.28, 0.12] : [0.8, 0.35];
   const corner = (position: string, origin: string) => (
     <div
       className={`absolute ${position} size-[45vmin]`}
       style={{
-        background: `radial-gradient(circle at ${origin}, rgb(214 232 250 / 0.8), rgb(214 232 250 / 0.35) 35%, transparent 70%)`,
+        background: `radial-gradient(circle at ${origin}, rgb(${ice} / ${inner}), rgb(${ice} / ${outer}) 35%, transparent 70%)`,
         transformOrigin: origin,
         animation: "season-frost 2.2s ease-out both",
       }}
@@ -988,16 +1045,23 @@ function Lights() {
   const colors = ["#e0402f", "#f6c445", "#3fa45a", "#4a8be0"];
   const spacing = 44;
   const count = Math.ceil(window.innerWidth / spacing) + 1;
+  // Hung under the demo's banner, if there is one, not across its words.
+  const top = Math.max(
+    0,
+    document.querySelector("[data-demo-banner]")?.getBoundingClientRect()
+      .bottom ?? 0,
+  );
   const wire = Array.from(
     { length: count },
     (_, i) =>
-      `${i ? "" : "M0 4 "}Q${i * spacing + spacing / 2} 22 ${(i + 1) * spacing} 4`,
+      `${i ? "" : "M0 3 "}Q${i * spacing + spacing / 2} 16 ${(i + 1) * spacing} 3`,
   ).join(" ");
   return (
     <svg
-      className="absolute top-0 left-0 h-10"
+      className="absolute left-0 h-8"
+      style={{ top }}
       width={count * spacing}
-      viewBox={`0 0 ${count * spacing} 40`}
+      viewBox={`0 0 ${count * spacing} 32`}
     >
       <path d={wire} stroke="#4b5a3c" strokeWidth="1.5" fill="none" />
       {Array.from({ length: count }, (_, i) => {
@@ -1007,17 +1071,17 @@ function Lights() {
           <g key={i}>
             <rect
               x={x - 2.5}
-              y="11"
+              y="8"
               width="5"
-              height="4"
+              height="3.5"
               rx="1"
               fill="#4b5a3c"
             />
             <ellipse
               cx={x}
-              cy="21"
-              rx="4.5"
-              ry="7"
+              cy="16.5"
+              rx="4"
+              ry="5.5"
               fill={color}
               style={{
                 filter: `drop-shadow(0 0 4px ${color})`,

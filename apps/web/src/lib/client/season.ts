@@ -34,6 +34,32 @@ export const SEASONS: readonly Season[] = [
   "thanksgiving",
 ];
 
+/** How each season reads in the account menu. */
+export const SEASON_NAMES: Record<Season, string> = {
+  christmas: "Christmas lights",
+  winter: "Winter snow",
+  "new-year": "New Year's fireworks",
+  valentines: "Valentine's hearts",
+  "st-patricks": "St. Patrick's shamrocks",
+  spring: "Spring blossoms",
+  easter: "Easter eggs",
+  summer: "Summer bubbles",
+  "july-4": "Fourth of July fireworks",
+  autumn: "Autumn leaves",
+  halloween: "Halloween",
+  "late-autumn": "Late autumn leaves",
+  thanksgiving: "Thanksgiving",
+};
+
+/** localStorage: "1" when this device has the daily show turned off. */
+export const SEASON_OFF_KEY = "memoria:season-off";
+
+/**
+ * Window event that plays a show now (the account menu's Play button);
+ * `detail` may name a season to preview instead of today's.
+ */
+export const SEASON_PLAY_EVENT = "memoria:season-play";
+
 export interface SeasonDay {
   season: Season;
   /** Words shown in the middle for the day, if any. */
