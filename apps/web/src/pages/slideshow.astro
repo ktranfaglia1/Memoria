@@ -10,7 +10,9 @@ import { galleryYears, parseUserId, uploaders } from "../lib/server/gallery.ts";
 const user = Astro.locals.user!;
 const params = Astro.url.searchParams;
 const albumId = PhotoId.safeParse(params.get("album"));
-const album = albumId.success ? await getAlbum(db, albumId.data) : null;
+const album = albumId.success
+  ? await getAlbum(db, user.id, albumId.data)
+  : null;
 const favorites = !album && params.get("favorites") === "1";
 const by = album ? null : parseUserId(params.get("by"));
 const onThisDay =

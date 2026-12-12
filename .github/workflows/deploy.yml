@@ -51,3 +51,14 @@ jobs:
       - name: Build and deploy
         # `pnpm run deploy`, not `pnpm deploy` (a built-in pnpm command).
         run: pnpm run deploy
+
+      # The public demo: the same code as its own Worker, database and bucket.
+      # After the family site, so a demo problem never holds it up. --config
+      # skips the family build's redirected config, so --env demo applies.
+      - name: Apply demo D1 migrations
+        working-directory: apps/web
+        run: pnpm exec wrangler d1 migrations apply memoria-demo --config wrangler.jsonc --env demo --remote
+
+      - name: Build and deploy the demo
+        working-directory: apps/web
+        run: pnpm run deploy:demo

@@ -2,7 +2,9 @@
 import "../styles/global.css";
 import AppHeader from "../components/AppHeader.astro";
 import Cheese from "../components/Cheese.tsx";
+import DemoBanner from "../components/DemoBanner.astro";
 import Seasonal from "../components/Seasonal.tsx";
+import { isDemo } from "../lib/server/demo.ts";
 
 interface Props {
   title?: string;
@@ -24,10 +26,10 @@ const { title = "Memoria", current } = Astro.props;
     />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <!-- Installable as a home-screen app (iPhone: Share → Add to Home Screen). -->
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Memoria" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -49,6 +51,7 @@ const { title = "Memoria", current } = Astro.props;
       current && "pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:pb-0",
     ]}
   >
+    {current && isDemo && <DemoBanner />}
     {current && (
       <div class="shell pt-5 sm:pt-6">
         <AppHeader current={current} />

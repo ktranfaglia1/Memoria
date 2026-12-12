@@ -15,6 +15,8 @@
   // Plain settings. .dev.vars overrides them locally.
   "vars": {
     "BETTER_AUTH_URL": "https://memoria.kyletranfaglia.top",
+    // Where the sign-in page sends visitors who aren't family.
+    "DEMO_URL": "https://demo.memoria.kyletranfaglia.top",
   },
   // Names only; values are set with `wrangler secret put` (see README).
   "secrets": {
@@ -81,4 +83,47 @@
       "bucket_name": "memoria",
     },
   ],
+  // The public demo (`--env demo`): the same code as its own Worker, with its
+  // own D1 database and R2 bucket holding only sample photos. Bindings aren't
+  // inherited, so it has no HOME_PC, no EMAIL and nothing else of the family
+  // library: nothing in it can reach the real photos or the home PC.
+  "env": {
+    "demo": {
+      "name": "memoria-demo",
+      "vars": {
+        "BETTER_AUTH_URL": "https://demo.memoria.kyletranfaglia.top",
+        "DEMO": "true",
+      },
+      "secrets": {
+        "required": ["BETTER_AUTH_SECRET"],
+      },
+      // Hourly: photos a visitor deleted come back after an hour. 08:00 UTC
+      // (3–4 am New York) also resets everything visitors did.
+      "triggers": {
+        "crons": ["0 * * * *"],
+      },
+      "routes": [
+        {
+          "pattern": "demo.memoria.kyletranfaglia.top",
+          "custom_domain": true,
+        },
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "memoria-demo",
+          "database_id": "c879f328-4acb-4975-9760-856a3a294194",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BUCKET",
+          "bucket_name": "memoria-demo",
+        },
+      ],
+      // No HomePc object here.
+      "migrations": [],
+    },
+  },
 }

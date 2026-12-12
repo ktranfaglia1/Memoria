@@ -66,6 +66,11 @@ interface Props {
   years?: number[];
   /** Admins may delete anyone's photos; others only their own. */
   isAdmin?: boolean;
+  /**
+   * The demo: visitors may delete any photo (it comes back within the hour)
+   * but not rotate one.
+   */
+  demo?: boolean;
   /** A photo linked to directly (?photo=<id>), opened on arrival. */
   openPhoto?: GalleryPhoto;
 }
@@ -85,6 +90,7 @@ export default function Gallery({
   people = [],
   years = [],
   isAdmin = false,
+  demo = false,
   openPhoto,
 }: Props) {
   const [memories, setMemories] = useState(initialMemories);
@@ -333,7 +339,7 @@ export default function Gallery({
   ) => showToast(message, { undo, link });
   const fail = (message: string) => showToast(message, { tone: "error" });
 
-  const canDelete = (photo: GalleryPhoto) => photo.mine || isAdmin;
+  const canDelete = (photo: GalleryPhoto) => photo.mine || isAdmin || demo;
 
   /**
    * Moves photos to Recently deleted after asking, with Undo in the message.
@@ -520,16 +526,27 @@ export default function Gallery({
   ) : (
     <div className="mt-12 text-center">
       <EmptyArt kind="photos" />
-      <p className="mt-4 font-serif text-xl">The first photos go here.</p>
-      <p className="mt-2 text-sm text-fg-muted">
-        Add some from your phone and everyone will see them.
-      </p>
-      <a
-        href="/upload"
-        className="mt-4 inline-block rounded-xl bg-accent px-5 py-3 font-semibold text-on-accent"
-      >
-        Upload photos
-      </a>
+      {demo ? (
+        <>
+          <p className="mt-4 font-serif text-xl">The samples are away.</p>
+          <p className="mt-2 text-sm text-fg-muted">
+            Deleted photos come back within the hour.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="mt-4 font-serif text-xl">The first photos go here.</p>
+          <p className="mt-2 text-sm text-fg-muted">
+            Add some from your phone and everyone will see them.
+          </p>
+          <a
+            href="/upload"
+            className="mt-4 inline-block rounded-xl bg-accent px-5 py-3 font-semibold text-on-accent"
+          >
+            Upload photos
+          </a>
+        </>
+      )}
     </div>
   );
 
@@ -813,6 +830,7 @@ export default function Gallery({
             void toggleFavorite(photo.id, favorite)
           }
           canDelete={canDelete}
+          canRotate={(photo) => !demo && canDelete(photo)}
           onDelete={async (photo) => {
             const deleted = await deletePhotos([photo]);
             if (!deleted) return;

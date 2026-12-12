@@ -4,8 +4,8 @@ import { createAlbum, listAlbums } from "../../../lib/server/albums.ts";
 import { db } from "../../../lib/server/db.ts";
 import { json, readJson } from "../../../lib/server/http.ts";
 
-export const GET: APIRoute = async () => {
-  const body: AlbumList = { albums: await listAlbums(db) };
+export const GET: APIRoute = async ({ locals }) => {
+  const body: AlbumList = { albums: await listAlbums(db, locals.user!.id) };
   return json(body);
 };
 

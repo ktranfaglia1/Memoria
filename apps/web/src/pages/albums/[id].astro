@@ -6,12 +6,13 @@ import Gallery from "../../components/Gallery.tsx";
 import { getAlbum } from "../../lib/server/albums.ts";
 import { roleOf } from "../../lib/server/admin.ts";
 import { db } from "../../lib/server/db.ts";
+import { isDemo } from "../../lib/server/demo.ts";
 import { galleryYears } from "../../lib/server/gallery.ts";
 
 const id = PhotoId.safeParse(Astro.params.id);
-const album = id.success ? await getAlbum(db, id.data) : null;
-if (!album) return Astro.rewrite("/404");
 const user = Astro.locals.user!;
+const album = id.success ? await getAlbum(db, user.id, id.data) : null;
+if (!album) return Astro.rewrite("/404");
 const [years, role] = await Promise.all([
   galleryYears(db, user.id, { albumId: album.id }),
   roleOf(db, user.email),
@@ -26,6 +27,7 @@ const [years, role] = await Promise.all([
       albumId={album.id}
       years={years}
       isAdmin={role === "admin"}
+      demo={isDemo}
     />
   </main>
 </BaseLayout>

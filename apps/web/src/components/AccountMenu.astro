@@ -1,6 +1,8 @@
 ---
 // The signed-in person's menu (top right): who's signed in, Recently
-// deleted, and Sign out.
+// deleted, and Sign out. Demo visitors are guests with a made-up address.
+import { isDemo } from "../lib/server/demo.ts";
+
 const user = Astro.locals.user!;
 const name = user.name.trim() || user.email;
 const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
@@ -17,7 +19,9 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
   <div class="absolute top-full right-0 z-40 mt-2 w-64 rounded-xl border border-line bg-surface py-1 text-sm text-fg shadow-lg">
     <div class="border-b border-line px-4 py-3">
       <p class="truncate font-medium">{user.name || "Signed in"}</p>
-      <p class="truncate text-xs text-fg-muted">{user.email}</p>
+      <p class="truncate text-xs text-fg-muted">
+        {isDemo ? "Visiting the demo" : user.email}
+      </p>
     </div>
     <a
       href="/trash"
@@ -30,7 +34,7 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
       data-sign-out
       class="w-full border-t border-line px-4 py-2.5 text-left hover:bg-canvas"
     >
-      Sign out
+      {isDemo ? "Leave the demo" : "Sign out"}
     </button>
   </div>
 </details>

@@ -5,7 +5,10 @@ import { listAlbums } from "../../lib/server/albums.ts";
 import { db } from "../../lib/server/db.ts";
 import { trashCount } from "../../lib/server/trash.ts";
 
-const [albums, deleted] = await Promise.all([listAlbums(db), trashCount(db)]);
+const [albums, deleted] = await Promise.all([
+  listAlbums(db, Astro.locals.user!.id),
+  trashCount(db),
+]);
 ---
 
 <BaseLayout title="Albums · Memoria" current="albums">

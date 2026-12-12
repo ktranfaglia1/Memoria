@@ -20,6 +20,10 @@ export const users = sqliteTable("users", {
   image: text("image"),
   createdAt: ms("created_at").notNull(),
   updatedAt: ms("updated_at").notNull(),
+  /** A demo visitor (Better Auth's anonymous plugin, demo deployment only). */
+  isAnonymous: integer("is_anonymous", { mode: "boolean" })
+    .notNull()
+    .default(false),
 });
 
 export const sessions = sqliteTable(

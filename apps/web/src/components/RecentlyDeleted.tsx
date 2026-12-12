@@ -17,10 +17,14 @@ function daysLeft(photo: TrashedPhoto, now = Date.now()): string {
 export default function RecentlyDeleted({
   items: initialItems,
   isAdmin,
+  demo = false,
 }: {
   items: TrashedPhoto[];
   isAdmin: boolean;
+  /** The demo puts deleted photos back within the hour. */
+  demo?: boolean;
 }) {
+  const left = (photo: TrashedPhoto) => (demo ? "Back soon" : daysLeft(photo));
   const [items, setItems] = useState(initialItems);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -74,8 +78,9 @@ export default function RecentlyDeleted({
         <EmptyArt kind="trash" />
         <p className="mt-4 font-serif text-xl">Nothing here.</p>
         <p className="mx-auto mt-2 max-w-xs text-sm text-fg-muted">
-          Deleted photos wait here for {TRASH_DAYS} days, in case you change
-          your mind.
+          {demo
+            ? "Deleted photos wait here, and in the demo they come back by themselves within the hour."
+            : `Deleted photos wait here for ${TRASH_DAYS} days, in case you change your mind.`}
         </p>
       </div>
     );
@@ -84,8 +89,10 @@ export default function RecentlyDeleted({
   return (
     <>
       <p className="mt-1 text-sm text-fg-muted">
-        Photos are removed for good {TRASH_DAYS} days after they're deleted. Tap
-        photos to choose them.
+        {demo
+          ? "In the demo, deleted photos come back by themselves within the hour."
+          : `Photos are removed for good ${TRASH_DAYS} days after they're deleted.`}{" "}
+        Tap photos to choose them.
       </p>
       {message && (
         <p role="status" className="mt-3 text-sm">
@@ -101,7 +108,7 @@ export default function RecentlyDeleted({
                 type="button"
                 onClick={() => toggle(photo.id)}
                 aria-pressed={isSelected}
-                aria-label={`${photo.originalName}, deleted${photo.deletedBy ? ` by ${photo.deletedBy}` : ""}, ${daysLeft(photo)} left`}
+                aria-label={`${photo.originalName}, deleted${photo.deletedBy ? ` by ${photo.deletedBy}` : ""}, ${demo ? "back within the hour" : `${daysLeft(photo)} left`}`}
                 className="block aspect-square w-full overflow-hidden rounded-[3px] bg-line"
               >
                 {photo.hasThumb && (
@@ -116,7 +123,7 @@ export default function RecentlyDeleted({
                 )}
               </button>
               <span className="pointer-events-none absolute inset-x-0 bottom-0 rounded-b-[3px] bg-gradient-to-t from-black/60 to-transparent px-1.5 pt-4 pb-1 text-[0.6875rem] font-medium text-white">
-                {daysLeft(photo)}
+                {left(photo)}
               </span>
               <span
                 aria-hidden="true"

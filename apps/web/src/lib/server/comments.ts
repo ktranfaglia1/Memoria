@@ -1,6 +1,7 @@
 import { newPhotoId, type PhotoComment } from "@memoria/shared";
 import { and, asc, eq } from "drizzle-orm";
 import type { Db } from "./db.ts";
+import { mineOrSample } from "./demo.ts";
 import { visible } from "./gallery.ts";
 import { comments, photos, users } from "./schema.ts";
 
@@ -26,7 +27,13 @@ export async function listComments(
     })
     .from(comments)
     .leftJoin(users, eq(users.id, comments.userId))
-    .where(eq(comments.photoId, photoId))
+    // In the demo, other visitors' comments are hidden.
+    .where(
+      and(
+        eq(comments.photoId, photoId),
+        mineOrSample(comments.userId, viewer.id),
+      ),
+    )
     .orderBy(asc(comments.createdAt), asc(comments.id))
     .all();
   return rows.map((row) => toComment(row, viewer));

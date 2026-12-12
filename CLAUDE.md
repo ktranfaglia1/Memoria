@@ -27,4 +27,5 @@ Private household photo library. Public repo: never commit secrets, real photos,
 - Keep the Cloudflare Images binding and KV sessions off (`imageService: "passthrough"`, `session: false`); they add resources we don't use.
 - New dependencies: prefer releases at least a few days old. Don't add `minimumReleaseAgeExclude` entries to bypass pnpm's release-age check.
 - GitHub Actions: pin third-party actions to a commit SHA with the tag in a comment; deploy secrets only in the `production` environment.
+- The public demo is this code as a second Worker (`env.demo` in `wrangler.jsonc`, built with `CLOUDFLARE_ENV=demo`; `isDemo` in `src/lib/server/demo.ts`). It must never get a binding to the family library, the home PC or email. In it, the middleware allows only the changes in `demo-rules.ts`. Add a new change there only if a guest should be able to make it, and keep one guest's content hidden from other guests (`mineOrSample`).
 - The implementation plan lives in a Claude doc, not in this repo.
