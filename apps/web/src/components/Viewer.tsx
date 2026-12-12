@@ -76,6 +76,7 @@ export default function Viewer({
 }: Props) {
   const photo = photos[index]!;
   const [loaded, setLoaded] = useState(false);
+  const image = useRef<HTMLImageElement>(null);
   const [showInfo, setShowInfo] = useState(true);
   const start = useRef<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
@@ -124,7 +125,11 @@ export default function Viewer({
   const next = () => index < photos.length - 1 && onIndex(index + 1);
 
   useEffect(() => {
-    setLoaded(false);
+    // Already there: opened from a /?photo= link, the server-rendered image
+    // can finish loading before onLoad is attached, which would leave it
+    // hidden behind the blurred thumbnail.
+    const img = image.current;
+    setLoaded(Boolean(img?.complete && img.naturalWidth > 0));
     setVideoFailed(false);
     setRestore({ state: "idle" });
     return () => restoring.current?.abort();
@@ -352,6 +357,7 @@ export default function Viewer({
             )}
             <img
               key={photo.id}
+              ref={image}
               src={url}
               alt={photo.originalName}
               draggable={false}

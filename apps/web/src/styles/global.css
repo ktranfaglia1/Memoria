@@ -146,6 +146,16 @@ select:not([multiple], [size]) {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
+  /* Tailwind leaves buttons with the arrow cursor; show the hand on anything
+     that can be clicked. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="switch"],
+  summary,
+  select:not(:disabled),
+  label:has(> input[type="file"]) {
+    cursor: pointer;
+  }
 }
 
 /* Headings in Fraunces keep its softer, rounder shapes. */
