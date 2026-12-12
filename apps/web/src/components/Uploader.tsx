@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   MAX_FILES_PER_BATCH,
   needsParts,
@@ -445,6 +451,7 @@ export default function Uploader() {
       ? items
       : items.filter((item) => ALWAYS_LISTED.has(item.status));
   const inProgress = count("checking", "waiting");
+  const uploaded = items.filter((item) => item.status === "done");
 
   return (
     <section aria-labelledby="upload-heading" className="mt-8">
@@ -564,6 +571,14 @@ export default function Uploader() {
         </Alert>
       )}
 
+      {!busy && uploaded.length > 0 && finished === items.length && (
+        <DoneStack
+          key={uploaded[0]!.id}
+          files={uploaded.slice(-5).map((item) => item.file)}
+          total={uploaded.length}
+        />
+      )}
+
       {items.length > 0 && (
         <div className="mt-6">
           <div className="flex items-baseline justify-between text-sm">
@@ -643,5 +658,59 @@ function Thumbnail({ file }: { file: File }) {
       className="size-12 shrink-0 rounded-md object-cover"
       onError={() => setUrl(null)}
     />
+  );
+}
+
+const TURNS = [-9, 6, -3, 11, -6];
+
+/** When a batch is in: its photos dropped onto a little pile, and a way to see them. */
+function DoneStack(props: { files: File[]; total: number }) {
+  const { total } = props;
+  // Keyed per batch, so the first files are the ones to show.
+  const [files] = useState(props.files);
+  const [urls, setUrls] = useState<(string | null)[]>([]);
+  useEffect(() => {
+    const made = files.map((file) => URL.createObjectURL(file));
+    setUrls(made);
+    return () => made.forEach((url) => URL.revokeObjectURL(url));
+  }, [files]);
+  return (
+    <div className="mt-6 flex flex-col items-center text-center">
+      <div className="relative h-32 w-40" aria-hidden="true">
+        {files.map((_, i) => (
+          <div
+            key={i}
+            className="absolute top-1/2 left-1/2 -mt-14 -ml-12 w-24 rounded-[3px] border border-line bg-surface p-1.5 pb-5 shadow-md"
+            style={
+              {
+                "--turn": `${TURNS[i]}deg`,
+                transform: `rotate(${TURNS[i]}deg)`,
+                animation: `settle 0.6s cubic-bezier(0.2,0.8,0.3,1.15) ${i * 0.12}s both`,
+              } as CSSProperties
+            }
+          >
+            {urls[i] ? (
+              <img
+                src={urls[i]!}
+                alt=""
+                className="aspect-square w-full rounded-[2px] object-cover"
+                // HEIC and videos can't show here: leave the print blank.
+                onError={() =>
+                  setUrls((all) => all.map((url, j) => (j === i ? null : url)))
+                }
+              />
+            ) : (
+              <div className="aspect-square w-full rounded-[2px] bg-accent-soft" />
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="mt-4 font-serif text-xl font-medium">
+        All done — {total === 1 ? "1 photo" : `${total} photos`} added
+      </p>
+      <a href="/" className="mt-1 font-medium text-accent">
+        See them in Photos
+      </a>
+    </div>
   );
 }

@@ -3,6 +3,7 @@ import { TRASH_DAYS, derivativeUrl, type TrashedPhoto } from "@memoria/shared";
 import { changeTrash } from "../lib/client/trash.ts";
 import { confirmDialog } from "../lib/client/dialogs.ts";
 import { tileGrid } from "../lib/client/layout.ts";
+import EmptyArt from "./Doodle.tsx";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -70,7 +71,8 @@ export default function RecentlyDeleted({
     return (
       <div className="mt-14 text-center">
         {message && <p className="mb-6 text-sm">{message}</p>}
-        <p className="font-serif text-xl">Nothing here.</p>
+        <EmptyArt kind="trash" />
+        <p className="mt-4 font-serif text-xl">Nothing here.</p>
         <p className="mx-auto mt-2 max-w-xs text-sm text-fg-muted">
           Deleted photos wait here for {TRASH_DAYS} days, in case you change
           your mind.
@@ -105,6 +107,7 @@ export default function RecentlyDeleted({
                 {photo.hasThumb && (
                   <img
                     src={derivativeUrl("thumb", photo.id, photo.rotation)}
+                    data-develop=""
                     alt=""
                     loading="lazy"
                     decoding="async"

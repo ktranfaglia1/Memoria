@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { derivativeUrl, isVideoType } from "@memoria/shared";
 import type { GalleryPhoto } from "@memoria/shared";
 import { rotatePhoto } from "../lib/client/rotate.ts";
@@ -79,6 +85,38 @@ export default function Viewer({
   const isVideo = isVideoType(photo.contentType);
   const [restore, setRestore] = useState<Restore>({ state: "idle" });
   const restoring = useRef<AbortController | null>(null);
+  // Each favorite bursts hearts; a double tap also pops a big one where it landed.
+  const [bursts, setBursts] = useState(0);
+  const [pop, setPop] = useState<{ x: number; y: number; key: number } | null>(
+    null,
+  );
+  const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
+  const tapTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(tapTimer.current), []);
+
+  function favorite(on: boolean) {
+    onFavorite(photo, on);
+    if (on) setBursts((n) => n + 1);
+  }
+
+  /** A tap toggles the info; two quick taps favorite (never unfavorite). */
+  function tapped(x: number, y: number) {
+    const now = performance.now();
+    const last = lastTap.current;
+    if (
+      last &&
+      now - last.at < 300 &&
+      Math.hypot(x - last.x, y - last.y) < 30
+    ) {
+      lastTap.current = null;
+      window.clearTimeout(tapTimer.current);
+      if (!photo.favorite) favorite(true);
+      setPop({ x, y, key: now });
+      return;
+    }
+    lastTap.current = { at: now, x, y };
+    tapTimer.current = window.setTimeout(() => setShowInfo((v) => !v), 250);
+  }
 
   const prev = () => index > 0 && onIndex(index - 1);
   const next = () => index < photos.length - 1 && onIndex(index + 1);
@@ -254,7 +292,7 @@ export default function Viewer({
           y: Math.max(0, event.clientY - start.current.y),
         });
       }}
-      onPointerUp={() => {
+      onPointerUp={(event) => {
         if (!start.current) return;
         const { x, y } = drag;
         start.current = null;
@@ -262,13 +300,26 @@ export default function Viewer({
         if (y > 100 && y > Math.abs(x)) onClose();
         else if (x < -50) next();
         else if (x > 50) prev();
-        else if (Math.abs(x) < 8 && y < 8) setShowInfo((v) => !v);
+        else if (Math.abs(x) < 8 && y < 8) tapped(event.clientX, event.clientY);
       }}
       onPointerCancel={() => {
         start.current = null;
         setDrag({ x: 0, y: 0 });
       }}
     >
+      {pop && (
+        <Heart
+          key={pop.key}
+          filled
+          className="pointer-events-none fixed z-10 size-24 text-heart drop-shadow-lg"
+          style={{
+            left: pop.x,
+            top: pop.y,
+            animation: "heart-pop 0.9s ease-out both",
+          }}
+          onAnimationEnd={() => setPop(null)}
+        />
+      )}
       <div className="relative min-h-0 flex-1">
         {isVideo && photo.originalInCloud && !videoFailed ? (
           // Family videos come without caption files.
@@ -401,18 +452,19 @@ export default function Viewer({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onFavorite(photo, !photo.favorite)}
+                  onClick={() => favorite(!photo.favorite)}
                   aria-pressed={photo.favorite}
                   aria-label={
                     photo.favorite
                       ? "Remove from favorites"
                       : "Add to favorites"
                   }
-                  className={`-m-2 rounded-full p-2 transition-transform active:scale-90 ${
+                  className={`relative -m-2 rounded-full p-2 transition-transform active:scale-90 ${
                     photo.favorite ? "text-heart" : "text-white"
                   }`}
                 >
                   <Heart filled={photo.favorite} className="size-7" />
+                  {bursts > 0 && <HeartBurst key={bursts} />}
                 </button>
               </div>
             </div>
@@ -574,5 +626,33 @@ function Chevron({ d }: { d: string }) {
     >
       <path d={d} />
     </svg>
+  );
+}
+
+/** Little hearts flying out of the favorite button. */
+const BURST = [-90, -40, 0, 40, 90, 140, 220].map((deg, i) => {
+  const rad = ((deg - 90) * Math.PI) / 180;
+  const far = 26 + (i % 3) * 6;
+  return { dx: Math.cos(rad) * far, dy: Math.sin(rad) * far };
+});
+
+function HeartBurst() {
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute inset-0">
+      {BURST.map(({ dx, dy }, i) => (
+        <Heart
+          key={i}
+          filled
+          className="absolute top-1/2 left-1/2 size-3 text-heart"
+          style={
+            {
+              "--dx": `${dx.toFixed(1)}px`,
+              "--dy": `${dy.toFixed(1)}px`,
+              animation: `heart-burst 0.7s ease-out ${i * 15}ms both`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </span>
   );
 }

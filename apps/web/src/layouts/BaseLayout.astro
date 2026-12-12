@@ -54,6 +54,34 @@ const { title = "Memoria", current } = Astro.props;
     )}
     <slot />
     <script>
+      // Photos marked data-develop come up from sepia to colour as they
+      // load, like a print developing. An animation rather than an
+      // attribute, so hydrated islands see the markup they rendered. Load
+      // events don't bubble, so listen while capturing.
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        document.addEventListener(
+          "load",
+          (event) => {
+            const target = event.target;
+            if (
+              target instanceof HTMLImageElement &&
+              target.dataset.develop != null
+            )
+              target.animate(
+                [
+                  {
+                    filter: "sepia(0.7) saturate(0.7) blur(6px)",
+                    opacity: 0.55,
+                  },
+                  { filter: "none", opacity: 1 },
+                ],
+                { duration: 900, easing: "ease-out" },
+              );
+          },
+          true,
+        );
+      }
+
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/sw.js").catch(() => {});
       }
