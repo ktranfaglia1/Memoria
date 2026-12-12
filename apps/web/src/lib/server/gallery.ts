@@ -446,3 +446,32 @@ export async function slideshowPhotos(
     rotation: row.rotation,
   }));
 }
+
+/** One photo as `userId` sees it, unless it's deleted or unfinished. */
+export async function galleryPhoto(
+  db: Db,
+  userId: string,
+  id: string,
+): Promise<GalleryPhoto | null> {
+  const row = await db
+    .select(photoColumns(userId))
+    .from(photos)
+    .leftJoin(users, eq(users.id, photos.uploadedBy))
+    .where(and(...visible(), eq(photos.id, id)))
+    .get();
+  return row ? toGalleryPhoto(row) : null;
+}
+
+/** Any one photo with a thumbnail, for "Say cheese". */
+export async function randomPhoto(
+  db: Db,
+): Promise<{ id: string; rotation: number } | null> {
+  const row = await db
+    .select({ id: photos.id, rotation: photos.rotation })
+    .from(photos)
+    .where(and(...visible(), eq(photos.hasThumb, true)))
+    .orderBy(sql`random()`)
+    .limit(1)
+    .get();
+  return row ?? null;
+}

@@ -66,6 +66,8 @@ interface Props {
   years?: number[];
   /** Admins may delete anyone's photos; others only their own. */
   isAdmin?: boolean;
+  /** A photo linked to directly (?photo=<id>), opened on arrival. */
+  openPhoto?: GalleryPhoto;
 }
 
 /** Newest first, the gallery's order. */
@@ -83,8 +85,17 @@ export default function Gallery({
   people = [],
   years = [],
   isAdmin = false,
+  openPhoto,
 }: Props) {
   const [memories, setMemories] = useState(initialMemories);
+  const [linked, setLinked] = useState<GalleryPhoto[]>(
+    openPhoto ? [openPhoto] : [],
+  );
+  /** Changes to a photo reach it wherever it's shown above the grid. */
+  const updateOthers = (update: (list: GalleryPhoto[]) => GalleryPhoto[]) => {
+    setMemories(update);
+    setLinked(update);
+  };
   const filtered = Boolean(filter.favorites || filter.by);
   const [selecting, setSelecting] = useState(false);
   // The album header's Select button.
@@ -101,9 +112,9 @@ export default function Gallery({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{
-    list: "all" | "memories";
+    list: "all" | "memories" | "linked";
     index: number;
-  } | null>(null);
+  } | null>(openPhoto ? { list: "linked", index: 0 } : null);
   /** After jumping to a year: the newest photo shown, while newer ones exist. */
   const [newerCursor, setNewerCursor] = useState<string | null>(null);
   const [currentYear, setCurrentYear] = useState<number | null>(null);
@@ -283,6 +294,12 @@ export default function Gallery({
   function closeViewer() {
     if (history.state?.viewer) history.back();
     else setOpen(null);
+    // Done with a linked photo: drop ?photo= so a reload doesn't reopen it.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("photo")) {
+      url.searchParams.delete("photo");
+      history.replaceState(history.state, "", url);
+    }
   }
 
   function toggle(id: string) {
@@ -339,7 +356,7 @@ export default function Gallery({
     const removedMemories = memories.filter((p) => removedIds.has(p.id));
     const removedFromGrid = photos.filter((p) => removedIds.has(p.id));
     setPhotos((all) => all.filter((p) => !removedIds.has(p.id)));
-    setMemories((all) => all.filter((p) => !removedIds.has(p.id)));
+    updateOthers((all) => all.filter((p) => !removedIds.has(p.id)));
     if (albumId) {
       window.dispatchEvent(
         new CustomEvent("memoria:album-removed", { detail: n }),
@@ -428,7 +445,7 @@ export default function Gallery({
       const update = (list: GalleryPhoto[]) =>
         list.map((p) => (p.id === id ? { ...p, favorite: value } : p));
       setPhotos(update);
-      setMemories(update);
+      updateOthers(update);
     };
     apply(favorite);
     try {
@@ -452,7 +469,12 @@ export default function Gallery({
     }
   }
 
-  const viewing = open?.list === "memories" ? memories : photos;
+  const viewing =
+    open?.list === "memories"
+      ? memories
+      : open?.list === "linked"
+        ? linked
+        : photos;
 
   const empty = done && photos.length === 0;
   const emptyState = albumId ? (
@@ -796,7 +818,7 @@ export default function Gallery({
                 p.id === photo.id ? { ...p, commentCount: count } : p,
               );
             setPhotos(update);
-            setMemories(update);
+            updateOthers(update);
           }}
           onRestored={(photo) => {
             const update = (list: GalleryPhoto[]) =>
@@ -804,13 +826,13 @@ export default function Gallery({
                 p.id === photo.id ? { ...p, originalInCloud: true } : p,
               );
             setPhotos(update);
-            setMemories(update);
+            updateOthers(update);
           }}
           onRotated={(photo, turned) => {
             const update = (list: GalleryPhoto[]) =>
               list.map((p) => (p.id === photo.id ? { ...p, ...turned } : p));
             setPhotos(update);
-            setMemories(update);
+            updateOthers(update);
           }}
         />
       )}
@@ -845,10 +867,23 @@ function Memories({
   photos: GalleryPhoto[];
   onOpen: (index: number) => void;
 }) {
-  const thisYear = new Date().getFullYear();
+  const today = new Date();
+  // "Today" is the viewer's own date, which the server (on UTC) can't know:
+  // decided after hydration, so the two renders agree.
+  const [here, setHere] = useState<Date | null>(null);
+  useEffect(() => setHere(new Date()), []);
+  /** Taken on this very date, some years back. */
+  const onTheDay = (photo: GalleryPhoto) => {
+    if (!here) return false;
+    const taken = new Date(photo.date);
+    return (
+      taken.getMonth() === here.getMonth() && taken.getDate() === here.getDate()
+    );
+  };
   const yearsAgo = (photo: GalleryPhoto) => {
-    const n = thisYear - new Date(photo.date).getFullYear();
-    return n === 1 ? "A year ago" : `${n} years ago`;
+    const n = today.getFullYear() - new Date(photo.date).getFullYear();
+    const when = n === 1 ? "A year ago" : `${n} years ago`;
+    return onTheDay(photo) ? `${when} today` : when;
   };
   return (
     <section className="mt-6" aria-labelledby="memories-heading">
@@ -867,9 +902,10 @@ function Memories({
         {photos.map((photo, index) => (
           <li
             key={photo.id}
-            className="shrink-0 snap-start"
+            className="relative shrink-0 snap-start"
             style={{ rotate: `${index % 2 === 0 ? -1.2 : 1}deg` }}
           >
+            {onTheDay(photo) && <GoldTape />}
             <button
               type="button"
               onClick={() => onOpen(index)}
@@ -990,5 +1026,25 @@ function SelectAction({
       </svg>
       {label}
     </button>
+  );
+}
+
+/** Gold tape on the corner of a print taken exactly N years ago, with a shimmer. */
+function GoldTape() {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute -top-2 -left-2 z-10 h-5 w-14 -rotate-[32deg] overflow-hidden rounded-[2px] shadow-sm"
+      style={{
+        background:
+          "linear-gradient(135deg, #e9c76b, #c9982f 45%, #f1d98c 60%, #b8862a)",
+        opacity: 0.92,
+      }}
+    >
+      <span
+        className="absolute inset-y-0 left-0 w-1/3 bg-white/60"
+        style={{ animation: "shimmer 2.6s ease-in-out 0.8s 3 both" }}
+      />
+    </span>
   );
 }
