@@ -289,8 +289,11 @@ export default function Gallery({
     setSelecting(false);
     setSelected(new Set());
   }
-  const flash = (message: string, undo?: () => void) =>
-    showToast(message, { undo });
+  const flash = (
+    message: string,
+    undo?: () => void,
+    link?: { href: string; label: string },
+  ) => showToast(message, { undo, link });
   const fail = (message: string) => showToast(message, { tone: "error" });
 
   const canDelete = (photo: GalleryPhoto) => photo.mine || isAdmin;
@@ -339,23 +342,28 @@ export default function Gallery({
       others > 0
         ? ` ${others} added by someone else ${others === 1 ? "was" : "were"} left alone.`
         : "";
-    flash(`Deleted ${what}.${note}`, () => {
-      void (async () => {
-        try {
-          await changeTrash("restore", [...removedIds]);
-          setPhotos((all) => [...all, ...removedFromGrid].sort(byDateDesc));
-          setMemories((all) => [...all, ...removedMemories].sort(byDateDesc));
-          if (albumId) {
-            window.dispatchEvent(
-              new CustomEvent("memoria:album-removed", { detail: -n }),
-            );
+    const moved = n === 1 ? "Photo" : `${n} photos`;
+    flash(
+      `${moved} moved to Recently deleted.${note}`,
+      () => {
+        void (async () => {
+          try {
+            await changeTrash("restore", [...removedIds]);
+            setPhotos((all) => [...all, ...removedFromGrid].sort(byDateDesc));
+            setMemories((all) => [...all, ...removedMemories].sort(byDateDesc));
+            if (albumId) {
+              window.dispatchEvent(
+                new CustomEvent("memoria:album-removed", { detail: -n }),
+              );
+            }
+            flash(n === 1 ? "Photo restored." : `${n} photos restored.`);
+          } catch {
+            fail("Couldn't undo. Find them in Albums → Recently deleted.");
           }
-          flash(n === 1 ? "Photo restored." : `${n} photos restored.`);
-        } catch {
-          fail("Couldn't undo. Find them in Albums → Recently deleted.");
-        }
-      })();
-    });
+        })();
+      },
+      { href: "/trash", label: "View" },
+    );
     return true;
   }
 

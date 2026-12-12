@@ -1,10 +1,20 @@
 import { useState } from "react";
-import { derivativeUrl, type Album } from "@memoria/shared";
+import { TRASH_DAYS, derivativeUrl, type Album } from "@memoria/shared";
 import { createAlbum } from "../lib/client/albums.ts";
 import NameDialog from "./NameDialog.tsx";
 
-/** The album list, newest change first, with a "New album" button. */
-export default function Albums({ albums }: { albums: Album[] }) {
+/**
+ * The album list, newest change first, with a "New album" button. Recently
+ * deleted is always the last tile, so it's easy to find.
+ */
+export default function Albums({
+  albums,
+  deleted,
+}: {
+  albums: Album[];
+  /** Photos in Recently deleted. */
+  deleted: number;
+}) {
   const [naming, setNaming] = useState(false);
 
   return (
@@ -20,64 +30,93 @@ export default function Albums({ albums }: { albums: Album[] }) {
         </button>
       </div>
 
-      {albums.length === 0 ? (
-        <div className="mt-14 text-center">
+      {albums.length === 0 && (
+        <div className="mt-10 text-center">
           <p className="font-serif text-xl">No albums yet.</p>
           <p className="mx-auto mt-2 max-w-xs text-sm text-fg-muted">
             Gather photos from a trip, a birthday or a season. Create one here,
             or in Photos tap Select, choose photos, then Add to album.
           </p>
         </div>
-      ) : (
-        <ul className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(9rem,42%),1fr))] gap-x-6 gap-y-8 px-1 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
-          {albums.map((album) => (
-            <li key={album.id}>
-              <a href={`/albums/${album.id}`} className="group block">
-                <span
-                  className={`block ${album.photoCount > 1 ? "print-stack" : ""}`}
-                >
-                  <span className="block print transition-transform group-hover:-translate-y-0.5">
-                    {album.coverPhotoId ? (
-                      <img
-                        src={derivativeUrl(
-                          "thumb",
-                          album.coverPhotoId,
-                          album.coverRotation,
-                        )}
-                        alt=""
-                        loading="lazy"
-                        className="aspect-square w-full rounded-[2px] object-cover"
-                      />
-                    ) : (
-                      <span className="flex aspect-square w-full items-center justify-center rounded-[2px] bg-line/60 text-fg-muted/60">
-                        <svg
-                          viewBox="0 0 24 24"
-                          className="size-8"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <rect x="6.5" y="7.5" width="14" height="12" rx="2" />
-                          <path d="M3.5 15.5V6a2 2 0 0 1 2-2h11" />
-                        </svg>
-                      </span>
-                    )}
-                  </span>
-                </span>
-                <span className="mt-3 block truncate font-serif text-lg leading-tight font-medium">
-                  {album.name}
-                </span>
-                <span className="text-sm text-fg-muted">
-                  {album.photoCount} photo{album.photoCount === 1 ? "" : "s"}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
       )}
+
+      <ul className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(9rem,42%),1fr))] gap-x-6 gap-y-8 px-1 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
+        {albums.map((album) => (
+          <li key={album.id}>
+            <a href={`/albums/${album.id}`} className="group block">
+              <span
+                className={`block ${album.photoCount > 1 ? "print-stack" : ""}`}
+              >
+                <span className="block print transition-transform group-hover:-translate-y-0.5">
+                  {album.coverPhotoId ? (
+                    <img
+                      src={derivativeUrl(
+                        "thumb",
+                        album.coverPhotoId,
+                        album.coverRotation,
+                      )}
+                      alt=""
+                      loading="lazy"
+                      className="aspect-square w-full rounded-[2px] object-cover"
+                    />
+                  ) : (
+                    <span className="flex aspect-square w-full items-center justify-center rounded-[2px] bg-line/60 text-fg-muted/60">
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="size-8"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect x="6.5" y="7.5" width="14" height="12" rx="2" />
+                        <path d="M3.5 15.5V6a2 2 0 0 1 2-2h11" />
+                      </svg>
+                    </span>
+                  )}
+                </span>
+              </span>
+              <span className="mt-3 block truncate font-serif text-lg leading-tight font-medium">
+                {album.name}
+              </span>
+              <span className="text-sm text-fg-muted">
+                {album.photoCount} photo{album.photoCount === 1 ? "" : "s"}
+              </span>
+            </a>
+          </li>
+        ))}
+        <li>
+          <a href="/trash" className="group block">
+            {/* Padded like a print, so its name lines up with the albums'. */}
+            <span className="block p-1">
+              <span className="flex aspect-square w-full items-center justify-center rounded-[3px] border-2 border-dashed border-line text-fg-muted transition-colors group-hover:border-fg-muted">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-9"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7" />
+                </svg>
+              </span>
+            </span>
+            <span className="mt-3 block truncate font-serif text-lg leading-tight font-medium">
+              Recently deleted
+            </span>
+            <span className="text-sm text-fg-muted">
+              {deleted === 0
+                ? "Empty"
+                : `${deleted} photo${deleted === 1 ? "" : "s"} · kept ${TRASH_DAYS} days`}
+            </span>
+          </a>
+        </li>
+      </ul>
 
       {naming && (
         <NameDialog

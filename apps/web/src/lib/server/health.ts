@@ -32,7 +32,8 @@ interface BackupRun {
 }
 
 export interface HealthInput {
-  pc: { online: boolean; since: number | null };
+  /** Null when the PC's status couldn't be read just now. */
+  pc: { online: boolean; since: number | null } | null;
   lastBackup: BackupRun | null;
   lastVerify: BackupRun | null;
   awaitingBackup: number;
@@ -75,6 +76,14 @@ function pcCard(
   now: number,
 ): Card {
   const base = { key: "pc", label: "Home PC", href: "#pc" } as const;
+  if (!pc) {
+    return {
+      ...base,
+      tone: "neutral",
+      value: "Unknown",
+      detail: "Couldn't check just now",
+    };
+  }
   if (pc.online) {
     return {
       ...base,

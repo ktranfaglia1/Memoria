@@ -54,6 +54,13 @@ describe("healthCards", () => {
     );
   });
 
+  it("says so when the PC's status couldn't be read", () => {
+    expect(card({ pc: null }, "pc")).toMatchObject({
+      tone: "neutral",
+      value: "Unknown",
+    });
+  });
+
   it("asks for a backup when photos have waited too long, or one failed", () => {
     const old = { finishedAt: now - 20 * DAY, error: null, photoCount: 1 };
     expect(card({ lastBackup: old }, "backup").tone).toBe("warn");
