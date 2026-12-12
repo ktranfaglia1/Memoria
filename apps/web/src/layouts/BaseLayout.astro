@@ -6,7 +6,7 @@ interface Props {
   title?: string;
   /** The app's section this page is in: shows the header and the phone tab
       bar. Left out on pages that stand alone (sign-in, the slideshow). */
-  current?: "gallery" | "albums" | "upload" | "admin";
+  current?: "gallery" | "albums" | "upload" | "admin" | "none";
 }
 
 const { title = "Memoria", current } = Astro.props;

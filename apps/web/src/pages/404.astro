@@ -1,0 +1,38 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+// Also shown for a missing album, and for admin pages to non-admins.
+Astro.response.status = 404;
+const signedIn = Boolean(Astro.locals.user);
+---
+
+<BaseLayout title="Not found · Memoria" current={signedIn ? "none" : undefined}>
+  <main class="shell pb-10">
+    <div class="mx-auto mt-16 max-w-md text-center">
+      <p class="text-fg-muted text-sm font-medium tracking-wide uppercase">
+        404
+      </p>
+      <h1 class="mt-2 font-serif text-3xl font-medium">This page isn't here</h1>
+      <p class="text-fg-muted mt-3">
+        The link may be old, or what it pointed to was moved or deleted. Deleted
+        photos wait in Recently deleted for 30 days.
+      </p>
+      <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <a
+          href="/"
+          class="bg-accent text-on-accent rounded-lg px-4 py-2 font-semibold"
+        >
+          Back to Photos
+        </a>
+        {signedIn && (
+          <a
+            href="/trash"
+            class="border-line bg-surface rounded-lg border px-4 py-2 font-medium"
+          >
+            Recently deleted
+          </a>
+        )}
+      </div>
+    </div>
+  </main>
+</BaseLayout>

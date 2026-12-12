@@ -29,7 +29,7 @@ import {
 
 const user = Astro.locals.user!;
 if ((await roleOf(db, user.email)) !== "admin") {
-  return new Response("Not found", { status: 404 });
+  return Astro.rewrite("/404");
 }
 
 // Forms on this page post back here, then redirect (so a reload doesn't resubmit).

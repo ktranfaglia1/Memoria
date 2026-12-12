@@ -11,6 +11,7 @@ import {
   parseUserId,
   uploaders,
 } from "../lib/server/gallery.ts";
+import { summaryLine } from "../lib/server/summary.ts";
 
 const user = Astro.locals.user!;
 const filter = {
@@ -18,7 +19,10 @@ const filter = {
   by: parseUserId(Astro.url.searchParams.get("by")) ?? undefined,
 };
 const [span, memories, people, years, role] = await Promise.all([
-  librarySpan(db),
+  librarySpan(db, user.id, {
+    favorites: filter.favorites,
+    uploadedBy: filter.by,
+  }),
   onThisDay(db, user.id),
   uploaders(db),
   galleryYears(db, user.id, {
@@ -28,21 +32,14 @@ const [span, memories, people, years, role] = await Promise.all([
   roleOf(db, user.email),
 ]);
 
-const plural = (n: number, word: string) =>
-  `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
-const photoCount = span.count - span.videos;
-const what =
-  span.videos === 0
-    ? plural(photoCount, "photo")
-    : photoCount === 0
-      ? plural(span.videos, "video")
-      : `${plural(photoCount, "photo")} and ${plural(span.videos, "video")}`;
-const summary =
-  span.count === 0
-    ? null
-    : span.since && span.since < new Date().getUTCFullYear()
-      ? `${what}, going back to ${span.since}`
-      : what;
+const byName = filter.by
+  ? people.find((person) => person.id === filter.by)?.name
+  : undefined;
+const summary = summaryLine(
+  span,
+  { favorites: filter.favorites, byName },
+  new Date().getUTCFullYear(),
+);
 ---
 
 <BaseLayout current="gallery">

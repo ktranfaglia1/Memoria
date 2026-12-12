@@ -9,7 +9,8 @@ import { homePc } from "../lib/server/home-pc.ts";
 import { waitingCount } from "../lib/server/library.ts";
 
 interface Props {
-  current: "gallery" | "albums" | "upload" | "admin";
+  /** "none" when the page isn't one of the tabs (a 404). */
+  current: "gallery" | "albums" | "upload" | "admin" | "none";
 }
 
 const { current } = Astro.props;
@@ -38,7 +39,11 @@ const icons = {
     '<path d="M5 6.5h14M5 12h14M5 17.5h14"/><circle cx="9" cy="6.5" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="8" cy="17.5" r="1.8"/>',
 };
 
-const links: { href: string; label: string; key: Props["current"] }[] = [
+const links: {
+  href: string;
+  label: string;
+  key: Exclude<Props["current"], "none">;
+}[] = [
   { href: "/", label: "Photos", key: "gallery" },
   { href: "/albums", label: "Albums", key: "albums" },
   { href: "/upload", label: "Upload", key: "upload" },
