@@ -60,6 +60,15 @@
       "database_id": "7f03e7e0-ffca-4c67-b296-e1c74f45ab83",
       "migrations_dir": "migrations",
     },
+    // The demo's database, so admins can add sample photos from the admin
+    // page. One-way: the demo has no binding to anything of the family's.
+    // Only src/lib/server/demo-library.ts uses it, from admin-only routes.
+    {
+      "binding": "DEMO_DB",
+      "database_name": "memoria-demo",
+      "database_id": "c879f328-4acb-4975-9760-856a3a294194",
+      "migrations_dir": "migrations",
+    },
   ],
   // The home PC's live connection (src/lib/server/home-pc.ts). SQLite-backed,
   // which the free plan includes.
@@ -82,17 +91,26 @@
       "binding": "BUCKET",
       "bucket_name": "memoria",
     },
+    // The demo's bucket, for the same admin uploads.
+    {
+      "binding": "DEMO_BUCKET",
+      "bucket_name": "memoria-demo",
+    },
   ],
   // The public demo (`--env demo`): the same code as its own Worker, with its
   // own D1 database and R2 bucket holding only sample photos. Bindings aren't
   // inherited, so it has no HOME_PC, no EMAIL and nothing else of the family
-  // library: nothing in it can reach the real photos or the home PC.
+  // library: nothing in it can reach the real photos or the home PC. (The
+  // family Worker can reach the demo's, above; never the other way round.)
   "env": {
     "demo": {
       "name": "memoria-demo",
       "vars": {
         "BETTER_AUTH_URL": "https://demo.memoria.kyletranfaglia.top",
         "DEMO": "true",
+        // Only a link: the "Back to Memoria" an admin sees after "View as a
+        // guest" on the admin page.
+        "FAMILY_URL": "https://memoria.kyletranfaglia.top",
       },
       "secrets": {
         "required": ["BETTER_AUTH_SECRET"],

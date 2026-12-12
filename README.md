@@ -117,7 +117,7 @@ pnpm run deploy:demo
 pnpm demo:seed ~/path/to/sample-photos --remote
 ```
 
-`demo:seed` re-encodes every image, which drops its location, camera and other metadata except the date it was taken. It renames each one `photo-001.jpg` and so on, and makes an album from each subfolder. Then it replaces everything in the demo. To try the demo locally, run `pnpm demo:seed <folder> --local`, then `CLOUDFLARE_ENV=demo pnpm dev`, with `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL=http://localhost:4321` in `apps/web/.dev.vars.demo`.
+`demo:seed` re-encodes every image, which drops its location, camera and other metadata except the date it was taken. It renames each one `photo-001.jpg` and so on, and makes an album from each subfolder. Then it replaces everything in the demo. To add photos one at a time, from a phone, use Admin → Demo on the family site: it redraws each photo in the browser (so its location and camera details never leave the phone), and shows how many photos the demo has, a way to remove photos, and **View as a guest**, which opens the demo with a link back. For that page the family Worker also has the demo's database and bucket (`DEMO_DB`, `DEMO_BUCKET`). This access is one-way and admin-only: only `apps/web/src/lib/server/demo-library.ts` uses them, only from admin pages and routes, and the demo still has no binding to anything of the family's. To try the demo locally, run `pnpm demo:seed <folder> --local`, then `CLOUDFLARE_ENV=demo pnpm dev`, with `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL=http://localhost:4321` in `apps/web/.dev.vars.demo`.
 
 Then, in the GitHub repo settings, create an environment named `production` with two secrets:
 

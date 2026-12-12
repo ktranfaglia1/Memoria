@@ -82,6 +82,40 @@ export function makeDerivatives(
   file: Blob,
   contentType = file.type,
 ): Promise<Derivatives> {
+  return withDecoded(file, contentType, drawBoth);
+}
+
+/**
+ * A photo for the public demo (Admin → Demo): the derivatives plus an
+ * original no larger than `originalEdge` on its long side. All three are
+ * new JPEGs, so they carry no EXIF (no location, camera or names).
+ */
+export function makeDemoImages(
+  file: Blob,
+  originalEdge: number,
+  contentType = file.type,
+): Promise<Derivatives & { original: Blob }> {
+  return withDecoded(file, contentType, async (source, w, h) => {
+    const s = Math.min(1, originalEdge / Math.max(w, h));
+    const original = await encode(
+      source,
+      {
+        width: Math.max(1, Math.round(w * s)),
+        height: Math.max(1, Math.round(h * s)),
+      },
+      "preview",
+      0.88,
+    );
+    return { ...(await drawBoth(source, w, h)), original };
+  });
+}
+
+/** Decodes the photo (one at a time) and hands it to `draw`. */
+function withDecoded<T>(
+  file: Blob,
+  contentType: string,
+  draw: (source: CanvasImageSource, w: number, h: number) => Promise<T>,
+): Promise<T> {
   return oneAtATime(async () => {
     const url = URL.createObjectURL(file);
     try {
@@ -91,9 +125,9 @@ export function makeDerivatives(
         await image.decode();
       } catch (error) {
         if (!isHeif(contentType)) throw error;
-        return await heifDerivatives(file);
+        return await withHeif(file, draw);
       }
-      return await drawBoth(image, image.naturalWidth, image.naturalHeight);
+      return await draw(image, image.naturalWidth, image.naturalHeight);
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -102,13 +136,16 @@ export function makeDerivatives(
 
 const isHeif = (type: string) => type === "image/heic" || type === "image/heif";
 
-async function heifDerivatives(file: Blob): Promise<Derivatives> {
+async function withHeif<T>(
+  file: Blob,
+  draw: (source: CanvasImageSource, w: number, h: number) => Promise<T>,
+): Promise<T> {
   // Keeps the 3 MB decoder out of the server bundle; it only runs in browsers.
   if (import.meta.env.SSR) throw new Error("No HEIC decoder on the server");
   const { heicTo } = await import("heic-to");
   const bitmap = await heicTo({ blob: file, type: "bitmap" });
   try {
-    return await drawBoth(bitmap, bitmap.width, bitmap.height);
+    return await draw(bitmap, bitmap.width, bitmap.height);
   } finally {
     bitmap.close();
   }
@@ -194,6 +231,7 @@ export async function encode(
   image: CanvasImageSource,
   size: { width: number; height: number },
   kind: DerivativeKind,
+  quality: number = DERIVATIVES[kind].quality,
 ): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = size.width;
@@ -204,7 +242,7 @@ export async function encode(
     context.imageSmoothingQuality = "high";
     context.drawImage(image, 0, 0, size.width, size.height);
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", DERIVATIVES[kind].quality),
+      canvas.toBlob(resolve, "image/jpeg", quality),
     );
     if (!blob) throw new Error("Couldn't encode the image");
     return blob;
