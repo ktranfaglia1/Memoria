@@ -78,6 +78,8 @@ export function confirmDialog({
 interface ToastOptions {
   /** Shows an Undo button that calls this. */
   undo?: () => void;
+  /** Shows a link, such as View → Recently deleted. */
+  link?: { href: string; label: string };
   /** "error" for things that didn't work. */
   tone?: "info" | "error";
 }
@@ -87,7 +89,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 /** A short message at the bottom of the screen that goes away by itself. */
 export function showToast(
   message: string,
-  { undo, tone = "info" }: ToastOptions = {},
+  { undo, link, tone = "info" }: ToastOptions = {},
 ) {
   document.getElementById("memoria-toast")?.remove();
   clearTimeout(toastTimer);
@@ -112,10 +114,18 @@ export function showToast(
     toast.appendChild(button);
   }
 
+  if (link) {
+    const anchor = document.createElement("a");
+    anchor.href = link.href;
+    anchor.className = "ml-3 font-semibold underline underline-offset-2";
+    anchor.textContent = link.label;
+    toast.appendChild(anchor);
+  }
+
   document.body.appendChild(toast);
   toastTimer = setTimeout(
     hideToast,
-    undo ? 7000 : tone === "error" ? 6000 : 4000,
+    undo || link ? 7000 : tone === "error" ? 6000 : 4000,
   );
 }
 

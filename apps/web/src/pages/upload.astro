@@ -9,7 +9,10 @@ import { librarySummary } from "../lib/server/library.ts";
 
 const [summary, pc] = await Promise.all([
   librarySummary(db),
-  homePc(env.HOME_PC).status(),
+  // A hiccup reaching the PC's object hides its card, not the page.
+  homePc(env.HOME_PC)
+    .status()
+    .catch(() => null),
 ]);
 ---
 
@@ -26,7 +29,7 @@ const [summary, pc] = await Promise.all([
       <Uploader client:load />
     </div>
 
-    {(summary.inCloud > 0 || summary.onDrive > 0) && (
+    {pc && (summary.inCloud > 0 || summary.onDrive > 0) && (
       <HomeStatus
         client:load
         className="mt-10 lg:mt-24"

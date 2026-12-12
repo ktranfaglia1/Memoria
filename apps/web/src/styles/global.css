@@ -120,6 +120,15 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* One focus ring for keyboard users, on every link, button and field.
+   (In the base layer, so a component can still restyle its own.) */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
 /* Headings in Fraunces keep its softer, rounder shapes. */
 .font-serif {
   font-variation-settings: "SOFT" 50;
