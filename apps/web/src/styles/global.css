@@ -165,6 +165,17 @@ select:not([multiple], [size]) {
 }
 
 /* A small stack of prints behind an album cover. */
+/* A small text link or button that's easier to tap than it looks: an
+   invisible margin around it takes the tap too. Layout is unchanged. */
+@utility hit-area {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem -0.5rem;
+  }
+}
+
 @utility print-stack {
   position: relative;
   isolation: isolate;

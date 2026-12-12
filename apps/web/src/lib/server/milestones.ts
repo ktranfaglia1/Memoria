@@ -1,4 +1,4 @@
-import { and, asc, sql } from "drizzle-orm";
+import { and, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
 import { visible } from "./gallery.ts";
 import { photos } from "./schema.ts";
@@ -16,28 +16,31 @@ export function milestoneFor(total: number): number | null {
 
 /**
  * The milestone the library passed in the last two weeks, if it did: the
- * photo that made it the 1,000th (say) arrived recently. A library that
- * passed it long ago doesn't celebrate on every new phone.
+ * photo that made it the 1,000th (say) arrived recently, which is when fewer
+ * than 1,000 had arrived before then. A library that passed it long ago
+ * doesn't celebrate on every new phone. One count, no sorting.
  */
 export async function recentMilestone(
   db: Db,
   now: number = Date.now(),
 ): Promise<number | null> {
-  const [{ n } = { n: 0 }] = await db
-    .select({ n: sql<number>`count(*)` })
-    .from(photos)
-    .where(and(...visible()))
-    .all();
-  const mark = milestoneFor(n);
-  if (!mark) return null;
   const arrived = sql<number>`coalesce(${photos.uploadedAt}, ${photos.createdAt})`;
-  const [nth] = await db
-    .select({ at: arrived })
+  const [row] = await db
+    .select({
+      total: sql<number>`count(*)`,
+      before: sql<number>`coalesce(sum(${arrived} < ${now - MILESTONE_FRESH_MS}), 0)`,
+    })
     .from(photos)
     .where(and(...visible()))
-    .orderBy(asc(arrived), asc(photos.id))
-    .limit(1)
-    .offset(mark - 1)
     .all();
-  return nth && now - nth.at <= MILESTONE_FRESH_MS ? mark : null;
+  return crossedSince(row?.total ?? 0, row?.before ?? 0);
+}
+
+/**
+ * The milestone reached by `total` photos but not by the `before` that had
+ * arrived at the start of the window, if any.
+ */
+export function crossedSince(total: number, before: number): number | null {
+  const mark = milestoneFor(total);
+  return mark !== null && before < mark ? mark : null;
 }
