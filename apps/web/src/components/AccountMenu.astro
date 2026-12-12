@@ -1,6 +1,6 @@
 ---
 // The signed-in person's menu (top right): who's signed in, Recently
-// deleted, the seasonal show, and Sign out. Demo visitors are guests with a
+// deleted, light or dark, the seasonal show, and Sign out. Demo visitors are guests with a
 // made-up address.
 import { isDemo } from "../lib/server/demo.ts";
 import { SEASON_NAMES, SEASONS } from "../lib/client/season.ts";
@@ -37,6 +37,24 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
     >
       Recently deleted
     </a>
+    <div class="border-t border-line px-4 pt-2.5 pb-3">
+      <p class="text-xs font-semibold tracking-wide text-fg-muted uppercase">
+        Appearance
+      </p>
+      <label class="mt-1 grid cursor-pointer grid-cols-[1fr_auto] items-center gap-x-3 py-1">
+        <span>Dark mode</span>
+        <input
+          type="checkbox"
+          role="switch"
+          data-theme-dark
+          checked
+          class="relative row-span-2 h-5 w-9 shrink-0 cursor-pointer appearance-none disabled:cursor-default disabled:opacity-50 rounded-full bg-line transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-surface before:shadow-sm before:transition-transform checked:bg-accent checked:before:translate-x-4"
+        />
+        <span class="text-xs text-fg-muted">
+          {isDemo ? "Kept on this device" : "Saved to your account"}
+        </span>
+      </label>
+    </div>
     <div class="border-t border-line px-4 pt-2.5 pb-3" data-season>
       <p class="text-xs font-semibold tracking-wide text-fg-muted uppercase">
         Seasonal show
@@ -103,6 +121,8 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
 
 <script>
   import { authClient } from "../lib/client/auth.ts";
+  import { showToast } from "../lib/client/dialogs.ts";
+  import { chooseTheme, currentTheme } from "../lib/client/theme.ts";
   import {
     newYorkNow,
     seasonFor,
@@ -110,6 +130,26 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
     SEASON_OFF_KEY,
     SEASON_PLAY_EVENT,
   } from "../lib/client/season.ts";
+
+  // Dark mode (the default), in both copies of the menu.
+  const darkSwitches =
+    document.querySelectorAll<HTMLInputElement>("[data-theme-dark]");
+  const showTheme = () => {
+    for (const box of darkSwitches) box.checked = currentTheme() === "dark";
+  };
+  for (const box of darkSwitches) {
+    box.addEventListener("change", async () => {
+      const saved = await chooseTheme(box.checked ? "dark" : "light");
+      showTheme();
+      if (!saved) {
+        showToast("Couldn't save that to your account. Try again.", {
+          tone: "error",
+        });
+      }
+    });
+  }
+  window.addEventListener("memoria:theme", showTheme);
+  showTheme();
 
   // The seasonal show's controls, in both copies of the menu. The setting is
   // per device, like the show's once-a-day memory.

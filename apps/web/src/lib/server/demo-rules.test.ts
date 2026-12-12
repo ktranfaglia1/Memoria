@@ -57,6 +57,8 @@ describe("demo rules", () => {
 
   it("blocks every other change", () => {
     expect(demoRule("POST", "/api/auth/update-user")).toBe("blocked");
+    // A guest's light or dark choice stays on their device.
+    expect(demoRule("PUT", "/api/me/theme")).toBe("blocked");
     expect(demoRule("POST", "/api/auth/sign-in/social")).toBe("blocked");
     expect(demoRule("POST", `/api/photos/${id}/rotation`)).toBe("blocked");
     expect(demoRule("PUT", `/api/photos/${id}/thumb`)).toBe("blocked");

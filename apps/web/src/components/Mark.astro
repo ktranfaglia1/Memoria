@@ -1,0 +1,22 @@
+---
+// The logo without its tile, inline so it follows the page's light or dark
+// setting (an <img> of mark.svg follows only the device's). Made from
+// public/mark.svg, which scripts/icons.ts writes.
+import svg from "../../public/mark.svg?raw";
+
+interface Props {
+  class?: string;
+}
+const { class: className = "" } = Astro.props;
+
+const inline = svg
+  // Its own light/dark rule: the page's --color-mark replaces it.
+  .replace(/<style>[\s\S]*?<\/style>/, "")
+  .replace('class="f"', 'style="fill: var(--color-mark)"')
+  .replace(
+    "<svg ",
+    `<svg class="${className}" aria-hidden="true" focusable="false" `,
+  );
+---
+
+<Fragment set:html={inline} />

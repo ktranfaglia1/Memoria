@@ -5,6 +5,12 @@ import Cheese from "../components/Cheese.tsx";
 import DemoBanner from "../components/DemoBanner.astro";
 import Seasonal from "../components/Seasonal.tsx";
 import { isDemo } from "../lib/server/demo.ts";
+import { db } from "../lib/server/db.ts";
+import {
+  DEFAULT_THEME,
+  savedTheme,
+  type Theme,
+} from "../lib/server/preferences.ts";
 
 interface Props {
   title?: string;
@@ -14,10 +20,26 @@ interface Props {
 }
 
 const { title = "Memoria", current } = Astro.props;
+
+// Dark unless light was chosen in Memoria. A family member's choice is saved
+// to their account; a guest's (the demo) or a signed-out visitor's lives on
+// their device, applied by the script below.
+const user = Astro.locals.user;
+const fromAccount = Boolean(user && !isDemo);
+const theme: Theme =
+  (fromAccount ? await savedTheme(db, user!.id) : null) ?? DEFAULT_THEME;
+const THEME_COLOR: Record<Theme, string> = {
+  light: "#f6f1e8",
+  dark: "#191512",
+};
 ---
 
 <!doctype html>
-<html lang="en">
+<html
+  lang="en"
+  data-theme={theme}
+  data-theme-account={fromAccount ? "" : undefined}
+>
   <head>
     <meta charset="utf-8" />
     <meta
@@ -25,7 +47,7 @@ const { title = "Memoria", current } = Astro.props;
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content={theme} />
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <!-- Installable as a home-screen app (iPhone: Share → Add to Home Screen). -->
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -33,16 +55,55 @@ const { title = "Memoria", current } = Astro.props;
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Memoria" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta
-      name="theme-color"
-      content="#f6f1e8"
-      media="(prefers-color-scheme: light)"
-    />
-    <meta
-      name="theme-color"
-      content="#191512"
-      media="(prefers-color-scheme: dark)"
-    />
+    <meta name="theme-color" content={THEME_COLOR[theme]} />
+    <!-- Light or dark before anything draws (see lib/client/theme.ts).
+         Family members: the server rendered their account's choice above;
+         it's copied to this device for the sign-in and offline pages.
+         Guests and signed-out pages: this device's choice. Dark unless
+         light was chosen in Memoria; the device's own setting is ignored.
+         Keep in step with theme.ts and public/offline.html. -->
+    <script is:inline>
+      (() => {
+        const KEY = "memoria:theme";
+        const root = document.documentElement;
+        const apply = (theme) => {
+          root.dataset.theme = theme;
+          document
+            .querySelector('meta[name="theme-color"]')
+            ?.setAttribute(
+              "content",
+              theme === "light" ? "#f6f1e8" : "#191512",
+            );
+          document
+            .querySelector('meta[name="color-scheme"]')
+            ?.setAttribute("content", theme);
+          window.dispatchEvent(
+            new CustomEvent("memoria:theme", { detail: theme }),
+          );
+        };
+        const stored = () => {
+          try {
+            return localStorage.getItem(KEY) === "light" ? "light" : "dark";
+          } catch {
+            return "dark";
+          }
+        };
+        if ("themeAccount" in root.dataset) {
+          try {
+            localStorage.setItem(KEY, root.dataset.theme);
+          } catch {
+            // No storage: the account still has it.
+          }
+        } else if (stored() !== root.dataset.theme) {
+          apply(stored());
+        }
+        window.memoriaApplyTheme = apply;
+        // Changed in another tab.
+        window.addEventListener("storage", (event) => {
+          if (event.key === KEY) apply(stored());
+        });
+      })();
+    </script>
     <title>{title}</title>
   </head>
   <body
