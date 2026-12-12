@@ -7,10 +7,16 @@ import {
 } from "react";
 import {
   MAX_FILES_PER_BATCH,
+  isVideoType,
   needsParts,
   type UploadFile,
 } from "@memoria/shared";
-import { addDerivatives, readTakenAt } from "../lib/client/derivatives.ts";
+import {
+  addDerivatives,
+  makeDerivatives,
+  makeVideoDerivatives,
+  readTakenAt,
+} from "../lib/client/derivatives.ts";
 import { droppedFiles, sortPicked, type Picked } from "../lib/client/pick.ts";
 import { flushReports, report } from "../lib/client/report.ts";
 import {
@@ -76,8 +82,19 @@ const ALWAYS_LISTED = new Set<Status>([
   "failed",
 ]);
 
-export default function Uploader() {
+/** The demo's stop: what the guest picked, drawn here and sent nowhere. */
+interface GuestStop {
+  count: number;
+  /** Object URLs of a few thumbnails made on this device. */
+  thumbs: string[];
+}
+
+/** How many of a guest's photos get a thumbnail in the demo's note. */
+const GUEST_THUMBS = 3;
+
+export default function Uploader({ demo = false }: { demo?: boolean }) {
   const [items, setItems] = useState<Item[]>([]);
+  const [guestStop, setGuestStop] = useState<GuestStop | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [ignoredNote, setIgnoredNote] = useState<string | null>(null);
@@ -172,8 +189,8 @@ export default function Uploader() {
 
   // Send reports left over from an earlier visit.
   useEffect(() => {
-    void flushReports();
-  }, []);
+    if (!demo) void flushReports();
+  }, [demo]);
 
   // iOS freezes uploads while Safari is in the background or the screen is
   // locked, and the frozen connections rarely recover. Restart them on return.
@@ -341,8 +358,38 @@ export default function Uploader() {
     return requests;
   }
 
+  /**
+   * The demo: the first steps run on this device (reading the files, making
+   * thumbnails), then it stops. Nothing is sent: no request is made at all,
+   * and the demo's server has no upload routes either.
+   */
+  async function stopForGuest(files: File[]) {
+    setBusy(true);
+    const thumbs: string[] = [];
+    for (const file of files.slice(0, GUEST_THUMBS)) {
+      try {
+        const type = detectType(file.name, file.type) ?? file.type;
+        const made = isVideoType(type)
+          ? await makeVideoDerivatives(file)
+          : await makeDerivatives(file, type);
+        thumbs.push(URL.createObjectURL(made.thumb));
+      } catch {
+        // A file this browser can't draw: the note still shows.
+      }
+    }
+    setGuestStop((old) => {
+      for (const url of old?.thumbs ?? []) URL.revokeObjectURL(url);
+      return { count: files.length, thumbs };
+    });
+    setBusy(false);
+  }
+
   async function start(picked: Picked) {
     const { files, ignored } = sortPicked(picked);
+    if (demo) {
+      if (files.length > 0) await stopForGuest(files);
+      return;
+    }
     setNotice(null);
     setIgnoredNote(
       ignored === 0
@@ -566,6 +613,45 @@ export default function Uploader() {
         <Alert tone="warning" className="mt-4">
           {notice}
         </Alert>
+      )}
+
+      {guestStop && (
+        <div
+          role="status"
+          className="mt-6 rounded-2xl border border-line bg-surface p-5 shadow-sm"
+        >
+          {guestStop.thumbs.length > 0 && (
+            <div className="mb-4 flex items-center">
+              {guestStop.thumbs.map((url, i) => (
+                <img
+                  key={url}
+                  src={url}
+                  alt=""
+                  className="size-16 print object-cover not-first:-ml-4"
+                  style={{ rotate: `${(i - 1) * 6}deg` }}
+                />
+              ))}
+              {guestStop.count > guestStop.thumbs.length && (
+                <span className="ml-3 text-sm text-fg-muted">
+                  +{guestStop.count - guestStop.thumbs.length} more
+                </span>
+              )}
+            </div>
+          )}
+          <p className="font-serif text-xl font-medium">
+            Stranger danger! <span aria-hidden="true">🙅</span>
+          </p>
+          <p className="mt-2 text-sm text-fg-muted">
+            In the real Memoria,{" "}
+            {guestStop.count === 1
+              ? "this photo would be on its way"
+              : `these ${guestStop.count} photos would be on their way`}{" "}
+            to the family library. But you're a guest, and we don't accept
+            photos from strangers. {guestStop.count === 1 ? "It" : "They"} never
+            left your device.
+          </p>
+          <p className="mt-2 text-sm font-medium">Carry on, demo user!</p>
+        </div>
       )}
 
       {!busy && notUploaded > 0 && (

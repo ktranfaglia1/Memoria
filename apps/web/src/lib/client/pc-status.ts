@@ -58,7 +58,12 @@ function watchVisibility() {
  * keep it fresh while this component is on screen (otherwise it refreshes
  * only when the tab comes back into view, or when another part asks).
  */
-export function usePcStatus(initial: PcStatus, liveUpdates: boolean): PcStatus {
+export function usePcStatus(
+  initial: PcStatus,
+  liveUpdates: boolean,
+  /** False: never ask the server (the demo's made-up PC). */
+  enabled = true,
+): PcStatus {
   current ??= initial;
   const status = useSyncExternalStore(
     (listener) => {
@@ -70,6 +75,7 @@ export function usePcStatus(initial: PcStatus, liveUpdates: boolean): PcStatus {
   );
 
   useEffect(() => {
+    if (!enabled) return;
     watchVisibility();
     if (!liveUpdates) return;
     live += 1;
@@ -78,7 +84,7 @@ export function usePcStatus(initial: PcStatus, liveUpdates: boolean): PcStatus {
       live -= 1;
       if (live === 0) clearTimeout(timer);
     };
-  }, [liveUpdates]);
+  }, [liveUpdates, enabled]);
 
   return status;
 }

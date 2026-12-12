@@ -48,21 +48,25 @@ function House({ tone }: { tone: PcTone }) {
 export default function PcPill({
   initial,
   renderedAt,
+  sample = false,
 }: {
   initial: PcStatus;
   renderedAt: number;
+  /** The demo: a made-up PC that never asks the server for anything. */
+  sample?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // Live updates only while the panel is open; otherwise a fresh look when
   // the tab comes back into view.
-  const status = usePcStatus(initial, open);
+  const live = usePcStatus(initial, open, !sample);
+  const status = sample ? initial : live;
   const pc = describePc(status, () => "");
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    refreshPcStatus();
+    if (!sample) refreshPcStatus();
     const onPointer = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -75,7 +79,7 @@ export default function PcPill({
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, sample]);
 
   const { waiting } = status;
   const label = `Home PC: ${pc.short}${waiting > 0 ? `, ${waiting} waiting` : ""}`;
@@ -117,7 +121,7 @@ export default function PcPill({
           aria-label="Home PC"
           className="fixed inset-x-4 top-16 z-40 rounded-xl border border-line bg-surface p-4 shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72"
         >
-          <PcDetails status={status} renderedAt={renderedAt} />
+          <PcDetails status={status} renderedAt={renderedAt} sample={sample} />
         </div>
       )}
     </div>
