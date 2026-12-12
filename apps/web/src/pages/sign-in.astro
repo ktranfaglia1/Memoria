@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Alert from "../components/Alert.tsx";
+import { PrintArt, type Scene } from "../components/Doodle";
 
 if (Astro.locals.user) return Astro.redirect("/");
 
@@ -12,10 +13,38 @@ const message =
     : error
       ? "Sign-in didn't work. Please try again."
       : null;
+
+// Prints scattered on the table around the card, dropped in one by one.
+// The last three only show on wider screens.
+const prints: { scene: Scene; at: string; turn: number }[] = [
+  { scene: "sun", at: "top-[6%] left-[4%]", turn: -12 },
+  { scene: "sea", at: "right-[5%] top-[9%]", turn: 9 },
+  { scene: "heart", at: "bottom-[7%] left-[7%]", turn: 7 },
+  { scene: "tree", at: "right-[6%] bottom-[5%]", turn: -8 },
+  { scene: "tree", at: "top-[42%] left-[10%] max-lg:hidden", turn: 14 },
+  { scene: "sun", at: "right-[11%] top-[45%] max-lg:hidden", turn: -15 },
+  { scene: "sea", at: "top-[3%] left-[38%] max-lg:hidden", turn: 4 },
+];
 ---
 
 <BaseLayout title="Sign in · Memoria">
-  <main class="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 pb-16">
+  <div
+    class="pointer-events-none fixed inset-0 overflow-hidden"
+    aria-hidden="true"
+  >
+    {prints.map(({ scene, at, turn }, i) => (
+      <div
+        class:list={["absolute", at]}
+        style={`--turn:${turn}deg;transform:rotate(${turn}deg);animation:settle 0.7s cubic-bezier(0.2,0.8,0.3,1.15) ${0.15 + i * 0.12}s both`}
+      >
+        <PrintArt
+          scene={scene}
+          className="h-20 w-17 opacity-50 sm:h-28 sm:w-24 sm:opacity-80"
+        />
+      </div>
+    ))}
+  </div>
+  <main class="relative mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 pb-16">
     <img src="/favicon.svg" alt="" class="size-14 rounded-[14px] shadow-sm" />
     <h1 class="mt-6 font-serif text-5xl font-medium">Memoria</h1>
     <p class="text-fg-muted mt-3 text-lg">

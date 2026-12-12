@@ -19,6 +19,7 @@ import { formatDuration } from "../lib/client/duration.ts";
 import { changeTrash } from "../lib/client/trash.ts";
 import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
+import EmptyArt from "./Doodle.tsx";
 import Heart from "./Heart.tsx";
 import { ToolIcon, toolClass } from "./Tool.tsx";
 import YearScrubber from "./YearScrubber.tsx";
@@ -455,8 +456,9 @@ export default function Gallery({
 
   const empty = done && photos.length === 0;
   const emptyState = albumId ? (
-    <div className="mt-16 text-center">
-      <p className="font-serif text-xl">Nothing in this album yet.</p>
+    <div className="mt-12 text-center">
+      <EmptyArt kind="photos" />
+      <p className="mt-4 font-serif text-xl">Nothing in this album yet.</p>
       <p className="mt-2 text-sm text-fg-muted">
         In Photos, tap Select, choose photos, then Add to album.
       </p>
@@ -468,18 +470,23 @@ export default function Gallery({
       </a>
     </div>
   ) : filter.favorites ? (
-    <div className="mt-16 text-center">
-      <p className="font-serif text-xl">No favorites yet.</p>
+    <div className="mt-12 text-center">
+      <EmptyArt kind="favorites" />
+      <p className="mt-4 font-serif text-xl">No favorites yet.</p>
       <p className="mx-auto mt-2 max-w-xs text-sm text-fg-muted">
         Open a photo and tap the heart to keep it here. Only you see your
         favorites.
       </p>
     </div>
   ) : filtered ? (
-    <p className="mt-16 text-center font-serif text-xl">No photos here.</p>
+    <div className="mt-12 text-center">
+      <EmptyArt kind="filtered" />
+      <p className="mt-4 font-serif text-xl">No photos here.</p>
+    </div>
   ) : (
-    <div className="mt-16 text-center">
-      <p className="font-serif text-xl">The first photos go here.</p>
+    <div className="mt-12 text-center">
+      <EmptyArt kind="photos" />
+      <p className="mt-4 font-serif text-xl">The first photos go here.</p>
       <p className="mt-2 text-sm text-fg-muted">
         Add some from your phone and everyone will see them.
       </p>
@@ -620,6 +627,7 @@ export default function Gallery({
                     {photo.hasThumb ? (
                       <img
                         src={derivativeUrl("thumb", photo.id, photo.rotation)}
+                        data-develop=""
                         alt=""
                         loading="lazy"
                         decoding="async"
@@ -870,6 +878,7 @@ function Memories({
             >
               <img
                 src={derivativeUrl("thumb", photo.id, photo.rotation)}
+                data-develop=""
                 alt=""
                 loading="lazy"
                 decoding="async"

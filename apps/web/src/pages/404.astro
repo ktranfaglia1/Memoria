@@ -1,4 +1,5 @@
 ---
+import { PrintArt } from "../components/Doodle";
 import BaseLayout from "../layouts/BaseLayout.astro";
 
 // Also shown for a missing album, and for admin pages to non-admins.
@@ -7,31 +8,78 @@ const signedIn = Boolean(Astro.locals.user);
 ---
 
 <BaseLayout title="Not found · Memoria" current={signedIn ? "none" : undefined}>
-  <main class="shell pb-10">
-    <div class="mx-auto mt-16 max-w-md text-center">
-      <p class="text-fg-muted text-sm font-medium tracking-wide uppercase">
-        404
-      </p>
-      <h1 class="mt-2 font-serif text-3xl font-medium">This page isn't here</h1>
-      <p class="text-fg-muted mt-3">
-        The link may be old, or what it pointed to was moved or deleted. Deleted
-        photos wait in Recently deleted for 30 days.
-      </p>
-      <div class="mt-8 flex flex-wrap justify-center gap-3">
-        <a
-          href="/"
-          class="bg-accent text-on-accent rounded-lg px-4 py-2 font-semibold"
-        >
-          Back to Photos
-        </a>
-        {signedIn && (
+  <main class="pb-10">
+    {/* The empty frame where the photo belongs, and the photo itself blowing
+        across the page. Its bounds stop the drift adding a scrollbar. */}
+    <div class="relative mt-10 h-48 overflow-hidden sm:mt-14 sm:h-56">
+      <svg
+        viewBox="0 0 96 112"
+        class="absolute top-1/2 left-1/2 h-32 -translate-1/2 sm:h-36"
+        aria-hidden="true"
+      >
+        <rect
+          x="12"
+          y="14"
+          width="72"
+          height="86"
+          rx="4"
+          fill="none"
+          class="stroke-fg-muted/45"
+          stroke-width="2"
+          stroke-dasharray="6 5"
+        ></rect>
+        <rect
+          x="34"
+          y="6"
+          width="28"
+          height="12"
+          rx="1.5"
+          transform="rotate(-6 48 12)"
+          class="fill-warn/25"
+        ></rect>
+      </svg>
+      <div
+        class="absolute top-6 left-0 motion-reduce:hidden"
+        style="animation: drift 18s linear infinite"
+      >
+        <div style="animation: bob 6s ease-in-out infinite">
+          <PrintArt scene="sea" className="h-24 w-21 sm:h-28 sm:w-24" />
+        </div>
+      </div>
+      <PrintArt
+        scene="sea"
+        className="absolute top-1/2 left-[calc(50%+5.5rem)] h-24 w-21 -translate-y-1/2 rotate-12 motion-safe:hidden"
+      />
+    </div>
+
+    <div class="shell">
+      <div class="mx-auto max-w-md text-center">
+        <p class="text-fg-muted text-sm font-medium tracking-wide uppercase">
+          404
+        </p>
+        <h1 class="mt-2 font-serif text-3xl font-medium">
+          This photo wandered off
+        </h1>
+        <p class="text-fg-muted mt-3">
+          The link may be old, or what it pointed to was moved or deleted.
+          Deleted photos wait in Recently deleted for 30 days.
+        </p>
+        <div class="mt-8 flex flex-wrap justify-center gap-3">
           <a
-            href="/trash"
-            class="border-line bg-surface rounded-lg border px-4 py-2 font-medium"
+            href="/"
+            class="bg-accent text-on-accent rounded-lg px-4 py-2 font-semibold"
           >
-            Recently deleted
+            Back to Photos
           </a>
-        )}
+          {signedIn && (
+            <a
+              href="/trash"
+              class="border-line bg-surface rounded-lg border px-4 py-2 font-medium"
+            >
+              Recently deleted
+            </a>
+          )}
+        </div>
       </div>
     </div>
   </main>

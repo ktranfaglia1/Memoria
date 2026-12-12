@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { TRASH_DAYS, derivativeUrl, type Album } from "@memoria/shared";
 import { createAlbum } from "../lib/client/albums.ts";
+import EmptyArt from "./Doodle.tsx";
 import NameDialog from "./NameDialog.tsx";
 
 /**
@@ -32,7 +33,8 @@ export default function Albums({
 
       {albums.length === 0 && (
         <div className="mt-10 text-center">
-          <p className="font-serif text-xl">No albums yet.</p>
+          <EmptyArt kind="albums" />
+          <p className="mt-4 font-serif text-xl">No albums yet.</p>
           <p className="mx-auto mt-2 max-w-xs text-sm text-fg-muted">
             Gather photos from a trip, a birthday or a season. Create one here,
             or in Photos tap Select, choose photos, then Add to album.
@@ -56,6 +58,7 @@ export default function Albums({
                         album.coverRotation,
                       )}
                       alt=""
+                      data-develop=""
                       loading="lazy"
                       className="aspect-square w-full rounded-[2px] object-cover"
                     />
