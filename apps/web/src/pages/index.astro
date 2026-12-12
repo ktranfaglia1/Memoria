@@ -1,6 +1,5 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import AppHeader from "../components/AppHeader.astro";
 import Gallery from "../components/Gallery.tsx";
 import InstallHint from "../components/InstallHint.tsx";
 import { roleOf } from "../lib/server/admin.ts";
@@ -29,27 +28,6 @@ const [span, memories, people, years, role] = await Promise.all([
   roleOf(db, user.email),
 ]);
 
-// The household is in New York; the Worker's clock is UTC.
-const hour = Number(
-  new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    hourCycle: "h23",
-    timeZone: "America/New_York",
-  }).format(new Date()),
-);
-const partOfDay =
-  hour < 5
-    ? "evening"
-    : hour < 12
-      ? "morning"
-      : hour < 17
-        ? "afternoon"
-        : "evening";
-const firstName = user.name.trim().split(/\s+/)[0];
-const greeting = firstName
-  ? `Good ${partOfDay}, ${firstName}`
-  : `Good ${partOfDay}`;
-
 const plural = (n: number, word: string) =>
   `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 const photoCount = span.count - span.videos;
@@ -67,15 +45,12 @@ const summary =
       : what;
 ---
 
-<BaseLayout>
-  <main class="mx-auto max-w-5xl px-2 py-5 sm:px-6 sm:py-6">
-    <div class="px-2 sm:px-0">
-      <AppHeader current="gallery" />
-      <InstallHint client:idle />
-      <div class="mt-7">
-        <h1 class="font-serif text-3xl font-medium sm:text-4xl">{greeting}</h1>
-        {summary && <p class="text-fg-muted mt-1 text-sm">{summary}</p>}
-      </div>
+<BaseLayout current="gallery">
+  <main class="shell pb-6">
+    <InstallHint client:idle />
+    <div class="mt-7">
+      <h1 class="font-serif text-3xl font-medium">Photos</h1>
+      {summary && <p class="text-fg-muted mt-1 text-sm">{summary}</p>}
     </div>
     <Gallery
       client:load

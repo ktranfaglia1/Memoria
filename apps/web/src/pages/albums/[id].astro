@@ -1,7 +1,6 @@
 ---
 import { PhotoId } from "@memoria/shared";
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import AppHeader from "../../components/AppHeader.astro";
 import AlbumHeader from "../../components/AlbumHeader.tsx";
 import Gallery from "../../components/Gallery.tsx";
 import { getAlbum } from "../../lib/server/albums.ts";
@@ -19,11 +18,8 @@ const [years, role] = await Promise.all([
 ]);
 ---
 
-<BaseLayout title={`${album.name} · Memoria`}>
-  <main class="mx-auto max-w-5xl px-2 py-6 sm:px-6">
-    <div class="px-2 sm:px-0">
-      <AppHeader current="albums" />
-    </div>
+<BaseLayout title={`${album.name} · Memoria`} current="albums">
+  <main class="shell pb-6">
     <AlbumHeader client:load album={album} />
     <Gallery
       client:load

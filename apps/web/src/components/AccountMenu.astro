@@ -1,6 +1,6 @@
 ---
-// The signed-in person's menu (top right): who's signed in, larger text on
-// this device, Recently deleted, and Sign out.
+// The signed-in person's menu (top right): who's signed in, Recently
+// deleted, and Sign out.
 const user = Astro.locals.user!;
 const name = user.name.trim() || user.email;
 const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
@@ -19,24 +19,6 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
       <p class="truncate font-medium">{user.name || "Signed in"}</p>
       <p class="truncate text-xs text-fg-muted">{user.email}</p>
     </div>
-    <button
-      type="button"
-      role="switch"
-      aria-checked="false"
-      data-text-size
-      class="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-canvas"
-    >
-      <span>
-        Larger text
-        <span class="block text-xs text-fg-muted">On this device</span>
-      </span>
-      <span
-        aria-hidden="true"
-        class="relative h-5 w-9 shrink-0 rounded-full bg-fg-muted/35 transition-colors in-aria-checked:bg-accent"
-      >
-        <span class="absolute top-0.5 left-0.5 size-4 rounded-full bg-surface shadow transition-transform in-aria-checked:translate-x-4"></span>
-      </span>
-    </button>
     <a
       href="/trash"
       class="flex items-center gap-2 px-4 py-2.5 hover:bg-canvas"
@@ -56,19 +38,7 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
 <script>
   import { authClient } from "../lib/client/auth.ts";
 
-  const KEY = "memoria:large-text";
-  const root = document.documentElement;
-
-  // Every copy of the switch (the header has one for phones, one for wider screens).
-  const show = () => {
-    for (const button of document.querySelectorAll("[data-text-size]")) {
-      button.setAttribute(
-        "aria-checked",
-        String(root.classList.contains("large-text")),
-      );
-    }
-  };
-
+  // The header has two copies of the menu: one for phones, one for wider screens.
   for (const menu of document.querySelectorAll<HTMLDetailsElement>(
     "[data-account-menu]",
   )) {
@@ -83,18 +53,6 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
       }
     });
 
-    const textSize = menu.querySelector<HTMLButtonElement>("[data-text-size]")!;
-    textSize.addEventListener("click", () => {
-      const on = root.classList.toggle("large-text");
-      try {
-        if (on) localStorage.setItem(KEY, "1");
-        else localStorage.removeItem(KEY);
-      } catch {
-        // Private browsing: it still applies until the page is left.
-      }
-      show();
-    });
-
     menu
       .querySelector("[data-sign-out]")!
       .addEventListener("click", async () => {
@@ -102,5 +60,4 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
         window.location.href = "/sign-in";
       });
   }
-  show();
 </script>

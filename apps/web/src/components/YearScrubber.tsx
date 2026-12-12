@@ -57,7 +57,7 @@ export default function YearScrubber({ years, current, onJump }: Props) {
 
   return (
     <div
-      className={`fixed top-1/2 right-1 z-20 -translate-y-1/2 transition-opacity duration-300 sm:pointer-events-auto sm:right-3 sm:opacity-100 ${
+      className={`fixed top-1/2 right-1 z-20 -translate-y-1/2 transition-opacity duration-300 sm:pointer-events-auto sm:right-[calc(max(0px,(100%_-_1600px)/2)_+_var(--gutter)_+_0.375rem)] sm:opacity-100 ${
         visible ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
     >
@@ -74,7 +74,7 @@ export default function YearScrubber({ years, current, onJump }: Props) {
         role="navigation"
         aria-label="Jump to a year"
         className="flex touch-none flex-col rounded-full border border-line bg-surface/90 px-1 py-2 shadow-sm backdrop-blur select-none"
-        style={{ height: `min(${years.length * 26}px, 60dvh)` }}
+        style={{ height: `min(${years.length * 1.625}rem, 60dvh)` }}
         onPointerDown={(event) => {
           if (event.pointerType === "mouse" && event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -102,7 +102,7 @@ export default function YearScrubber({ years, current, onJump }: Props) {
               onClick={(event) => {
                 if (event.detail === 0) onJump(year);
               }}
-              className={`flex min-h-0 flex-1 items-center justify-center px-1 text-[10px] leading-none tabular-nums ${
+              className={`flex min-h-0 flex-1 items-center justify-center px-1 text-[0.6875rem] leading-none tabular-nums ${
                 active ? "font-bold text-accent" : "font-medium text-fg-muted"
               }`}
             >

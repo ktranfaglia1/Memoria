@@ -1,13 +1,15 @@
 ---
 import "../styles/global.css";
+import AppHeader from "../components/AppHeader.astro";
 
 interface Props {
   title?: string;
-  /** Leave room at the bottom for the phone tab bar (pages with AppHeader). */
-  tabs?: boolean;
+  /** The app's section this page is in: shows the header and the phone tab
+      bar. Left out on pages that stand alone (sign-in, the slideshow). */
+  current?: "gallery" | "albums" | "upload" | "admin";
 }
 
-const { title = "Memoria", tabs = true } = Astro.props;
+const { title = "Memoria", current } = Astro.props;
 ---
 
 <!doctype html>
@@ -38,23 +40,18 @@ const { title = "Memoria", tabs = true } = Astro.props;
       media="(prefers-color-scheme: dark)"
     />
     <title>{title}</title>
-    <script is:inline>
-      // Larger text on this device (the "Aa" button), before the page draws.
-      try {
-        if (localStorage.getItem("memoria:large-text") === "1") {
-          document.documentElement.classList.add("large-text");
-        }
-      } catch {
-        // Storage blocked: normal size.
-      }
-    </script>
   </head>
   <body
     class:list={[
       "bg-canvas text-fg min-h-dvh font-sans antialiased pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
-      tabs && "pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:pb-0",
+      current && "pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:pb-0",
     ]}
   >
+    {current && (
+      <div class="shell pt-5 sm:pt-6">
+        <AppHeader current={current} />
+      </div>
+    )}
     <slot />
     <script>
       if ("serviceWorker" in navigator) {
