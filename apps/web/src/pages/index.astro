@@ -2,15 +2,19 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Gallery from "../components/Gallery.tsx";
 import InstallHint from "../components/InstallHint.tsx";
+import Milestone from "../components/Milestone.tsx";
+import { PhotoId } from "@memoria/shared";
 import { roleOf } from "../lib/server/admin.ts";
 import { db } from "../lib/server/db.ts";
 import {
+  galleryPhoto,
   galleryYears,
   librarySpan,
   onThisDay,
   parseUserId,
   uploaders,
 } from "../lib/server/gallery.ts";
+import { recentMilestone } from "../lib/server/milestones.ts";
 import { summaryLine } from "../lib/server/summary.ts";
 
 const user = Astro.locals.user!;
@@ -18,19 +22,24 @@ const filter = {
   favorites: Astro.url.searchParams.get("show") === "favorites",
   by: parseUserId(Astro.url.searchParams.get("by")) ?? undefined,
 };
-const [span, memories, people, years, role] = await Promise.all([
-  librarySpan(db, user.id, {
-    favorites: filter.favorites,
-    uploadedBy: filter.by,
-  }),
-  onThisDay(db, user.id),
-  uploaders(db),
-  galleryYears(db, user.id, {
-    favorites: filter.favorites,
-    uploadedBy: filter.by,
-  }),
-  roleOf(db, user.email),
-]);
+// A link straight to one photo (?photo=<id>) opens it in the viewer.
+const linked = PhotoId.safeParse(Astro.url.searchParams.get("photo"));
+const [span, memories, people, years, role, openPhoto, milestone] =
+  await Promise.all([
+    librarySpan(db, user.id, {
+      favorites: filter.favorites,
+      uploadedBy: filter.by,
+    }),
+    onThisDay(db, user.id),
+    uploaders(db),
+    galleryYears(db, user.id, {
+      favorites: filter.favorites,
+      uploadedBy: filter.by,
+    }),
+    roleOf(db, user.email),
+    linked.success ? galleryPhoto(db, user.id, linked.data) : null,
+    recentMilestone(db),
+  ]);
 
 const byName = filter.by
   ? people.find((person) => person.id === filter.by)?.name
@@ -46,7 +55,9 @@ const summary = summaryLine(
   <main class="shell pb-6">
     <InstallHint client:idle />
     <div class="mt-7">
-      <h1 class="font-serif text-3xl font-medium">Photos</h1>
+      <h1 data-shuffle class="font-serif text-3xl font-medium select-none">
+        Photos
+      </h1>
       {summary && <p class="text-fg-muted mt-1 text-sm">{summary}</p>}
     </div>
     <Gallery
@@ -56,6 +67,25 @@ const summary = summaryLine(
       people={people}
       years={years}
       isAdmin={role === "admin"}
+      openPhoto={openPhoto ?? undefined}
     />
+    {milestone && (
+      <>
+        {/* Tells the seasonal show to wait its turn. */}
+        <div data-milestone={milestone} hidden />
+        <Milestone client:only="react" mark={milestone} />
+      </>
+    )}
   </main>
 </BaseLayout>
+
+<script>
+  import { shuffleDeck, tapCounter } from "../lib/client/fun.ts";
+
+  // Tap the heading three times: the photos shuffle like a deck of cards.
+  const heading = document.querySelector("[data-shuffle]");
+  heading?.addEventListener(
+    "click",
+    tapCounter(3, 600, () => shuffleDeck()),
+  );
+</script>

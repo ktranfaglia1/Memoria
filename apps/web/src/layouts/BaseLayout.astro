@@ -1,6 +1,8 @@
 ---
 import "../styles/global.css";
 import AppHeader from "../components/AppHeader.astro";
+import Cheese from "../components/Cheese.tsx";
+import Seasonal from "../components/Seasonal.tsx";
 
 interface Props {
   title?: string;
@@ -52,6 +54,8 @@ const { title = "Memoria", current } = Astro.props;
         <AppHeader current={current} />
       </div>
     )}
+    {current && <Seasonal client:only="react" />}
+    {current && <Cheese client:only="react" />}
     <slot />
     <script>
       // Photos marked data-develop come up from sepia to colour as they

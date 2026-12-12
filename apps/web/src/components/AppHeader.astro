@@ -58,7 +58,12 @@ const links: {
      pill's words give way. Container rules measure in rem at the page's text
      size, which media queries can't. -->
 <header class="@container flex items-center justify-between gap-4">
-  <a href="/" class="flex items-center gap-2" aria-label="Memoria, Photos">
+  <a
+    href="/"
+    data-logo
+    class="flex items-center gap-2"
+    aria-label="Memoria, Photos"
+  >
     <img src="/favicon.svg" alt="" class="size-7" />
     <span class="font-serif text-2xl font-medium @max-[19rem]:sr-only sm:@max-[39rem]:sr-only">
       Memoria
