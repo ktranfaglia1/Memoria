@@ -52,12 +52,10 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
     ))}
   </div>
   <main class="relative mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 pb-16">
-    <img
-      src="/favicon.svg?v=2"
-      alt=""
-      class="size-14 rounded-[14px] shadow-sm"
-    />
-    <h1 class="mt-6 font-serif text-5xl font-medium">Memoria</h1>
+    <h1 class="flex items-center gap-3 font-serif text-5xl font-medium">
+      <img src="/mark.svg?v=1" alt="" class="size-14 shrink-0" />
+      Memoria
+    </h1>
     <p class="text-fg-muted mt-3 text-lg">
       {isDemo
         ? "A family photo library, filled here with sample photos."
