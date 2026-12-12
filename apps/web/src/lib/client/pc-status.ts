@@ -116,7 +116,7 @@ export interface PcSummary {
   short: string;
   /** A sentence's worth: "The home PC is on". */
   headline: string;
-  /** "On since 2 h ago", "Last on 3 days ago", or null if never seen. */
+  /** "On since 2hrs ago", "Last on 3 days ago", or null if never seen. */
   since: string | null;
   /** Saving is possible right now. */
   canSave: boolean;

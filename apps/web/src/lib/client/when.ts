@@ -29,7 +29,7 @@ const dayFormat = (withYear: boolean) =>
   });
 
 /**
- * How long ago, in a few characters: "just now", "12 min ago", "3 h ago",
+ * How long ago, in a few characters: "just now", "12 min ago", "3hrs ago",
  * "1 day ago", "4 days ago", then "Nov 27" (or "Nov 27, 2025").
  * The same answer on the server and in the browser for the same `now`.
  */
@@ -37,7 +37,10 @@ export function ago(time: number, now = Date.now()): string {
   const since = Math.max(0, now - time);
   if (since < 60_000) return "just now";
   if (since < HOUR) return `${Math.floor(since / 60_000)} min ago`;
-  if (since < 24 * HOUR) return `${Math.floor(since / HOUR)} h ago`;
+  if (since < 24 * HOUR) {
+    const hours = Math.floor(since / HOUR);
+    return `${hours}hr${hours === 1 ? "" : "s"} ago`;
+  }
   if (since < 2 * DAY) return "1 day ago";
   if (since < 7 * DAY) return `${Math.floor(since / DAY)} days ago`;
   const withYear =

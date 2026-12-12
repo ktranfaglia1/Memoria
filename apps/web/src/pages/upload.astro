@@ -1,24 +1,20 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import RecentlyAdded from "../components/RecentlyAdded.astro";
 import Uploader from "../components/Uploader.tsx";
-import { env } from "cloudflare:workers";
-import HomeStatus from "../components/HomeStatus.tsx";
+import { groupBatches } from "../lib/server/batches.ts";
 import { db } from "../lib/server/db.ts";
-import { homePc } from "../lib/server/home-pc.ts";
-import { librarySummary } from "../lib/server/library.ts";
+import { recentlyAdded } from "../lib/server/gallery.ts";
 
-const [summary, pc] = await Promise.all([
-  librarySummary(db),
-  // A hiccup reaching the PC's object hides its card, not the page.
-  homePc(env.HOME_PC)
-    .status()
-    .catch(() => null),
-]);
+// The home PC's state is in the header pill, so this page leaves it out.
+const recent = await recentlyAdded(db);
+const batches = groupBatches(recent.photos, { complete: recent.complete });
+const now = Date.now();
 ---
 
 <BaseLayout title="Upload · Memoria" current="upload">
-  <!-- Wide screens: the PC's status beside the uploader, not under it. -->
-  <main class="shell pb-6 [--shell-max:67rem] lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid lg:items-start lg:gap-x-10">
+  <!-- Wide screens: what was added lately sits beside the uploader. -->
+  <main class="shell pb-6 [--shell-max:72rem] lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-x-12">
     <div>
       <h1 class="mt-7 font-serif text-3xl font-medium">Add photos</h1>
       <p class="text-fg-muted mt-1 text-sm">
@@ -29,13 +25,8 @@ const [summary, pc] = await Promise.all([
       <Uploader client:load />
     </div>
 
-    {pc && (summary.inCloud > 0 || summary.onDrive > 0) && (
-      <HomeStatus
-        client:load
-        className="mt-10 lg:mt-24"
-        initial={{ ...pc, waiting: summary.inCloud }}
-        renderedAt={Date.now()}
-      />
+    {batches.length > 0 && (
+      <RecentlyAdded batches={batches} now={now} class="mt-12 lg:mt-7" />
     )}
   </main>
 </BaseLayout>
