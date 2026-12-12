@@ -26,10 +26,13 @@ const photos = (n: number) =>
 export default function PcDetails({
   status,
   renderedAt,
+  sample = false,
 }: {
   status: PcStatus;
   /** The server's clock when the page was made, for the first render. */
   renderedAt: number;
+  /** The demo's made-up PC. */
+  sample?: boolean;
 }) {
   const now = useNow(renderedAt);
   const pc = describePc(status, (time) => ago(time, now));
@@ -74,7 +77,13 @@ export default function PcDetails({
             : `${waiting === 1 ? "It's" : "They're"} safe in the cloud until the home computer saves ${waiting === 1 ? "it" : "them"}${status.online ? "" : ", next time it's on"}.`}
       </p>
 
-      {pc.canSave && (
+      {sample && (
+        <p className="mt-2 border-t border-line pt-2 text-xs text-fg-muted">
+          Simulated in the demo. The real Memoria shows the family's home PC
+          here, live.
+        </p>
+      )}
+      {pc.canSave && !sample && (
         <button
           type="button"
           onClick={() => void save()}

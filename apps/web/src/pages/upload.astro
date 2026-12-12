@@ -5,6 +5,7 @@ import Uploader from "../components/Uploader.tsx";
 import { groupBatches } from "../lib/server/batches.ts";
 import { db } from "../lib/server/db.ts";
 import { recentlyAdded } from "../lib/server/gallery.ts";
+import { isDemo } from "../lib/server/demo.ts";
 
 // The home PC's state is in the header pill, so this page leaves it out.
 const recent = await recentlyAdded(db);
@@ -22,7 +23,7 @@ const now = Date.now();
         skipped.
       </p>
 
-      <Uploader client:load />
+      <Uploader client:load demo={isDemo} />
     </div>
 
     {batches.length > 0 && (

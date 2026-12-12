@@ -6,9 +6,8 @@ const id = "abcdefghijklmnop";
 describe("demo rules", () => {
   it("removes everything that needs the home PC, uploads or an admin", () => {
     for (const path of [
-      "/admin",
       "/admin/import",
-      "/upload",
+      "/admin/demo",
       "/api/agent/live",
       "/api/agent/queue",
       "/api/pc",
@@ -30,9 +29,17 @@ describe("demo rules", () => {
       "/trash",
       "/slideshow",
       `/api/photos/${id}/original`,
+      // Shown with made-up data, or stopping before anything is sent.
+      "/admin",
+      "/upload",
     ]) {
       expect(demoRule("GET", path), path).toBe("ok");
     }
+  });
+
+  it("blocks the admin page's own forms", () => {
+    expect(demoRule("POST", "/admin")).toBe("blocked");
+    expect(demoRule("POST", "/upload")).toBe("blocked");
   });
 
   it("allows only the changes a guest can try", () => {

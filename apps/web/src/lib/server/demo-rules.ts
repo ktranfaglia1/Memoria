@@ -19,12 +19,14 @@ const DEMO_WRITES: { method: string; path: RegExp }[] = [
   { method: "POST", path: /^\/api\/client-events$/ },
 ];
 
-/** Parts of the site that need the home PC, email or an admin: gone in the demo. */
-const DEMO_GONE = [
-  /^\/admin(\/|$)/,
-  /^\/upload$/,
-  /^\/api\/(admin|agent|pc|uploads)(\/|$)/,
-];
+/**
+ * Parts of the site that need the home PC, email or an admin: gone in the
+ * demo. The Admin and Upload pages themselves stay, as a show: Admin with
+ * made-up data (demo-sample.ts), Upload stopping in the browser before
+ * anything is sent. Every API behind them is gone, and their own form posts
+ * are blocked.
+ */
+const DEMO_GONE = [/^\/admin\//, /^\/api\/(admin|agent|pc|uploads)(\/|$)/];
 
 /**
  * What the demo does with a request: "gone" (404), "blocked" (a change the
