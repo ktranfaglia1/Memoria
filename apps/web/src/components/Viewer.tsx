@@ -10,6 +10,14 @@ import type { GalleryPhoto } from "@memoria/shared";
 import { rotatePhoto } from "../lib/client/rotate.ts";
 import { restoreOriginal } from "../lib/client/restore.ts";
 import { showToast } from "../lib/client/dialogs.ts";
+import {
+  NO_ZOOM,
+  panned,
+  pinched,
+  settled,
+  type Stage,
+  type Zoom,
+} from "../lib/client/zoom.ts";
 import CommentsSheet from "./CommentsSheet.tsx";
 import Heart from "./Heart.tsx";
 
@@ -60,7 +68,12 @@ function imageUrl(photo: GalleryPhoto): string | null {
   return null;
 }
 
-/** Full-screen photo viewer: swipe or arrow keys to move, swipe down or Esc to close. */
+type Point = { x: number; y: number };
+
+/**
+ * Full-screen photo viewer: swipe or arrow keys to move, swipe down or Esc to
+ * close, pinch to zoom (then drag to look around).
+ */
 export default function Viewer({
   photos,
   index,
@@ -80,6 +93,34 @@ export default function Viewer({
   const [showInfo, setShowInfo] = useState(true);
   const start = useRef<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
+  // Fingers on the screen, and pinch to zoom (lib/client/zoom.ts).
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoomState] = useState<Zoom>(NO_ZOOM);
+  const zoomRef = useRef<Zoom>(NO_ZOOM);
+  const gesture = useRef<
+    | { kind: "pinch"; from: Zoom; start: [Point, Point] }
+    | { kind: "pan"; from: Zoom; start: Point; moved: boolean }
+    | null
+  >(null);
+  function setZoom(next: Zoom) {
+    zoomRef.current = next;
+    setZoomState(next);
+  }
+  function stage(): Stage {
+    const rect = stageRef.current!.getBoundingClientRect();
+    return {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+      width: rect.width,
+      height: rect.height,
+    };
+  }
+  /** The first two fingers down. */
+  function fingers(): [Point, Point] {
+    const [a, b] = [...pointers.current.values()];
+    return [a!, b!];
+  }
   const [commenting, setCommenting] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
   const [rotating, setRotating] = useState(false);
@@ -130,6 +171,7 @@ export default function Viewer({
     // hidden behind the blurred thumbnail.
     const img = image.current;
     setLoaded(Boolean(img?.complete && img.naturalWidth > 0));
+    setZoom(NO_ZOOM);
     setVideoFailed(false);
     setRestore({ state: "idle" });
     return () => restoring.current?.abort();
@@ -290,16 +332,72 @@ export default function Viewer({
       className="fixed inset-0 z-50 flex flex-col bg-black text-white"
       style={{ touchAction: "none" }}
       onPointerDown={(event) => {
-        start.current = { x: event.clientX, y: event.clientY };
+        const at = { x: event.clientX, y: event.clientY };
+        pointers.current.set(event.pointerId, at);
+        if (pointers.current.size === 2 && !isVideo && url) {
+          // A second finger: a pinch, never a swipe.
+          start.current = null;
+          setDrag({ x: 0, y: 0 });
+          gesture.current = {
+            kind: "pinch",
+            from: zoomRef.current,
+            start: fingers(),
+          };
+        } else if (pointers.current.size === 1) {
+          if (zoomRef.current.s > 1) {
+            gesture.current = {
+              kind: "pan",
+              from: zoomRef.current,
+              start: at,
+              moved: false,
+            };
+          } else {
+            gesture.current = null;
+            start.current = at;
+          }
+        }
       }}
       onPointerMove={(event) => {
-        if (!start.current) return;
-        setDrag({
-          x: event.clientX - start.current.x,
-          y: Math.max(0, event.clientY - start.current.y),
-        });
+        if (!pointers.current.has(event.pointerId)) return;
+        const at = { x: event.clientX, y: event.clientY };
+        pointers.current.set(event.pointerId, at);
+        const g = gesture.current;
+        if (g?.kind === "pinch" && pointers.current.size >= 2) {
+          setZoom(pinched(g.from, stage(), g.start, fingers()));
+        } else if (g?.kind === "pan") {
+          if (Math.hypot(at.x - g.start.x, at.y - g.start.y) > 8) {
+            g.moved = true;
+          }
+          setZoom(panned(g.from, stage(), g.start, at));
+        } else if (start.current) {
+          setDrag({
+            x: at.x - start.current.x,
+            y: Math.max(0, at.y - start.current.y),
+          });
+        }
       }}
       onPointerUp={(event) => {
+        pointers.current.delete(event.pointerId);
+        const g = gesture.current;
+        if (g) {
+          const left = [...pointers.current.values()][0];
+          if (left) {
+            // One finger still down after a pinch: it carries on panning.
+            gesture.current = {
+              kind: "pan",
+              from: zoomRef.current,
+              start: left,
+              moved: true,
+            };
+          } else {
+            gesture.current = null;
+            setZoom(settled(zoomRef.current));
+            if (g.kind === "pan" && !g.moved) {
+              tapped(event.clientX, event.clientY);
+            }
+          }
+          return;
+        }
         if (!start.current) return;
         const { x, y } = drag;
         start.current = null;
@@ -309,9 +407,13 @@ export default function Viewer({
         else if (x > 50) prev();
         else if (Math.abs(x) < 8 && y < 8) tapped(event.clientX, event.clientY);
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(event) => {
+        pointers.current.delete(event.pointerId);
+        if (pointers.current.size > 0) return;
         start.current = null;
+        gesture.current = null;
         setDrag({ x: 0, y: 0 });
+        setZoom(settled(zoomRef.current));
       }}
     >
       {pop && (
@@ -327,7 +429,7 @@ export default function Viewer({
           onAnimationEnd={() => setPop(null)}
         />
       )}
-      <div className="relative min-h-0 flex-1">
+      <div ref={stageRef} className="relative min-h-0 flex-1">
         {isVideo && photo.originalInCloud && !videoFailed ? (
           // Family videos come without caption files.
           // eslint-disable-next-line jsx-a11y/media-has-caption
@@ -365,7 +467,7 @@ export default function Viewer({
               className="absolute inset-0 size-full object-contain transition-opacity select-none"
               style={{
                 opacity: loaded ? 1 : 0,
-                transform: `translate(${drag.x}px, ${drag.y}px)`,
+                transform: `translate(${drag.x + zoom.x}px, ${drag.y + zoom.y}px) scale(${zoom.s})`,
               }}
             />
             {isVideo && (

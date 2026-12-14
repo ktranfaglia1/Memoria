@@ -5,17 +5,7 @@ import {
   type GalleryPhoto,
   type Slide,
 } from "@memoria/shared";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  isNotNull,
-  isNull,
-  ne,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "./db.ts";
 import type { RecentPhoto } from "./batches.ts";
 import { albumPhotos, comments, favorites, photos, users } from "./schema.ts";
@@ -115,13 +105,28 @@ export function visible() {
   return [ne(photos.status, "pending"), isNull(photos.deletedAt)];
 }
 
-/** Photos a filter keeps, as `userId` sees the library. */
+/**
+ * visible(), with a unary + on deleted_at so SQLite doesn't pick
+ * photos_sort_idx (which starts with it): for queries that find their few
+ * photos another way (by date taken, or from an album or favorites).
+ */
+function visibleByDateTaken() {
+  return [ne(photos.status, "pending"), sql`+${photos.deletedAt} IS NULL`];
+}
+
+/**
+ * Photos a filter keeps, as `userId` sees the library. An album or the
+ * viewer's favorites are usually a small part of it: there, `+deleted_at`
+ * keeps SQLite from reading every photo in photos_sort_idx, so it starts from
+ * the album's or the favorites' own rows instead.
+ */
 function filterConditions(
   userId: string,
   { albumId, favorites: onlyFavorites, uploadedBy }: GalleryFilter,
+  shown = albumId || onlyFavorites ? visibleByDateTaken() : visible(),
 ) {
   return [
-    ...visible(),
+    ...shown,
     albumId
       ? sql`${photos.id} IN (SELECT ${albumPhotos.photoId} FROM ${albumPhotos} WHERE ${albumPhotos.albumId} = ${albumId})`
       : undefined,
@@ -216,30 +221,140 @@ export async function galleryNewer(
   };
 }
 
+/** The year (UTC) a photo sorts under. */
+const sortYear = sql<number>`cast(strftime('%Y', ${sortDate} / 1000, 'unixepoch') as integer)`;
+
+/**
+ * Photos that sort under `year` (UTC). Written as a range of sortDate, not
+ * as the year of each photo, so SQLite reads only that year's photos from
+ * photos_sort_idx instead of working out the year of every one.
+ */
+export function inYear(year: number): SQL {
+  return sql`(${sortDate} >= ${Date.UTC(year, 0, 1)} AND ${sortDate} < ${Date.UTC(year + 1, 0, 1)})`;
+}
+
 /** Years that have photos under a filter, newest first, for the scrubber. */
 export async function galleryYears(
   db: Db,
   userId: string,
   filter: GalleryFilter = {},
 ): Promise<number[]> {
-  const year = sql<number>`cast(strftime('%Y', ${sortDate} / 1000, 'unixepoch') as integer)`;
   const rows = await db
-    .select({ year })
+    .select({ year: sortYear })
     .from(photos)
     .where(and(...filterConditions(userId, filter)))
-    .groupBy(year)
-    .orderBy(desc(year))
+    .groupBy(sortYear)
+    .orderBy(desc(sortYear))
     .all();
   return rows.map((row) => row.year);
+}
+
+/** What the Photos page needs to know about the whole of what it shows. */
+export interface LibraryOverview {
+  /** How many photos (and videos), and the year of the oldest. */
+  span: { count: number; videos: number; since: number | null };
+  /** Years that have photos, newest first, for the scrubber. */
+  years: number[];
+  /**
+   * How many of them arrived before `arrivedBefore` (for the milestone
+   * celebration, which counts the whole library).
+   */
+  before: number;
+}
+
+/**
+ * The Photos page's counts and years in one pass over the library (or what a
+ * filter keeps, as `userId` sees it). It reads every photo shown, so it runs
+ * once per page load, not once per number.
+ */
+export async function libraryOverview(
+  db: Db,
+  userId: string,
+  filter: GalleryFilter = {},
+  arrivedBefore = 0,
+): Promise<LibraryOverview> {
+  const arrived = sql`coalesce(${photos.uploadedAt}, ${photos.createdAt})`;
+  const rows = await db
+    .select({
+      year: sortYear,
+      count: sql<number>`count(*)`,
+      videos: sql<number>`count(*) filter (where ${photos.contentType} like 'video/%')`,
+      before: sql<number>`coalesce(sum(${arrived} < ${arrivedBefore}), 0)`,
+    })
+    .from(photos)
+    .where(and(...filterConditions(userId, filter)))
+    .groupBy(sortYear)
+    .orderBy(desc(sortYear))
+    .all();
+  const sum = (pick: (row: (typeof rows)[number]) => number) =>
+    rows.reduce((total, row) => total + pick(row), 0);
+  return {
+    span: {
+      count: sum((row) => row.count),
+      videos: sum((row) => row.videos),
+      since: rows.at(-1)?.year ?? null,
+    },
+    years: rows.map((row) => row.year),
+    before: sum((row) => row.before),
+  };
 }
 
 /** Days either side of today that still count as "this week". */
 export const ON_THIS_DAY_WINDOW = 3;
 
+/** How many earlier years "On this day" looks back through. */
+const ON_THIS_DAY_YEARS = 100;
+
+/**
+ * For "On this day": the stretch of `ON_THIS_DAY_WINDOW` days either side of
+ * today's date (UTC) in each earlier year, newest first, as [start, end)
+ * times. A window near New Year reaches into the year next to it.
+ */
+export function onThisDayRanges(
+  now: Date,
+  years = ON_THIS_DAY_YEARS,
+): [number, number][] {
+  const month = now.getUTCMonth();
+  const day = now.getUTCDate();
+  const ranges: [number, number][] = [];
+  for (let back = 1; back <= years; back++) {
+    const year = now.getUTCFullYear() - back;
+    ranges.push([
+      Date.UTC(year, month, day - ON_THIS_DAY_WINDOW),
+      Date.UTC(year, month, day + ON_THIS_DAY_WINDOW + 1),
+    ]);
+  }
+  return ranges;
+}
+
+/**
+ * Taken within the "On this day" window in an earlier year. The times are
+ * whole numbers made here, not input, so they are written into the SQL as
+ * they are: a hundred ranges would pass D1's limit of 100 bound values. The
+ * ORs are nested in halves, as D1 also refuses an expression more than 100
+ * deep (which a plain chain of them would be). SQLite looks each range up
+ * in photos_taken_idx.
+ */
+function aroundToday(now: Date): SQL {
+  const ranges = onThisDayRanges(now).map(
+    ([start, end]) =>
+      sql`(${photos.takenAt} >= ${sql.raw(String(start))} AND ${photos.takenAt} < ${sql.raw(String(end))})`,
+  );
+  const either = (terms: SQL[]): SQL => {
+    if (terms.length === 1) return terms[0]!;
+    const half = Math.ceil(terms.length / 2);
+    return sql`(${either(terms.slice(0, half))} OR ${either(terms.slice(half))})`;
+  };
+  // In a subquery of its own: in a fuller query (joins, subqueries in the
+  // columns, an ORDER BY) SQLite otherwise read every photo instead.
+  return sql`${photos.id} IN (SELECT ${photos.id} FROM ${photos} WHERE ${either(ranges)})`;
+}
+
 /**
  * Photos taken around today's date in earlier years, newest year first.
  * Dates are compared in UTC; with a few days' window either side, the time
- * zone makes no practical difference.
+ * zone makes no practical difference. Each year's few days are looked up in
+ * photos_taken_idx, rather than reading the whole library.
  */
 export async function onThisDay(
   db: Db,
@@ -247,11 +362,6 @@ export async function onThisDay(
   now: Date = new Date(),
   limit = 24,
 ): Promise<GalleryPhoto[]> {
-  const year = now.getUTCFullYear();
-  const dayOfYear = dayOfYearOf(now);
-  // Day-of-year distance, wrapping around New Year (Dec 30 is close to Jan 2).
-  const takenDay = sql<number>`cast(strftime('%j', ${photos.takenAt} / 1000, 'unixepoch') as integer)`;
-  const distance = sql<number>`min(abs(${takenDay} - ${dayOfYear}), 365 - abs(${takenDay} - ${dayOfYear}))`;
   const takenYear = sql<number>`cast(strftime('%Y', ${photos.takenAt} / 1000, 'unixepoch') as integer)`;
 
   const rows = await db
@@ -259,54 +369,12 @@ export async function onThisDay(
     .from(photos)
     .leftJoin(users, eq(users.id, photos.uploadedBy))
     .where(
-      and(
-        ...visible(),
-        isNotNull(photos.takenAt),
-        eq(photos.hasThumb, true),
-        sql`${takenYear} < ${year}`,
-        sql`${distance} <= ${ON_THIS_DAY_WINDOW}`,
-      ),
+      and(...visibleByDateTaken(), eq(photos.hasThumb, true), aroundToday(now)),
     )
     .orderBy(desc(takenYear), photos.takenAt)
     .limit(limit)
     .all();
   return rows.map(toGalleryPhoto);
-}
-
-/** 1 for January 1st, in UTC. */
-export function dayOfYearOf(date: Date): number {
-  const start = Date.UTC(date.getUTCFullYear(), 0, 1);
-  const today = Date.UTC(
-    date.getUTCFullYear(),
-    date.getUTCMonth(),
-    date.getUTCDate(),
-  );
-  return (today - start) / 86_400_000 + 1;
-}
-
-/**
- * How many photos (and videos) the library holds, and the year of the oldest:
- * all of it, or what a filter keeps as `userId` sees it.
- */
-export async function librarySpan(
-  db: Db,
-  userId?: string,
-  filter: GalleryFilter = {},
-): Promise<{ count: number; videos: number; since: number | null }> {
-  const row = await db
-    .select({
-      count: sql<number>`count(*)`,
-      videos: sql<number>`count(*) filter (where ${photos.contentType} like 'video/%')`,
-      oldest: sql<number | null>`min(${sortDate})`,
-    })
-    .from(photos)
-    .where(and(...(userId ? filterConditions(userId, filter) : visible())))
-    .get();
-  return {
-    count: row?.count ?? 0,
-    videos: row?.videos ?? 0,
-    since: row?.oldest == null ? null : new Date(row.oldest).getUTCFullYear(),
-  };
 }
 
 /** How many recent photos Upload looks at to find the latest batches. */
@@ -404,14 +472,11 @@ export async function slideshowPhotos(
   userId: string,
   {
     year,
-    onThisDay: aroundToday,
+    onThisDay: onlyAroundToday,
     ...filter
   }: GalleryFilter & { year?: number; onThisDay?: boolean },
   now: Date = new Date(),
 ): Promise<Slide[]> {
-  const sortYear = sql<number>`cast(strftime('%Y', ${sortDate} / 1000, 'unixepoch') as integer)`;
-  const takenDay = sql<number>`cast(strftime('%j', ${photos.takenAt} / 1000, 'unixepoch') as integer)`;
-  const dayOfYear = dayOfYearOf(now);
   const rows = await db
     .select({
       id: photos.id,
@@ -423,16 +488,14 @@ export async function slideshowPhotos(
     .from(photos)
     .where(
       and(
-        ...filterConditions(userId, filter),
+        ...filterConditions(
+          userId,
+          filter,
+          onlyAroundToday ? visibleByDateTaken() : undefined,
+        ),
         eq(photos.hasPreview, true),
-        year === undefined ? undefined : sql`${sortYear} = ${year}`,
-        aroundToday
-          ? and(
-              isNotNull(photos.takenAt),
-              sql`cast(strftime('%Y', ${photos.takenAt} / 1000, 'unixepoch') as integer) < ${now.getUTCFullYear()}`,
-              sql`min(abs(${takenDay} - ${dayOfYear}), 365 - abs(${takenDay} - ${dayOfYear})) <= ${ON_THIS_DAY_WINDOW}`,
-            )
-          : undefined,
+        year === undefined ? undefined : inYear(year),
+        onlyAroundToday ? aroundToday(now) : undefined,
       ),
     )
     .orderBy(asc(sortDate), asc(photos.id))

@@ -7,6 +7,7 @@ import {
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
 
 const ms = (name: string) => integer(name, { mode: "timestamp_ms" });
 
@@ -133,7 +134,21 @@ export const photos = sqliteTable(
   },
   (t) => [
     index("photos_status_idx").on(t.status, t.uploadedAt),
-    index("photos_deleted_idx").on(t.deletedAt),
+    // Gallery order (see sortDate in gallery.ts), for the photos people browse.
+    index("photos_sort_idx").on(
+      t.deletedAt,
+      sql`coalesce(${t.takenAt}, ${t.uploadedAt}, ${t.createdAt})`,
+      t.id,
+    ),
+    index("photos_taken_idx").on(t.takenAt),
+    index("photos_uploaded_by_idx").on(t.uploadedBy),
+    // Upload's "Recently added" (see recentlyAdded in gallery.ts).
+    index("photos_added_idx").on(
+      t.deletedAt,
+      sql`coalesce(${t.uploadedAt}, ${t.createdAt})`,
+      t.id,
+    ),
+    index("photos_in_cloud_idx").on(t.originalInCloud),
   ],
 );
 

@@ -25,10 +25,15 @@ export async function recordClientEvents(
     occurredAt: Math.min(at, now),
     receivedAt: now,
   }));
+  // D1 allows at most 100 bound values in one statement: 8 per row.
+  const inserts = [];
+  for (let i = 0; i < rows.length; i += 10) {
+    inserts.push(db.insert(clientEvents).values(rows.slice(i, i + 10)));
+  }
   await db.batch([
-    db.insert(clientEvents).values(rows),
     db
       .delete(clientEvents)
       .where(lt(clientEvents.receivedAt, now - CLIENT_EVENT_TTL_MS)),
+    ...inserts,
   ]);
 }

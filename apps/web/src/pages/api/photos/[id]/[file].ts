@@ -8,6 +8,7 @@ import {
   inboxKey,
 } from "@memoria/shared";
 import { eq } from "drizzle-orm";
+import { roleOf } from "../../../../lib/server/admin.ts";
 import { db } from "../../../../lib/server/db.ts";
 import { json, jsonError } from "../../../../lib/server/http.ts";
 import { parseRange } from "../../../../lib/server/range.ts";
@@ -95,18 +96,39 @@ export const GET: APIRoute = async ({ params, request, url }) => {
   return new Response(object.body, { headers });
 };
 
-export const PUT: APIRoute = async ({ params, request, url }) => {
+/** Anyone may replace a just-added photo's images (two people sent it at once). */
+const JUST_ADDED_MS = 60 * 60 * 1000;
+
+export const PUT: APIRoute = async ({ params, request, url, locals }) => {
   const id = PhotoId.safeParse(params.id);
   const kind = DerivativeKind.safeParse(params.file);
   if (!id.success || !kind.success) return jsonError(404, "Not found.");
 
   const photo = await db
-    .select({ status: photos.status })
+    .select({
+      status: photos.status,
+      uploadedBy: photos.uploadedBy,
+      uploadedAt: photos.uploadedAt,
+      hasThumb: photos.hasThumb,
+      hasPreview: photos.hasPreview,
+    })
     .from(photos)
     .where(eq(photos.id, id.data))
     .get();
   if (!photo || photo.status === "pending") {
     return jsonError(404, "Unknown photo.");
+  }
+  // A missing image anyone may make. Replacing one (turning the photo) is
+  // for whoever added it, or an admin, as in rotation.ts.
+  const user = locals.user!;
+  const exists = kind.data === "thumb" ? photo.hasThumb : photo.hasPreview;
+  if (
+    exists &&
+    photo.uploadedBy !== user.id &&
+    (photo.uploadedAt ?? 0) < Date.now() - JUST_ADDED_MS &&
+    (await roleOf(db, user.email)) !== "admin"
+  ) {
+    return jsonError(403, "Only whoever added it, or an admin, can change it.");
   }
 
   const length = Number(request.headers.get("content-length"));
