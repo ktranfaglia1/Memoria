@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
-import { sortDate, visible } from "./gallery.ts";
+import { inYear as dated, sortDate, visible } from "./gallery.ts";
 import { favorites, photos, users } from "./schema.ts";
 
 /** The first two weeks of January look back on the year just ended. */
@@ -11,16 +11,15 @@ export const REVIEW_DAYS = 14;
  * `year` with photos, or `year` itself if there are none before it.
  */
 export async function latestReviewYear(db: Db, year: number): Promise<number> {
+  // The newest photo dated before `year`, found in photos_sort_idx.
   const row = await db
-    .select({
-      year: sql<
-        number | null
-      >`max(cast(strftime('%Y', ${sortDate} / 1000, 'unixepoch') AS integer))`,
-    })
+    .select({ date: sortDate })
     .from(photos)
     .where(and(...visible(), sql`${sortDate} < ${Date.UTC(year, 0, 1)}`))
+    .orderBy(desc(sortDate))
+    .limit(1)
     .get();
-  return row?.year ?? year;
+  return row ? new Date(row.date).getUTCFullYear() : year;
 }
 
 /** The year to look back on, on this (New York) date: last year, Jan 1–14. */
@@ -53,7 +52,6 @@ export interface YearReview {
   mostLoved: (ReviewPhoto & { hearts: number }) | null;
 }
 
-const yearOf = sql<number>`cast(strftime('%Y', ${sortDate} / 1000, 'unixepoch') as integer)`;
 const hearts = sql<number>`(SELECT count(*) FROM ${favorites} WHERE ${favorites.photoId} = ${photos.id})`;
 
 /** A look back at everything in the library dated `year`, as `userId` sees it. */
@@ -62,7 +60,7 @@ export async function yearReview(
   userId: string,
   year: number,
 ): Promise<YearReview> {
-  const inYear = (y: number) => and(...visible(), sql`${yearOf} = ${y}`);
+  const inYear = (y: number) => and(...visible(), dated(y));
   const isVideo = sql<number>`${photos.contentType} LIKE 'video/%'`;
   const month = sql<number>`cast(strftime('%m', ${sortDate} / 1000, 'unixepoch') as integer)`;
   const mine = sql<number>`exists (SELECT 1 FROM ${favorites} WHERE ${favorites.userId} = ${userId} AND ${favorites.photoId} = ${photos.id})`;

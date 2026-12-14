@@ -219,6 +219,15 @@ export async function galleryNewer(
 /** The year (UTC) a photo sorts under. */
 const sortYear = sql<number>`cast(strftime('%Y', ${sortDate} / 1000, 'unixepoch') as integer)`;
 
+/**
+ * Photos that sort under `year` (UTC). Written as a range of sortDate, not
+ * as the year of each photo, so SQLite reads only that year's photos from
+ * photos_sort_idx instead of working out the year of every one.
+ */
+export function inYear(year: number): SQL {
+  return sql`(${sortDate} >= ${Date.UTC(year, 0, 1)} AND ${sortDate} < ${Date.UTC(year + 1, 0, 1)})`;
+}
+
 /** Years that have photos under a filter, newest first, for the scrubber. */
 export async function galleryYears(
   db: Db,
@@ -478,7 +487,7 @@ export async function slideshowPhotos(
           onlyAroundToday ? visibleByDateTaken() : visible(),
         ),
         eq(photos.hasPreview, true),
-        year === undefined ? undefined : sql`${sortYear} = ${year}`,
+        year === undefined ? undefined : inYear(year),
         onlyAroundToday ? aroundToday(now) : undefined,
       ),
     )
