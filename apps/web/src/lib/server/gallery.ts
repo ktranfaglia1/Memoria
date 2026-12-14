@@ -107,18 +107,23 @@ export function visible() {
 
 /**
  * visible(), with a unary + on deleted_at so SQLite doesn't pick
- * photos_sort_idx (which starts with it): for queries that look photos up
- * by date taken in photos_taken_idx instead.
+ * photos_sort_idx (which starts with it): for queries that find their few
+ * photos another way (by date taken, or from an album or favorites).
  */
 function visibleByDateTaken() {
   return [ne(photos.status, "pending"), sql`+${photos.deletedAt} IS NULL`];
 }
 
-/** Photos a filter keeps, as `userId` sees the library. */
+/**
+ * Photos a filter keeps, as `userId` sees the library. An album or the
+ * viewer's favorites are usually a small part of it: there, `+deleted_at`
+ * keeps SQLite from reading every photo in photos_sort_idx, so it starts from
+ * the album's or the favorites' own rows instead.
+ */
 function filterConditions(
   userId: string,
   { albumId, favorites: onlyFavorites, uploadedBy }: GalleryFilter,
-  shown = visible(),
+  shown = albumId || onlyFavorites ? visibleByDateTaken() : visible(),
 ) {
   return [
     ...shown,
@@ -327,8 +332,8 @@ export function onThisDayRanges(
  * whole numbers made here, not input, so they are written into the SQL as
  * they are: a hundred ranges would pass D1's limit of 100 bound values. The
  * ORs are nested in halves, as D1 also refuses an expression more than 100
- * deep (which a plain chain of them would be); SQLite still looks each range
- * up in photos_taken_idx.
+ * deep (which a plain chain of them would be). SQLite looks each range up
+ * in photos_taken_idx.
  */
 function aroundToday(now: Date): SQL {
   const ranges = onThisDayRanges(now).map(
@@ -340,7 +345,9 @@ function aroundToday(now: Date): SQL {
     const half = Math.ceil(terms.length / 2);
     return sql`(${either(terms.slice(0, half))} OR ${either(terms.slice(half))})`;
   };
-  return either(ranges);
+  // In a subquery of its own: in a fuller query (joins, subqueries in the
+  // columns, an ORDER BY) SQLite otherwise read every photo instead.
+  return sql`${photos.id} IN (SELECT ${photos.id} FROM ${photos} WHERE ${either(ranges)})`;
 }
 
 /**
@@ -484,7 +491,7 @@ export async function slideshowPhotos(
         ...filterConditions(
           userId,
           filter,
-          onlyAroundToday ? visibleByDateTaken() : visible(),
+          onlyAroundToday ? visibleByDateTaken() : undefined,
         ),
         eq(photos.hasPreview, true),
         year === undefined ? undefined : inYear(year),

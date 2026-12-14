@@ -142,6 +142,13 @@ export const photos = sqliteTable(
     ),
     index("photos_taken_idx").on(t.takenAt),
     index("photos_uploaded_by_idx").on(t.uploadedBy),
+    // Upload's "Recently added" (see recentlyAdded in gallery.ts).
+    index("photos_added_idx").on(
+      t.deletedAt,
+      sql`coalesce(${t.uploadedAt}, ${t.createdAt})`,
+      t.id,
+    ),
+    index("photos_in_cloud_idx").on(t.originalInCloud),
   ],
 );
 

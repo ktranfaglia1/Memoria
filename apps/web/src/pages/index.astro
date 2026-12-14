@@ -21,11 +21,7 @@ import {
   parseUserId,
   uploaders,
 } from "../lib/server/gallery.ts";
-import {
-  MILESTONE_FRESH_MS,
-  crossedSince,
-  recentMilestone,
-} from "../lib/server/milestones.ts";
+import { MILESTONE_FRESH_MS, crossedSince } from "../lib/server/milestones.ts";
 import { summaryLine } from "../lib/server/summary.ts";
 
 const user = Astro.locals.user!;
@@ -38,20 +34,16 @@ const linked = PhotoId.safeParse(Astro.url.searchParams.get("photo"));
 const shown = { favorites: filter.favorites, uploadedBy: filter.by };
 const filtered = filter.favorites || filter.by !== undefined;
 const now = Date.now();
-const [overview, memories, people, role, openPhoto, filteredMilestone] =
-  await Promise.all([
-    libraryOverview(db, user.id, shown, now - MILESTONE_FRESH_MS),
-    onThisDay(db, user.id),
-    uploaders(db),
-    roleOf(db, user.email),
-    linked.success ? galleryPhoto(db, user.id, linked.data) : null,
-    // Unfiltered, the overview already counted the whole library.
-    filtered ? recentMilestone(db, now) : null,
-  ]);
+const [overview, memories, people, role, openPhoto] = await Promise.all([
+  libraryOverview(db, user.id, shown, now - MILESTONE_FRESH_MS),
+  onThisDay(db, user.id),
+  uploaders(db),
+  roleOf(db, user.email),
+  linked.success ? galleryPhoto(db, user.id, linked.data) : null,
+]);
 const { span, years } = overview;
-const milestone = filtered
-  ? filteredMilestone
-  : crossedSince(span.count, overview.before);
+// Celebrated on the whole library only: a filtered view's count isn't it.
+const milestone = filtered ? null : crossedSince(span.count, overview.before);
 
 const byName = filter.by
   ? people.find((person) => person.id === filter.by)?.name
