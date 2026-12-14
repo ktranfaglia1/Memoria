@@ -16,13 +16,16 @@ import { roleOf } from "../lib/server/admin.ts";
 import { db } from "../lib/server/db.ts";
 import {
   galleryPhoto,
-  galleryYears,
-  librarySpan,
+  libraryOverview,
   onThisDay,
   parseUserId,
   uploaders,
 } from "../lib/server/gallery.ts";
-import { recentMilestone } from "../lib/server/milestones.ts";
+import {
+  MILESTONE_FRESH_MS,
+  crossedSince,
+  recentMilestone,
+} from "../lib/server/milestones.ts";
 import { summaryLine } from "../lib/server/summary.ts";
 
 const user = Astro.locals.user!;
@@ -32,22 +35,23 @@ const filter = {
 };
 // A link straight to one photo (?photo=<id>) opens it in the viewer.
 const linked = PhotoId.safeParse(Astro.url.searchParams.get("photo"));
-const [span, memories, people, years, role, openPhoto, milestone] =
+const shown = { favorites: filter.favorites, uploadedBy: filter.by };
+const filtered = filter.favorites || filter.by !== undefined;
+const now = Date.now();
+const [overview, memories, people, role, openPhoto, filteredMilestone] =
   await Promise.all([
-    librarySpan(db, user.id, {
-      favorites: filter.favorites,
-      uploadedBy: filter.by,
-    }),
+    libraryOverview(db, user.id, shown, now - MILESTONE_FRESH_MS),
     onThisDay(db, user.id),
     uploaders(db),
-    galleryYears(db, user.id, {
-      favorites: filter.favorites,
-      uploadedBy: filter.by,
-    }),
     roleOf(db, user.email),
     linked.success ? galleryPhoto(db, user.id, linked.data) : null,
-    recentMilestone(db),
+    // Unfiltered, the overview already counted the whole library.
+    filtered ? recentMilestone(db, now) : null,
   ]);
+const { span, years } = overview;
+const milestone = filtered
+  ? filteredMilestone
+  : crossedSince(span.count, overview.before);
 
 const byName = filter.by
   ? people.find((person) => person.id === filter.by)?.name

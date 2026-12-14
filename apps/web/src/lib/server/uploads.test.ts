@@ -1,6 +1,6 @@
 import type { UploadFile } from "@memoria/shared";
 import { describe, expect, it } from "vitest";
-import { planUploads } from "./uploads.ts";
+import { planUploads, trashedDuplicates } from "./uploads.ts";
 
 const file = (n: number, size = 1000): UploadFile => ({
   clientId: `c${n}`,
@@ -58,6 +58,30 @@ describe("planUploads", () => {
       "upload",
       "inbox_full",
       "upload",
+    ]);
+  });
+});
+
+describe("trashedDuplicates", () => {
+  it("brings back photos in Recently deleted that are uploaded again", () => {
+    const existing = [
+      {
+        id: "kept",
+        sha256: file(1).sha256,
+        status: "on_drive",
+        deletedAt: null,
+      },
+      {
+        id: "binned",
+        sha256: file(2).sha256,
+        status: "on_drive",
+        deletedAt: 5,
+      },
+      { id: "half", sha256: file(3).sha256, status: "pending", deletedAt: 5 },
+      { id: "other", sha256: file(4).sha256, status: "in_cloud", deletedAt: 5 },
+    ];
+    expect(trashedDuplicates([file(1), file(2), file(3)], existing)).toEqual([
+      "binned",
     ]);
   });
 });

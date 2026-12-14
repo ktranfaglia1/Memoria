@@ -144,6 +144,17 @@ select:not([multiple], [size]) {
   background-size: 1em;
 }
 
+/* iPhone Safari zooms the page into a text field smaller than 16px when it
+   is tapped, and stays zoomed after. On touch screens no field is smaller.
+   (Outside the layers, so it wins over text-xs and text-sm.) */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
+
 /* One focus ring for keyboard users, on every link, button and field.
    (In the base layer, so a component can still restyle its own.) */
 @layer base {

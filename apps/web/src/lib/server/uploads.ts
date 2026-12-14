@@ -9,6 +9,20 @@ import { and, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
 import { photos } from "./schema.ts";
 
+/**
+ * D1 allows at most 100 bound values in one statement, and a batch can name
+ * up to 200 files, so lookups by hash or id go 50 at a time.
+ */
+const CHUNK = 50;
+
+function chunks<T>(items: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += CHUNK) {
+    out.push(items.slice(i, i + CHUNK));
+  }
+  return out;
+}
+
 /** An upload that never finished stops counting toward the cap after this long. */
 export const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -49,7 +63,8 @@ export async function clearStalePending(
         lt(photos.createdAt, now - PENDING_TTL_MS),
       ),
     )
-    .limit(100)
+    // With the status below, one statement's worth of bound values.
+    .limit(CHUNK)
     .all();
   if (stale.length === 0) return 0;
 
@@ -72,7 +87,33 @@ export async function clearStalePending(
   return ids.length;
 }
 
-type ExistingPhoto = { id: string; sha256: string; status: string };
+type ExistingPhoto = {
+  id: string;
+  sha256: string;
+  status: string;
+  /** In Recently deleted since then. */
+  deletedAt?: number | null;
+};
+
+/**
+ * Photos in Recently deleted that someone is uploading again: they come back,
+ * so "Already in library" is true. (Otherwise the file would be skipped as a
+ * duplicate and stay hidden, then be removed for good.)
+ */
+export function trashedDuplicates(
+  files: UploadFile[],
+  existing: ExistingPhoto[],
+): string[] {
+  const wanted = new Set(files.map((file) => file.sha256));
+  return existing
+    .filter(
+      (row) =>
+        wanted.has(row.sha256) &&
+        row.status !== "pending" &&
+        row.deletedAt != null,
+    )
+    .map((row) => row.id);
+}
 
 /**
  * Decides what happens to each file, without touching the database. Pure, so
@@ -127,19 +168,37 @@ export async function createUploads(
   files: UploadFile[],
 ): Promise<UploadSlot[]> {
   const shas = [...new Set(files.map((f) => f.sha256))];
-  const findExisting = () =>
-    db
-      .select({ id: photos.id, sha256: photos.sha256, status: photos.status })
-      .from(photos)
-      .where(inArray(photos.sha256, shas))
-      .all();
+  const findExisting = async () =>
+    (
+      await Promise.all(
+        chunks(shas).map((group) =>
+          db
+            .select({
+              id: photos.id,
+              sha256: photos.sha256,
+              status: photos.status,
+              deletedAt: photos.deletedAt,
+            })
+            .from(photos)
+            .where(inArray(photos.sha256, group))
+            .all(),
+        ),
+      )
+    ).flat();
 
   const now = Date.now();
+  const existing = await findExisting();
   const { slots, newRows } = planUploads(
     files,
-    await findExisting(),
+    existing,
     await inboxBytes(db, now),
   );
+  for (const group of chunks(trashedDuplicates(files, existing))) {
+    await db
+      .update(photos)
+      .set({ deletedAt: null, deletedBy: null })
+      .where(inArray(photos.id, group));
+  }
   if (newRows.length === 0) return slots;
 
   const inserts = newRows.map((file) =>
