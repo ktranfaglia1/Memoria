@@ -25,7 +25,7 @@ export const users = sqliteTable("users", {
   isAnonymous: integer("is_anonymous", { mode: "boolean" })
     .notNull()
     .default(false),
-  /** Light or dark, from the account menu; null is the default, dark. */
+  /** Light or dark, from the account menu; null follows the device. */
   theme: text("theme", { enum: ["light", "dark"] }),
 });
 

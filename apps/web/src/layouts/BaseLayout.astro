@@ -6,11 +6,7 @@ import DemoBanner from "../components/DemoBanner.astro";
 import Seasonal from "../components/Seasonal.tsx";
 import { isDemo } from "../lib/server/demo.ts";
 import { db } from "../lib/server/db.ts";
-import {
-  DEFAULT_THEME,
-  savedTheme,
-  type Theme,
-} from "../lib/server/preferences.ts";
+import { savedTheme, type Theme } from "../lib/server/preferences.ts";
 
 interface Props {
   title?: string;
@@ -21,13 +17,13 @@ interface Props {
 
 const { title = "Memoria", current } = Astro.props;
 
-// Dark unless light was chosen in Memoria. A family member's choice is saved
-// to their account; a guest's (the demo) or a signed-out visitor's lives on
-// their device, applied by the script below.
+// The device's own setting until light or dark is chosen in Memoria. A family
+// member's choice is saved to their account; a guest's (the demo) or a
+// signed-out visitor's lives on their device. With no choice in the account
+// (null), the script below sets the page's theme.
 const user = Astro.locals.user;
 const fromAccount = Boolean(user && !isDemo);
-const theme: Theme =
-  (fromAccount ? await savedTheme(db, user!.id) : null) ?? DEFAULT_THEME;
+const theme = fromAccount ? await savedTheme(db, user!.id) : null;
 const THEME_COLOR: Record<Theme, string> = {
   light: "#f6f1e8",
   dark: "#191512",
@@ -37,7 +33,7 @@ const THEME_COLOR: Record<Theme, string> = {
 <!doctype html>
 <html
   lang="en"
-  data-theme={theme}
+  data-theme={theme ?? undefined}
   data-theme-account={fromAccount ? "" : undefined}
 >
   <head>
@@ -47,7 +43,7 @@ const THEME_COLOR: Record<Theme, string> = {
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="color-scheme" content={theme} />
+    <meta name="color-scheme" content={theme ?? "light dark"} />
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <!-- Installable as a home-screen app (iPhone: Share → Add to Home Screen). -->
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -55,18 +51,24 @@ const THEME_COLOR: Record<Theme, string> = {
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Memoria" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="theme-color" content={THEME_COLOR[theme]} />
-    <!-- Light or dark before anything draws (see lib/client/theme.ts).
+    <meta name="theme-color" content={THEME_COLOR[theme ?? "light"]} />
+    <!-- Light or dark before anything draws (see lib/client/theme.ts): the
+         choice made in Memoria, else the device's own setting, followed live.
          Family members: the server rendered their account's choice above;
-         it's copied to this device for the sign-in and offline pages.
-         Guests and signed-out pages: this device's choice. Dark unless
-         light was chosen in Memoria; the device's own setting is ignored.
+         it's copied to this device for the sign-in and offline pages, and
+         any leftover copy is dropped when the account has none.
+         Guests and signed-out pages: this device's choice.
          Keep in step with theme.ts and public/offline.html. -->
     <script is:inline>
       (() => {
         const KEY = "memoria:theme";
         const root = document.documentElement;
-        const apply = (theme) => {
+        const system = matchMedia("(prefers-color-scheme: dark)");
+        const valid = (theme) =>
+          theme === "light" || theme === "dark" ? theme : null;
+        let choice = null;
+        const show = () => {
+          const theme = choice ?? (system.matches ? "dark" : "light");
           root.dataset.theme = theme;
           document
             .querySelector('meta[name="theme-color"]')
@@ -81,26 +83,29 @@ const THEME_COLOR: Record<Theme, string> = {
             new CustomEvent("memoria:theme", { detail: theme }),
           );
         };
-        const stored = () => {
-          try {
-            return localStorage.getItem(KEY) === "light" ? "light" : "dark";
-          } catch {
-            return "dark";
+        try {
+          if ("themeAccount" in root.dataset) {
+            choice = valid(root.dataset.theme);
+            if (choice) localStorage.setItem(KEY, choice);
+            else localStorage.removeItem(KEY);
+          } else {
+            choice = valid(localStorage.getItem(KEY));
           }
-        };
-        if ("themeAccount" in root.dataset) {
-          try {
-            localStorage.setItem(KEY, root.dataset.theme);
-          } catch {
-            // No storage: the account still has it.
-          }
-        } else if (stored() !== root.dataset.theme) {
-          apply(stored());
+        } catch {
+          // No storage: the account (if any) still has it.
         }
-        window.memoriaApplyTheme = apply;
+        show();
+        window.memoriaApplyTheme = (theme) => {
+          choice = theme;
+          show();
+        };
+        // The device switched, perhaps at sunset.
+        system.addEventListener("change", show);
         // Changed in another tab.
         window.addEventListener("storage", (event) => {
-          if (event.key === KEY) apply(stored());
+          if (event.key !== KEY) return;
+          choice = valid(event.newValue);
+          show();
         });
       })();
     </script>

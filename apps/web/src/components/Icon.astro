@@ -1,0 +1,46 @@
+---
+// Small line icons for the admin page and the account menu: 24×24, drawn in
+// the current text colour. Always beside a word, so hidden from screen readers.
+const icons = {
+  // The same house as the header's home-PC pill.
+  home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v8.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V10"/><rect x="10" y="12" width="4" height="4" rx="0.5"/>',
+  // An external drive.
+  drive:
+    '<path d="M6.5 5h11l3 8.5v4a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-4z"/><path d="M3.5 13.5h17M16.5 16.3h.01M13.5 16.3h.01"/>',
+  cloud:
+    '<path d="M7.5 18.5a4 4 0 0 1-.6-7.95 5.5 5.5 0 0 1 10.6-.55 4.25 4.25 0 0 1-.75 8.5z"/>',
+  warning: '<path d="M12 4.5 3.5 19h17z"/><path d="M12 10.5v4M12 16.75v.01"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+  people:
+    '<circle cx="9" cy="8.5" r="3.25"/><path d="M3 19a6 6 0 0 1 12 0M15.5 5.6a3.25 3.25 0 0 1 0 5.8M17.5 13.7A6 6 0 0 1 21 19"/>',
+  globe:
+    '<circle cx="12" cy="12" r="8.25"/><path d="M3.75 12h16.5M12 3.75c2.2 2.3 3.3 5 3.3 8.25s-1.1 5.95-3.3 8.25c-2.2-2.3-3.3-5-3.3-8.25s1.1-5.95 3.3-8.25z"/>',
+  mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7.5 8 6 8-6"/>',
+  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  eye: '<path d="M2.75 12S6 5.75 12 5.75 21.25 12 21.25 12 18 18.25 12 18.25 2.75 12 2.75 12z"/><circle cx="12" cy="12" r="2.75"/>',
+  // The same bin as Recently deleted on the Albums page.
+  trash:
+    '<path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7"/>',
+  signOut:
+    '<path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10M15.5 8l4 4-4 4M19.5 12H10"/>',
+};
+export type IconName = keyof typeof icons;
+
+interface Props {
+  name: IconName;
+  class?: string;
+}
+const { name, class: className = "size-5" } = Astro.props;
+---
+
+<svg
+  viewBox="0 0 24 24"
+  class:list={["shrink-0", className]}
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.7"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+  set:html={icons[name]}
+/>

@@ -96,8 +96,8 @@ html {
 }
 
 /* Dark mode: html[data-theme] is set before the page draws, by the script at
-   the top of BaseLayout, from the setting in the account menu (Auto, Light
-   or Dark; Auto follows the device). */
+   the top of BaseLayout: the choice made in the account menu, or else the
+   device's own setting. */
 :root[data-theme="dark"] {
   --color-canvas: #191512;
   --color-surface: #231e1a;
