@@ -1,6 +1,6 @@
 /**
- * Light or dark: dark unless light is chosen in Memoria (the account menu's
- * Dark mode switch); the device's own setting is ignored. A family member's
+ * Light or dark: the device's own setting until one is chosen in Memoria (the
+ * account menu's sun or moon button), then that choice. A family member's
  * choice is saved to their account (PUT /api/me/theme) and rendered by the
  * server on every page; a demo guest's stays on their device. Either way it
  * is also kept in localStorage, which the sign-in and offline pages read.

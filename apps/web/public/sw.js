@@ -2,7 +2,7 @@
 // pages or API responses (those stay private and fresh). It only shows an
 // offline page when a page can't load, and makes the site installable.
 // Bump the version whenever offline.html changes, so installed apps fetch it again.
-const CACHE = "memoria-offline-v2";
+const CACHE = "memoria-offline-v3";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {

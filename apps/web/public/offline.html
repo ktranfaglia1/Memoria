@@ -5,18 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark light" />
     <title>Offline · Memoria</title>
-    <!-- Light or dark as the app is set (Appearance in the account menu),
-         like BaseLayout's script. -->
+    <!-- Light or dark as chosen in the account menu, else as the device is
+         set, like BaseLayout's script. -->
     <script>
-      // Dark unless light was chosen in Memoria (BaseLayout keeps this copy).
       (() => {
-        let light = false;
+        let theme = null;
         try {
-          light = localStorage.getItem("memoria:theme") === "light";
+          // BaseLayout keeps this copy of the choice.
+          theme = localStorage.getItem("memoria:theme");
         } catch {
-          // No storage: dark.
+          // No storage: follow the device.
         }
-        document.documentElement.dataset.theme = light ? "light" : "dark";
+        if (theme !== "light" && theme !== "dark") {
+          theme = matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        }
+        document.documentElement.dataset.theme = theme;
       })();
     </script>
     <style>

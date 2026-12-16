@@ -3,10 +3,9 @@ import { z } from "zod";
 import type { Db } from "./db.ts";
 import { users } from "./schema.ts";
 
-/** Light or dark. Dark unless the person chose light in the account menu. */
+/** Light or dark, once chosen in the account menu; until then, the device's. */
 export const Theme = z.enum(["light", "dark"]);
 export type Theme = z.infer<typeof Theme>;
-export const DEFAULT_THEME: Theme = "dark";
 
 /** The theme saved to this account, or null if they never chose one. */
 export async function savedTheme(

@@ -1,7 +1,8 @@
 ---
-// The signed-in person's menu (top right): who's signed in, Recently
-// deleted, light or dark, the seasonal show, and Sign out. Demo visitors are guests with a
-// made-up address.
+// The signed-in person's menu (top right): who's signed in, light or dark,
+// Recently deleted, the seasonal show, and Sign out. Demo visitors are guests
+// with a made-up address.
+import Icon from "./Icon.astro";
 import { isDemo } from "../lib/server/demo.ts";
 import { SEASON_NAMES, SEASONS } from "../lib/client/season.ts";
 
@@ -25,36 +26,48 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
     <span aria-hidden="true">{initial}</span>
   </summary>
   <div class="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-line bg-surface py-1 text-sm text-fg shadow-lg">
-    <div class="border-b border-line px-4 py-3">
-      <p class="truncate font-medium">{user.name || "Signed in"}</p>
-      <p class="truncate text-xs text-fg-muted">
-        {isDemo ? "Visiting the demo" : user.email}
-      </p>
+    <div class="flex items-center gap-2 border-b border-line py-3 pr-2.5 pl-4">
+      <div class="min-w-0 flex-1">
+        <p class="truncate font-medium">{user.name || "Signed in"}</p>
+        <p class="truncate text-xs text-fg-muted">
+          {isDemo ? "Visiting the demo" : user.email}
+        </p>
+      </div>
+      <!-- Shows what a click switches to: the sun on a dark page, the moon
+           on a light one. The script below keeps its words in step. -->
+      <button
+        type="button"
+        data-theme-button
+        aria-label="Switch between light and dark mode"
+        class="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-muted hover:bg-accent-soft hover:text-fg"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          class="size-5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <g class="[[data-theme=dark]_&]:hidden">
+            <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />
+          </g>
+          <g class="hidden [[data-theme=dark]_&]:inline">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+          </g>
+        </svg>
+      </button>
     </div>
     <a
       href="/trash"
       class="flex items-center gap-2 px-4 py-2.5 hover:bg-canvas"
     >
+      <Icon name="trash" class="size-5 text-fg-muted" />
       Recently deleted
     </a>
-    <div class="border-t border-line px-4 pt-2.5 pb-3">
-      <p class="text-xs font-semibold tracking-wide text-fg-muted uppercase">
-        Appearance
-      </p>
-      <label class="mt-1 grid cursor-pointer grid-cols-[1fr_auto] items-center gap-x-3 py-1">
-        <span>Dark mode</span>
-        <input
-          type="checkbox"
-          role="switch"
-          data-theme-dark
-          checked
-          class="relative row-span-2 h-5 w-9 shrink-0 cursor-pointer appearance-none disabled:cursor-default disabled:opacity-50 rounded-full bg-line transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-surface before:shadow-sm before:transition-transform checked:bg-accent checked:before:translate-x-4"
-        />
-        <span class="text-xs text-fg-muted">
-          {isDemo ? "Kept on this device" : "Saved to your account"}
-        </span>
-      </label>
-    </div>
     <div class="border-t border-line px-4 pt-2.5 pb-3" data-season>
       <p class="text-xs font-semibold tracking-wide text-fg-muted uppercase">
         Seasonal show
@@ -112,8 +125,9 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
     <button
       type="button"
       data-sign-out
-      class="w-full border-t border-line px-4 py-2.5 text-left hover:bg-canvas"
+      class="flex w-full items-center gap-2 border-t border-line px-4 py-2.5 text-left hover:bg-canvas"
     >
+      <Icon name="signOut" class="size-5 text-fg-muted" />
       {isDemo ? "Leave the demo" : "Sign out"}
     </button>
   </div>
@@ -131,17 +145,21 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
     SEASON_PLAY_EVENT,
   } from "../lib/client/season.ts";
 
-  // Dark mode (the default), in both copies of the menu.
-  const darkSwitches =
-    document.querySelectorAll<HTMLInputElement>("[data-theme-dark]");
+  // The sun or moon button, in both copies of the menu.
+  const themeButtons = document.querySelectorAll<HTMLButtonElement>(
+    "[data-theme-button]",
+  );
+  const otherTheme = () => (currentTheme() === "dark" ? "light" : "dark");
   const showTheme = () => {
-    for (const box of darkSwitches) box.checked = currentTheme() === "dark";
+    const label = `Switch to ${otherTheme()} mode`;
+    for (const button of themeButtons) {
+      button.title = label;
+      button.setAttribute("aria-label", label);
+    }
   };
-  for (const box of darkSwitches) {
-    box.addEventListener("change", async () => {
-      const saved = await chooseTheme(box.checked ? "dark" : "light");
-      showTheme();
-      if (!saved) {
+  for (const button of themeButtons) {
+    button.addEventListener("click", async () => {
+      if (!(await chooseTheme(otherTheme()))) {
         showToast("Couldn't save that to your account. Try again.", {
           tone: "error",
         });

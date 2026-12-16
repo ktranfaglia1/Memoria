@@ -7,6 +7,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import AdminPreviews from "../components/AdminPreviews.tsx";
 import Alert from "../components/Alert.tsx";
 import Badge, { type BadgeTone } from "../components/Badge.tsx";
+import Icon, { type IconName } from "../components/Icon.astro";
 import StatusDot from "../components/StatusDot.tsx";
 import { ago as agoAt } from "../lib/client/when.ts";
 import {
@@ -155,6 +156,15 @@ const cardBorder: Record<Tone, string> = {
   danger: "border-danger/50",
 };
 
+/** Each card has the icon of the section it jumps to. */
+const CARD_ICON: Record<(typeof cards)[number]["key"], IconName> = {
+  pc: "home",
+  backup: "drive",
+  verify: "drive",
+  inbox: "cloud",
+  problems: "warning",
+};
+
 const runItems = foldQuietRuns(o.runs);
 /** A run's failures grouped by what went wrong, in plain words. */
 const failureGroups = (failures: { photoId: string; message: string }[]) => {
@@ -225,7 +235,10 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             href={card.href}
             class={`flex h-full flex-col rounded-xl border bg-surface p-3 hover:border-fg-muted ${cardBorder[card.tone]}`}
           >
-            <span class="text-xs text-fg-muted uppercase">{card.label}</span>
+            <span class="flex items-center gap-1.5 text-xs text-fg-muted uppercase">
+              <Icon name={CARD_ICON[card.key]} class="size-4" />
+              {card.label}
+            </span>
             <span class="mt-1 flex items-center gap-1.5 font-medium">
               <StatusDot tone={card.tone} />
               {card.value}
@@ -237,7 +250,11 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
     </ul>
 
     <section class="mt-10 scroll-mt-4" id="pc" aria-labelledby="pc-title">
-      <h2 id="pc-title" class="font-serif text-xl font-medium">
+      <h2
+        id="pc-title"
+        class="flex items-center gap-2 font-serif text-xl font-medium"
+      >
+        <Icon name="home" class="size-5 text-fg-muted" />
         Home PC
       </h2>
       <!-- Its state is in the header pill and the card above; here, each key
@@ -350,7 +367,11 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
       id="backups"
       aria-labelledby="backups-title"
     >
-      <h2 id="backups-title" class="font-serif text-xl font-medium">
+      <h2
+        id="backups-title"
+        class="flex items-center gap-2 font-serif text-xl font-medium"
+      >
+        <Icon name="drive" class="size-5 text-fg-muted" />
         Backups
       </h2>
       <div class="mt-2 flex flex-wrap gap-1.5">
@@ -419,7 +440,11 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
       </p>
       <form method="post" class="mt-2">
         <input type="hidden" name="action" value="test-email" />
-        <button type="submit" class="hit-area text-sm font-medium text-accent">
+        <button
+          type="submit"
+          class="hit-area flex items-center gap-1.5 text-sm font-medium text-accent"
+        >
+          <Icon name="mail" class="size-4.5" />
           Send test email
         </button>
       </form>
@@ -430,7 +455,11 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
       id="storage"
       aria-labelledby="storage-title"
     >
-      <h2 id="storage-title" class="font-serif text-xl font-medium">
+      <h2
+        id="storage-title"
+        class="flex items-center gap-2 font-serif text-xl font-medium"
+      >
+        <Icon name="cloud" class="size-5 text-fg-muted" />
         Storage
       </h2>
       <dl class="mt-3 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-line bg-line text-sm sm:grid-cols-3">
@@ -480,7 +509,11 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
       id="problems"
       aria-labelledby="problems-title"
     >
-      <h2 id="problems-title" class="font-serif text-xl font-medium">
+      <h2
+        id="problems-title"
+        class="flex items-center gap-2 font-serif text-xl font-medium"
+      >
+        <Icon name="warning" class="size-5 text-fg-muted" />
         Upload problems
       </h2>
       <p class="mt-1 text-sm text-fg-muted">In the last 30 days:</p>
@@ -547,6 +580,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
         id="stuck-title"
         class="flex items-center gap-2 font-serif text-xl font-medium"
       >
+        <Icon name="clock" class="size-5 text-fg-muted" />
         Stuck uploads
         {o.pending.length > 0 && <Badge tone="warn">{o.pending.length}</Badge>}
       </h2>
@@ -584,7 +618,11 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
       id="people"
       aria-labelledby="people-title"
     >
-      <h2 id="people-title" class="font-serif text-xl font-medium">
+      <h2
+        id="people-title"
+        class="flex items-center gap-2 font-serif text-xl font-medium"
+      >
+        <Icon name="people" class="size-5 text-fg-muted" />
         People
       </h2>
       <p class="mt-1 text-sm text-fg-muted">
@@ -651,8 +689,9 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
         </select>
         <button
           type="submit"
-          class="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent"
+          class="flex items-center gap-1.5 rounded-lg bg-accent py-2 pr-4 pl-3 font-semibold text-on-accent"
         >
+          <Icon name="plus" class="size-4" />
           Add
         </button>
       </form>
@@ -660,7 +699,11 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
 
     {demo && (
       <section class="mt-10 scroll-mt-4" id="demo" aria-labelledby="demo-title">
-        <h2 id="demo-title" class="font-serif text-xl font-medium">
+        <h2
+          id="demo-title"
+          class="flex items-center gap-2 font-serif text-xl font-medium"
+        >
+          <Icon name="globe" class="size-5 text-fg-muted" />
           Demo
         </h2>
         <p class="mt-1 text-sm text-fg-muted">
@@ -681,8 +724,9 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
           {demoUrl && (
             <a
               href={`${demoUrl}/sign-in?from=family`}
-              class="rounded-lg border border-line bg-surface px-4 py-2 font-semibold"
+              class="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 font-semibold"
             >
+              <Icon name="eye" class="size-4.5" />
               View as a guest
             </a>
           )}
