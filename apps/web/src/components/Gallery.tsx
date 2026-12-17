@@ -2,25 +2,43 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
-  type ReactNode,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
   GalleryPage,
+  GallerySummary,
+  PhotoStatuses,
+  SelectableList,
   cursorBefore,
   isVideoType,
   type GalleryPhoto,
+  type Selectable,
   derivativeUrl,
 } from "@memoria/shared";
 import { changeAlbumPhotos, updateAlbum } from "../lib/client/albums.ts";
-import { setFavorite } from "../lib/client/favorites.ts";
+import { setFavorite, setFavorites } from "../lib/client/favorites.ts";
+import { useDragSelect, withRange } from "../lib/client/drag-select.ts";
 import { formatDuration } from "../lib/client/duration.ts";
+import {
+  byDateDesc,
+  mergeLatest,
+  withStatus,
+} from "../lib/client/gallery-list.ts";
+import { refreshPcStatus } from "../lib/client/pc-status.ts";
 import { changeTrash } from "../lib/client/trash.ts";
 import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
 import EmptyArt from "./Doodle.tsx";
 import Heart from "./Heart.tsx";
+import SelectBar, {
+  SelectMark,
+  selectedFrame,
+  selectedPhoto,
+  type SelectAction,
+} from "./SelectBar.tsx";
 import { ToolIcon, toolClass } from "./Tool.tsx";
 import YearScrubber from "./YearScrubber.tsx";
 import { tileGrid } from "../lib/client/layout.ts";
@@ -60,6 +78,8 @@ interface Props {
   memories?: GalleryPhoto[];
   /** The main library's filter, from the page URL (`?show=favorites`, `?by=`). */
   filter?: { favorites?: boolean; by?: string };
+  /** On the Favorites album's own page: no filter chips. */
+  asAlbum?: boolean;
   /** People who have uploaded photos, for the "Added by" chips. */
   people?: { id: string; name: string }[];
   /** Years that have photos (newest first), for the year scrubber. */
@@ -75,10 +95,10 @@ interface Props {
   openPhoto?: GalleryPhoto;
 }
 
-/** Newest first, the gallery's order. */
-function byDateDesc(a: GalleryPhoto, b: GalleryPhoto) {
-  return b.date - a.date || (b.id > a.id ? 1 : b.id < a.id ? -1 : 0);
-}
+/** Away this long, and the page looks for what changed meanwhile. */
+const STALE_AFTER_MS = 30_000;
+/** How often an open photo still on its way to the home PC is checked. */
+const STATUS_POLL_MS = 5000;
 
 /** The cursor naming a photo: what the server pages from. */
 const keyOf = (photo: GalleryPhoto) => `${photo.date}_${photo.id}`;
@@ -87,12 +107,14 @@ export default function Gallery({
   albumId,
   memories: initialMemories = [],
   filter = {},
+  asAlbum = false,
   people = [],
-  years = [],
+  years: initialYears = [],
   isAdmin = false,
   demo = false,
   openPhoto,
 }: Props) {
+  const [years, setYears] = useState(initialYears);
   const [memories, setMemories] = useState(initialMemories);
   const [linked, setLinked] = useState<GalleryPhoto[]>(
     openPhoto ? [openPhoto] : [],
@@ -111,6 +133,14 @@ export default function Gallery({
     return () => window.removeEventListener("memoria:select", onSelect);
   }, []);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  /** Photos picked by Select all that haven't been scrolled to yet. */
+  const [unseen, setUnseen] = useState<Map<string, Selectable>>(new Map());
+  /** How many Select all found, to know when everything is selected. */
+  const [total, setTotal] = useState<number | null>(null);
+  const [gathering, setGathering] = useState(false);
+  const lastToggled = useRef<string | null>(null);
+  /** For leaving the viewer with the Back button. */
+  const dropUnheartedRef = useRef<() => void>(() => {});
   const [picking, setPicking] = useState(false);
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -134,23 +164,48 @@ export default function Gallery({
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
-  /** Fetches one page with this gallery's filter; null if signed out. */
-  const fetchPage = useCallback(
-    async (params: Record<string, string>) => {
+  /** Asks the server something with this gallery's filter; null if signed out. */
+  const ask = useCallback(
+    async (path: string, params: Record<string, string> = {}) => {
       const query = new URLSearchParams(params);
       if (albumId) query.set("album", albumId);
       if (filter.favorites) query.set("favorites", "1");
       if (filter.by) query.set("by", filter.by);
-      const response = await fetch(`/api/photos?${query}`);
+      const response = await fetch(`/api/photos${path}?${query}`);
       if (response.status === 401) {
         window.location.href = "/sign-in";
         return null;
       }
       if (!response.ok) throw new Error(response.statusText);
-      return GalleryPage.parse(await response.json());
+      return (await response.json()) as unknown;
     },
     [albumId, filter.favorites, filter.by],
   );
+
+  /** One page of photos; null if signed out. */
+  const fetchPage = useCallback(
+    async (params: Record<string, string>) => {
+      const body = await ask("", params);
+      return body === null ? null : GalleryPage.parse(body);
+    },
+    [ask],
+  );
+
+  /** Photos came or went: the count by the heading, the years, the PC pill. */
+  const refreshCounts = useCallback(async () => {
+    if (!demo) refreshPcStatus();
+    if (albumId) return; // The album's header keeps its own count.
+    try {
+      const body = await ask("/summary");
+      if (body === null) return;
+      const { summary, years } = GallerySummary.parse(body);
+      const line = document.querySelector<HTMLElement>("[data-summary]");
+      if (line) line.textContent = summary ?? "";
+      setYears(years);
+    } catch {
+      // The photos themselves are right; the count catches up next time.
+    }
+  }, [ask, albumId, demo]);
 
   const loadMore = useCallback(async () => {
     if (loadingRef.current || done) return;
@@ -300,7 +355,10 @@ export default function Gallery({
 
   // The back button closes the viewer.
   useEffect(() => {
-    const onPop = () => setOpen(null);
+    const onPop = () => {
+      setOpen(null);
+      dropUnheartedRef.current();
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -311,7 +369,10 @@ export default function Gallery({
   }
   function closeViewer() {
     if (history.state?.viewer) history.back();
-    else setOpen(null);
+    else {
+      setOpen(null);
+      dropUnhearted();
+    }
     // Done with a linked photo: drop ?photo= so a reload doesn't reopen it.
     const url = new URL(window.location.href);
     if (url.searchParams.has("photo")) {
@@ -320,18 +381,112 @@ export default function Gallery({
     }
   }
 
-  function toggle(id: string) {
+  const order = useMemo(() => photos.map((photo) => photo.id), [photos]);
+  useDragSelect({
+    container: gridRef,
+    order,
+    selecting,
+    selected,
+    onSelect: setSelected,
+    onStart: () => setSelecting(true),
+  });
+
+  /** A tap switches one photo; Shift-click, everything since the last one. */
+  function toggle(id: string, event: ReactMouseEvent) {
+    const on = !selected.has(id);
+    const from = event.shiftKey ? lastToggled.current : null;
+    setSelected(withRange(selected, order, from ?? id, id, on));
+    lastToggled.current = id;
+  }
+  const stopSelecting = useCallback(() => {
+    setSelecting(false);
+    setSelected(new Set());
+    setUnseen(new Map());
+    setTotal(null);
+    lastToggled.current = null;
+  }, []);
+
+  /** Whether every photo this view holds is on the page. */
+  const allLoaded = done && newerCursor === null;
+  const everything = total ?? (allLoaded ? photos.length : null);
+  const allSelected =
+    selected.size > 0 && everything !== null && selected.size >= everything;
+
+  /** Photos that may not be on the page yet, from the server. */
+  async function gather(range: Record<string, string> = {}) {
+    setGathering(true);
+    try {
+      const body = await ask("/selectable", range);
+      if (body === null) return null;
+      const found = SelectableList.parse(body).photos;
+      setUnseen(
+        (all) => new Map([...all, ...found.map((p) => [p.id, p] as const)]),
+      );
+      return found.map((p) => p.id);
+    } catch {
+      fail("Couldn't select them all. Check your connection and try again.");
+      return null;
+    } finally {
+      setGathering(false);
+    }
+  }
+
+  async function selectAll() {
+    if (allSelected) return setSelected(new Set());
+    if (allLoaded) return setSelected(new Set(order));
+    const ids = await gather();
+    if (!ids) return;
+    setTotal(ids.length);
+    setSelected(new Set(ids));
+  }
+
+  /** A month's heading: all of that month, or none of it. */
+  async function selectMonth(
+    items: { photo: GalleryPhoto }[],
+    on: boolean,
+    complete: boolean,
+  ) {
+    let ids = items.map(({ photo }) => photo.id);
+    if (on && !complete) {
+      const day = new Date(items[0]!.photo.date);
+      const start = new Date(day.getFullYear(), day.getMonth(), 1);
+      const end = new Date(day.getFullYear(), day.getMonth() + 1, 1);
+      const found = await gather({
+        from: String(start.getTime()),
+        to: String(end.getTime()),
+      });
+      if (!found) return;
+      ids = found;
+    }
     setSelected((all) => {
       const next = new Set(all);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
       return next;
     });
   }
-  function stopSelecting() {
-    setSelecting(false);
-    setSelected(new Set());
-  }
+
+  // While selecting: Esc stops, Ctrl/⌘+A selects everything.
+  const selectAllRef = useRef(selectAll);
+  useLayoutEffect(() => {
+    selectAllRef.current = selectAll;
+  });
+  useEffect(() => {
+    if (!selecting || picking) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
+      if (event.key === "Escape") stopSelecting();
+      else if (event.key === "a" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        if (!allSelected) void selectAllRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selecting, picking, allSelected, stopSelecting]);
+
   const flash = (
     message: string,
     undo?: () => void,
@@ -339,13 +494,15 @@ export default function Gallery({
   ) => showToast(message, { undo, link });
   const fail = (message: string) => showToast(message, { tone: "error" });
 
-  const canDelete = (photo: GalleryPhoto) => photo.mine || isAdmin || demo;
+  const canDelete = (photo: { mine: boolean }) => photo.mine || isAdmin || demo;
 
   /**
    * Moves photos to Recently deleted after asking, with Undo in the message.
    * Returns whether anything was deleted.
    */
-  async function deletePhotos(chosen: GalleryPhoto[]): Promise<boolean> {
+  async function deletePhotos(
+    chosen: { id: string; mine: boolean }[],
+  ): Promise<boolean> {
     const removable = chosen.filter(canDelete);
     const others = chosen.length - removable.length;
     if (removable.length === 0) {
@@ -381,6 +538,7 @@ export default function Gallery({
       );
     }
     stopSelecting();
+    void refreshCounts();
     const note =
       others > 0
         ? ` ${others} added by someone else ${others === 1 ? "was" : "were"} left alone.`
@@ -394,6 +552,7 @@ export default function Gallery({
             await changeTrash("restore", [...removedIds]);
             setPhotos((all) => [...all, ...removedFromGrid].sort(byDateDesc));
             setMemories((all) => [...all, ...removedMemories].sort(byDateDesc));
+            void refreshCounts();
             if (albumId) {
               window.dispatchEvent(
                 new CustomEvent("memoria:album-removed", { detail: -n }),
@@ -429,21 +588,49 @@ export default function Gallery({
     }
   }
 
-  const selectedPhotos = photos.filter((p) => selected.has(p.id));
-  const allSelected = photos.length > 0 && selected.size >= photos.length;
+  const onPage = useMemo(
+    () => new Map(photos.map((photo) => [photo.id, photo])),
+    [photos],
+  );
+  /** What's known of the selected photos, on the page or not. */
+  const selectedPhotos: Selectable[] = selecting
+    ? [...selected].flatMap((id) => onPage.get(id) ?? unseen.get(id) ?? [])
+    : [];
   const selectedAllFavorite =
     selectedPhotos.length > 0 && selectedPhotos.every((p) => p.favorite);
+
+  /** Marks photos (by id) as favorites or not, wherever they're shown. */
+  function showFavorite(ids: ReadonlySet<string>, favorite: boolean) {
+    const update = (list: GalleryPhoto[]) =>
+      list.map((p) => (ids.has(p.id) ? { ...p, favorite } : p));
+    setPhotos(update);
+    updateOthers(update);
+  }
+
+  /** Among favorites, the ones no longer hearted leave the page. */
+  function dropUnhearted() {
+    if (!filter.favorites) return;
+    setPhotos((all) => all.filter((p) => p.favorite));
+    void refreshCounts();
+  }
 
   /** Hearts the selected photos, or un-hearts them if all already are. */
   async function favoriteSelected() {
     const value = !selectedAllFavorite;
     const n = selectedPhotos.length;
-    stopSelecting();
-    const saved = await Promise.all(
-      selectedPhotos.map((p) => toggleFavorite(p.id, value)),
+    const ids = new Set(
+      selectedPhotos.filter((p) => p.favorite !== value).map((p) => p.id),
     );
-    // A failure has already said so.
-    if (saved.includes(false)) return;
+    stopSelecting();
+    showFavorite(ids, value);
+    try {
+      await setFavorites([...ids], value);
+    } catch {
+      showFavorite(ids, !value);
+      fail("Couldn't save that. Check your connection and try again.");
+      return;
+    }
+    dropUnhearted();
     flash(
       value
         ? `${n === 1 ? "Photo" : `${n} photos`} added to favorites.`
@@ -451,28 +638,15 @@ export default function Gallery({
     );
   }
 
-  /**
-   * Hearts or un-hearts a photo right away; puts it back if saving fails.
-   * Returns whether it saved.
-   */
-  async function toggleFavorite(
-    id: string,
-    favorite: boolean,
-  ): Promise<boolean> {
-    const apply = (value: boolean) => {
-      const update = (list: GalleryPhoto[]) =>
-        list.map((p) => (p.id === id ? { ...p, favorite: value } : p));
-      setPhotos(update);
-      updateOthers(update);
-    };
-    apply(favorite);
+  /** Hearts or un-hearts a photo right away; puts it back if saving fails. */
+  async function toggleFavorite(id: string, favorite: boolean) {
+    const ids = new Set([id]);
+    showFavorite(ids, favorite);
     try {
       await setFavorite(id, favorite);
-      return true;
     } catch {
-      apply(!favorite);
+      showFavorite(ids, !favorite);
       fail("Couldn't save that. Check your connection and try again.");
-      return false;
     }
   }
 
@@ -494,6 +668,150 @@ export default function Gallery({
         ? linked
         : photos;
 
+  // The open photo, brought up to date: the home PC may have saved it (or a
+  // backup moved its original) since this page loaded. Checked as it opens,
+  // then every few seconds while it waits for the PC.
+  const viewed = open ? viewing[open.index] : undefined;
+  const viewedId = viewed?.id;
+  const onItsWay = viewed ? !viewed.onDrive : false;
+  useEffect(() => {
+    if (!viewedId || demo) return;
+    let stale = false;
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const response = await fetch(`/api/photos/status?ids=${viewedId}`);
+        if (!response.ok || stale) return;
+        const [fresh] = PhotoStatuses.parse(await response.json()).photos;
+        if (!fresh || stale) return;
+        const update = (list: GalleryPhoto[]) =>
+          list.map((p) => (p.id === fresh.id ? withStatus(p, fresh) : p));
+        setPhotos(update);
+        setMemories(update);
+        setLinked(update);
+      } catch {
+        // Offline: what's shown stays.
+      }
+    };
+    // Not for photos only swiped past.
+    const first = setTimeout(() => void check(), 250);
+    const again = onItsWay
+      ? setInterval(() => void check(), STATUS_POLL_MS)
+      : undefined;
+    return () => {
+      stale = true;
+      clearTimeout(first);
+      clearInterval(again);
+    };
+  }, [viewedId, onItsWay, demo]);
+
+  // Back to this tab (or the app) after a while: new photos from anyone
+  // appear, deleted ones go, and the count follows.
+  const catchUpRef = useRef<() => Promise<void>>(async () => {});
+  useLayoutEffect(() => {
+    catchUpRef.current = async () => {
+      if (selecting || open || newerCursor || loadingRef.current) return;
+      loadingRef.current = true;
+      const generation = generationRef.current;
+      try {
+        const page = await fetchPage({});
+        if (!page || generation !== generationRef.current) return;
+        const merged = mergeLatest(photos, page);
+        setPhotos(merged.photos);
+        if (merged.cursor !== undefined) {
+          setCursor(merged.cursor);
+          setDone(merged.cursor === null);
+        }
+        void refreshCounts();
+      } catch {
+        // Offline: scrolling or coming back again retries.
+      } finally {
+        loadingRef.current = false;
+      }
+    };
+  });
+  useEffect(() => {
+    let leftAt = Date.now();
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") leftAt = Date.now();
+      else if (Date.now() - leftAt > STALE_AFTER_MS) void catchUpRef.current();
+    };
+    // The browser's Back button can show the page as it was left.
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void catchUpRef.current();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pageshow", onShow);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pageshow", onShow);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    dropUnheartedRef.current = dropUnhearted;
+  });
+
+  const actions: SelectAction[] = [
+    {
+      label: selectedAllFavorite ? "Unfavorite" : "Favorite",
+      icon: (
+        <path d="M12 19.5s-7-4.3-7-9.4A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.5c0 5.1-7 9.4-7 9.4Z" />
+      ),
+      onClick: () => void favoriteSelected(),
+    },
+    ...(albumId
+      ? [
+          ...(selected.size === 1
+            ? [
+                {
+                  label: "Set as cover",
+                  short: "Cover",
+                  icon: (
+                    <>
+                      <rect x="4.5" y="5" width="15" height="14" rx="2" />
+                      <path d="m4.5 15.5 4-4 4 4 2-2 5 5" />
+                    </>
+                  ),
+                  onClick: () => void setCover(),
+                },
+              ]
+            : []),
+          {
+            label: "Remove from album",
+            short: "Remove",
+            icon: (
+              <>
+                <rect x="6.5" y="7.5" width="13" height="12" rx="2" />
+                <path d="M3.5 15.5V6a2 2 0 0 1 2-2h11M10 13.5h6" />
+              </>
+            ),
+            onClick: () => void removeFromAlbum(),
+          },
+        ]
+      : [
+          {
+            label: "Add to album",
+            short: "Album",
+            icon: (
+              <>
+                <rect x="6.5" y="7.5" width="13" height="12" rx="2" />
+                <path d="M3.5 15.5V6a2 2 0 0 1 2-2h11M13 10.5v6M10 13.5h6" />
+              </>
+            ),
+            onClick: () => setPicking(true),
+          },
+        ]),
+    {
+      label: "Delete",
+      icon: (
+        <path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7" />
+      ),
+      danger: true,
+      onClick: () => void deletePhotos(selectedPhotos),
+    },
+  ];
+
   const empty = done && photos.length === 0;
   const emptyState = albumId ? (
     <div className="mt-12 text-center">
@@ -514,8 +832,7 @@ export default function Gallery({
       <EmptyArt kind="favorites" />
       <p className="mt-4 font-serif text-xl">No favorites yet.</p>
       <p className="mx-auto mt-2 max-w-xs text-sm text-fg-muted">
-        Open a photo and tap the heart to keep it here. Only you see your
-        favorites.
+        Open a photo and tap the heart to keep it here, for everyone.
       </p>
     </div>
   ) : filtered ? (
@@ -554,8 +871,11 @@ export default function Gallery({
   // gutter of its own (kept while selecting, when it hides, so nothing shifts).
   const scrubber = years.length >= 2;
 
+  const groups = byMonth(photos);
   return (
-    <div className={scrubber ? "sm:pr-16" : undefined}>
+    <div
+      className={`${scrubber ? "sm:pr-16" : ""} ${selecting ? "pb-20" : ""}`}
+    >
       {memories.length > 0 && !albumId && !filtered && (
         <Memories
           photos={memories}
@@ -568,42 +888,27 @@ export default function Gallery({
           albumId && !selecting ? "hidden" : "flex"
         }`}
       >
-        {!albumId && !selecting && (photos.length > 0 || filtered) && (
-          <FilterChips filter={filter} people={people} />
-        )}
+        {!albumId &&
+          !asAlbum &&
+          !selecting &&
+          (photos.length > 0 || filtered) && (
+            <FilterChips filter={filter} people={people} />
+          )}
         {selecting ? (
-          <>
-            <span className="mr-auto text-fg-muted" aria-live="polite">
-              {selected.size === 0
-                ? "Tap photos to select them"
-                : `${selected.size} selected`}
+          <p className="mr-auto text-fg-muted">
+            <span className="pointer-fine:hidden">
+              Tap photos, or press and hold then drag across them.
             </span>
-            {photos.length > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  setSelected(
-                    allSelected ? new Set() : new Set(photos.map((p) => p.id)),
-                  )
-                }
-                className="font-medium text-accent"
-              >
-                {allSelected ? "Select none" : "Select all"}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={stopSelecting}
-              className="font-medium"
-            >
-              Done
-            </button>
-          </>
+            <span className="hidden pointer-fine:inline">
+              Click photos, or drag across them. Shift-click selects everything
+              in between.
+            </span>
+          </p>
         ) : (
           photos.length > 0 && (
             <>
               <a
-                href={slideshowHref(albumId, filter)}
+                href={slideshowHref(albumId, filter, asAlbum)}
                 className={toolClass}
                 title="Slideshow"
               >
@@ -638,105 +943,119 @@ export default function Gallery({
             Loading newer photos…
           </p>
         )}
-        {byMonth(photos).map((group) => (
-          <section
-            key={group.key}
-            data-year={group.year}
-            className="mt-4 scroll-mt-0 first:mt-0"
-          >
-            <h2 className="sticky top-0 z-10 bg-canvas/90 px-1 pt-3 pb-2 backdrop-blur">
-              <span className="font-serif text-lg font-medium">
-                {group.month}
-              </span>{" "}
-              <span className="text-sm text-fg-muted">{group.year}</span>
-            </h2>
-            <ul className={tileGrid}>
-              {group.items.map(({ photo, index }) => (
-                <li
-                  key={photo.id}
-                  className={`relative rounded-[4px] transition-colors ${
-                    selecting && selected.has(photo.id) ? "bg-accent-soft" : ""
-                  }`}
-                >
+        {groups.map((group, g) => {
+          const on = group.items.every(({ photo }) => selected.has(photo.id));
+          return (
+            <section
+              key={group.key}
+              data-year={group.year}
+              className="mt-4 scroll-mt-0 first:mt-0"
+            >
+              <h2 className="sticky top-0 z-10 bg-canvas/90 px-1 pt-3 pb-2 backdrop-blur">
+                <span className="font-serif text-lg font-medium">
+                  {group.month}
+                </span>{" "}
+                <span className="text-sm text-fg-muted">{group.year}</span>
+                {selecting && (
                   <button
                     type="button"
+                    disabled={gathering}
                     onClick={() =>
-                      selecting ? toggle(photo.id) : openViewer(index)
+                      void selectMonth(
+                        group.items,
+                        !on,
+                        (g < groups.length - 1 || done) &&
+                          (g > 0 || newerCursor === null),
+                      )
                     }
-                    className={`block aspect-square w-full overflow-hidden rounded-[3px] bg-line transition-transform duration-150 ${
-                      selecting && selected.has(photo.id) ? "scale-[0.86]" : ""
-                    }`}
-                    aria-label={
-                      selecting
-                        ? `Select ${photo.originalName}`
-                        : `Open ${photo.originalName}`
-                    }
-                    aria-pressed={
-                      selecting ? selected.has(photo.id) : undefined
-                    }
+                    aria-label={`${on ? "Clear" : "Select"} ${group.month} ${group.year}`}
+                    className="hit-area ml-3 text-sm font-medium text-accent"
                   >
-                    {photo.hasThumb ? (
-                      <img
-                        src={derivativeUrl("thumb", photo.id, photo.rotation)}
-                        data-develop=""
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="size-full object-cover"
-                      />
-                    ) : (
+                    {on ? "Clear" : "Select month"}
+                  </button>
+                )}
+              </h2>
+              <ul className={tileGrid}>
+                {group.items.map(({ photo, index }) => (
+                  <li
+                    key={photo.id}
+                    data-tile={photo.id}
+                    className={`relative rounded-[4px] transition-colors select-none [-webkit-touch-callout:none] ${
+                      selecting ? "touch-pan-y" : ""
+                    } ${selecting && selected.has(photo.id) ? selectedFrame : ""}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={(event) =>
+                        selecting ? toggle(photo.id, event) : openViewer(index)
+                      }
+                      className={`block aspect-square w-full overflow-hidden rounded-[3px] bg-line transition-transform duration-150 ${
+                        selecting && selected.has(photo.id) ? selectedPhoto : ""
+                      }`}
+                      aria-label={
+                        selecting
+                          ? `Select ${photo.originalName}`
+                          : `Open ${photo.originalName}`
+                      }
+                      aria-pressed={
+                        selecting ? selected.has(photo.id) : undefined
+                      }
+                    >
+                      {photo.hasThumb ? (
+                        <img
+                          src={derivativeUrl("thumb", photo.id, photo.rotation)}
+                          data-develop=""
+                          alt=""
+                          draggable={false}
+                          loading="lazy"
+                          decoding="async"
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <span
+                          className="flex size-full items-center justify-center text-fg-muted/60"
+                          title={photo.originalName}
+                        >
+                          <PhotoGlyph />
+                        </span>
+                      )}
+                    </button>
+                    {isVideoType(photo.contentType) && (
                       <span
-                        className="flex size-full items-center justify-center text-fg-muted/60"
-                        title={photo.originalName}
+                        aria-label={
+                          photo.durationMs === null
+                            ? "Video"
+                            : `Video, ${formatDuration(photo.durationMs)}`
+                        }
+                        className="pointer-events-none absolute right-1.5 bottom-1 flex items-center gap-0.5 text-[0.6875rem] font-semibold text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]"
                       >
-                        <PhotoGlyph />
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="size-3"
+                          fill="currentColor"
+                          aria-hidden="true"
+                        >
+                          <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+                        </svg>
+                        {photo.durationMs !== null &&
+                          formatDuration(photo.durationMs)}
                       </span>
                     )}
-                  </button>
-                  {isVideoType(photo.contentType) && (
-                    <span
-                      aria-label={
-                        photo.durationMs === null
-                          ? "Video"
-                          : `Video, ${formatDuration(photo.durationMs)}`
-                      }
-                      className="pointer-events-none absolute right-1.5 bottom-1 flex items-center gap-0.5 text-[0.6875rem] font-semibold text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]"
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="size-3"
-                        fill="currentColor"
-                        aria-hidden="true"
+                    {photo.favorite && !selecting && (
+                      <span
+                        aria-label="Favorite"
+                        className="pointer-events-none absolute bottom-1 left-1.5 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)]"
                       >
-                        <path d="M8 5.5v13l11-6.5-11-6.5Z" />
-                      </svg>
-                      {photo.durationMs !== null &&
-                        formatDuration(photo.durationMs)}
-                    </span>
-                  )}
-                  {photo.favorite && !selecting && (
-                    <span
-                      aria-label="Favorite"
-                      className="pointer-events-none absolute bottom-1 left-1.5 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)]"
-                    >
-                      <Heart filled className="size-4" />
-                    </span>
-                  )}
-                  {selecting && (
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white text-xs font-bold text-white ${
-                        selected.has(photo.id) ? "bg-accent" : "bg-black/20"
-                      }`}
-                    >
-                      {selected.has(photo.id) ? "✓" : ""}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+                        <Heart filled className="size-4" />
+                      </span>
+                    )}
+                    {selecting && <SelectMark on={selected.has(photo.id)} />}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
       </div>
       <div ref={sentinelRef} className="h-px" />
       {scrubber && !selecting && (
@@ -762,46 +1081,15 @@ export default function Gallery({
         </p>
       )}
 
-      {selecting && selected.size > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur">
-          <div className="mx-auto flex max-w-xl justify-around gap-1">
-            <SelectAction onClick={() => void favoriteSelected()}>
-              <path d="M12 19.5s-7-4.3-7-9.4A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.5c0 5.1-7 9.4-7 9.4Z" />
-              {selectedAllFavorite ? "Unfavorite" : "Favorite"}
-            </SelectAction>
-            {albumId ? (
-              <>
-                {selected.size === 1 && (
-                  <SelectAction onClick={() => void setCover()}>
-                    <rect x="4.5" y="5" width="15" height="14" rx="2" />
-                    <path d="m4.5 15.5 4-4 4 4 2-2 5 5" />
-                    Set as cover
-                  </SelectAction>
-                )}
-                <SelectAction onClick={() => void removeFromAlbum()}>
-                  <rect x="6.5" y="7.5" width="13" height="12" rx="2" />
-                  <path d="M3.5 15.5V6a2 2 0 0 1 2-2h11M10 13.5h6" />
-                  Remove from album
-                </SelectAction>
-              </>
-            ) : (
-              <SelectAction onClick={() => setPicking(true)}>
-                <rect x="6.5" y="7.5" width="13" height="12" rx="2" />
-                <path d="M3.5 15.5V6a2 2 0 0 1 2-2h11M13 10.5v6M10 13.5h6" />
-                Add to album
-              </SelectAction>
-            )}
-            <SelectAction
-              danger
-              onClick={() =>
-                void deletePhotos(photos.filter((p) => selected.has(p.id)))
-              }
-            >
-              <path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7" />
-              Delete
-            </SelectAction>
-          </div>
-        </div>
+      {selecting && (
+        <SelectBar
+          count={selected.size}
+          allSelected={allSelected}
+          onAll={() => void selectAll()}
+          onClose={stopSelecting}
+          actions={actions}
+          busy={gathering}
+        />
       )}
 
       {picking && (
@@ -965,9 +1253,11 @@ function Memories({
 function slideshowHref(
   albumId: string | undefined,
   filter: { favorites?: boolean; by?: string },
+  asAlbum: boolean,
 ): string {
   if (albumId) return `/slideshow?album=${albumId}`;
-  if (filter.favorites) return "/slideshow?favorites=1";
+  if (filter.favorites)
+    return `/slideshow?favorites=1${asAlbum ? "&from=albums" : ""}`;
   if (filter.by) return `/slideshow?by=${encodeURIComponent(filter.by)}`;
   return "/slideshow";
 }
@@ -1020,42 +1310,6 @@ function FilterChips({
         </a>
       ))}
     </nav>
-  );
-}
-
-/** A Select-mode action: an icon over a short label (children: SVG parts, then the label). */
-function SelectAction({
-  children,
-  onClick,
-  danger = false,
-}: {
-  children: ReactNode[];
-  onClick: () => void;
-  danger?: boolean;
-}) {
-  const label = children.at(-1);
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex min-w-16 flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-canvas ${
-        danger ? "text-danger" : "text-fg"
-      }`}
-    >
-      <svg
-        viewBox="0 0 24 24"
-        className="size-6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        {children.slice(0, -1)}
-      </svg>
-      {label}
-    </button>
   );
 }
 

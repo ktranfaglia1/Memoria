@@ -33,8 +33,32 @@ const now = Date.now();
       <Uploader client:load demo={isDemo} />
     </div>
 
-    {batches.length > 0 && (
-      <RecentlyAdded batches={batches} now={now} class="mt-12 lg:mt-7" />
-    )}
+    {/* Replaced with a fresh one after each batch (see the script below). */}
+    <div data-recent>
+      {batches.length > 0 && (
+        <RecentlyAdded batches={batches} now={now} class="mt-12 lg:mt-7" />
+      )}
+    </div>
   </main>
 </BaseLayout>
+
+<script>
+  import { UPLOADED_EVENT } from "../lib/client/upload.ts";
+
+  // A batch just finished: show it under Recently added without a reload.
+  window.addEventListener(UPLOADED_EVENT, async () => {
+    try {
+      const response = await fetch("/upload");
+      if (!response.ok || response.redirected) return;
+      const page = new DOMParser().parseFromString(
+        await response.text(),
+        "text/html",
+      );
+      const fresh = page.querySelector("[data-recent]");
+      const shown = document.querySelector("[data-recent]");
+      if (fresh && shown) shown.replaceChildren(...fresh.childNodes);
+    } catch {
+      // Offline: it's there on the next visit.
+    }
+  });
+</script>

@@ -32,6 +32,9 @@ const EXTENSION_TYPES: Record<string, PhotoType> = {
   m4v: "video/x-m4v",
 };
 
+/** Window event: a batch of uploads just finished. */
+export const UPLOADED_EVENT = "memoria:uploaded";
+
 /** The photo's type, from the browser or (when it doesn't know) the extension. */
 export function detectType(
   name: string,

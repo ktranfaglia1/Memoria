@@ -5,8 +5,8 @@ import { setFavorite } from "../../../../lib/server/gallery.ts";
 import { json, jsonError } from "../../../../lib/server/http.ts";
 
 /**
- * PUT /api/photos/<id>/favorite hearts a photo for the signed-in person;
- * DELETE removes the heart. (Other sites can't send PUT or DELETE with our
+ * PUT /api/photos/<id>/favorite makes a photo a favorite;
+ * DELETE takes it out again. (Other sites can't send PUT or DELETE with our
  * cookies: browsers only allow that same-origin.)
  */
 async function change(

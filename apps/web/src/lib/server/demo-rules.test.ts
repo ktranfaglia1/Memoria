@@ -50,6 +50,7 @@ describe("demo rules", () => {
     expect(demoRule("POST", `/api/photos/${id}/comments`)).toBe("ok");
     expect(demoRule("DELETE", `/api/comments/${id}`)).toBe("ok");
     expect(demoRule("POST", "/api/photos/trash")).toBe("ok");
+    expect(demoRule("POST", "/api/photos/favorites")).toBe("ok");
     expect(demoRule("POST", "/api/albums")).toBe("ok");
     expect(demoRule("PATCH", `/api/albums/${id}`)).toBe("ok");
     expect(demoRule("POST", `/api/albums/${id}/photos`)).toBe("ok");

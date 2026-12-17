@@ -119,7 +119,7 @@ export default function PcPill({
           id={panelId}
           role="region"
           aria-label="Home PC"
-          className="fixed inset-x-4 top-16 z-40 rounded-xl border border-line bg-surface p-4 shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72"
+          className="fixed top-16 right-4 z-40 w-60 rounded-xl border border-line bg-surface p-4 shadow-lg sm:absolute sm:top-full sm:right-0 sm:mt-2"
         >
           <PcDetails status={status} renderedAt={renderedAt} sample={sample} />
         </div>

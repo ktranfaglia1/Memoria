@@ -45,6 +45,15 @@ html {
   padding-inline: var(--gutter);
 }
 
+/* The slideshow's slow zoom. */
+@keyframes slide-zoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.07);
+  }
+}
 @keyframes slide-in {
   from {
     opacity: 0;
@@ -125,6 +134,11 @@ html {
 }
 html[data-theme="dark"] {
   color-scheme: dark;
+}
+
+/* While selecting photos on a phone, the Select bar takes the tabs' place. */
+html[data-selecting] [data-tabs] {
+  display: none;
 }
 
 /* Drop-downs: the browser's own arrow sits against the right edge, so draw a

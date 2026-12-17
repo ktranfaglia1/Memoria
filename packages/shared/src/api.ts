@@ -204,7 +204,7 @@ export const GalleryPhoto = z.object({
   contentType: z.string(),
   originalName: z.string(),
   uploadedBy: z.string().nullable(),
-  /** The signed-in person has hearted it (favorites are per person). */
+  /** A favorite: the family shares them (in the demo, each guest's own). */
   favorite: z.boolean(),
   commentCount: z.int(),
   /** Uploaded by the signed-in person (they may delete it). */
@@ -222,6 +222,35 @@ export const GalleryPage = z.object({
   nextCursor: z.string().nullable(),
 });
 export type GalleryPage = z.infer<typeof GalleryPage>;
+
+/** Photo ids looked up or changed in one request, at most. */
+export const MAX_STATUS_IDS = 50;
+export const MAX_SELECTED_IDS = 500;
+
+/** Every photo a view holds, for Select all: just what Select needs to know. */
+export const Selectable = z.object({
+  id: PhotoId,
+  mine: z.boolean(),
+  favorite: z.boolean(),
+});
+export type Selectable = z.infer<typeof Selectable>;
+export const SelectableList = z.object({ photos: z.array(Selectable) });
+
+/** Where some photos have got to, for a page that has been open a while. */
+export const PhotoStatuses = z.object({ photos: z.array(GalleryPhoto) });
+
+export const FavoritesRequest = z.object({
+  photoIds: z.array(PhotoId).min(1).max(MAX_SELECTED_IDS),
+  favorite: z.boolean(),
+});
+export type FavoritesRequest = z.infer<typeof FavoritesRequest>;
+
+/** The line under the Photos heading, and the years for the scrubber. */
+export const GallerySummary = z.object({
+  summary: z.string().nullable(),
+  years: z.array(z.int()),
+});
+export type GallerySummary = z.infer<typeof GallerySummary>;
 
 /**
  * A gallery cursor that starts at the newest photo before `time` (ms), for
