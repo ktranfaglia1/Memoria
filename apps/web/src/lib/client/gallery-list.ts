@@ -25,6 +25,36 @@ export function mergeLatest(
   };
 }
 
+/**
+ * The photos on screen after some of their dates changed: back in order, and
+ * without any that now belong past either end of what's loaded (`oldest` and
+ * `newest` are the cursors there, null at the library's own ends). Those come
+ * with their own page when it's scrolled to.
+ */
+export function replaced(
+  shown: GalleryPhoto[],
+  fresh: ReadonlyMap<string, GalleryPhoto>,
+  oldest: string | null,
+  newest: string | null,
+): GalleryPhoto[] {
+  const at = (cursor: string | null) => {
+    const [date, id] = cursor?.split("_") ?? [];
+    return id === undefined
+      ? null
+      : ({ date: Number(date), id } as GalleryPhoto);
+  };
+  const last = at(oldest);
+  const first = at(newest);
+  return shown
+    .map((photo) => fresh.get(photo.id) ?? photo)
+    .sort(byDateDesc)
+    .filter(
+      (photo) =>
+        (!last || byDateDesc(photo, last) <= 0) &&
+        (!first || byDateDesc(photo, first) >= 0),
+    );
+}
+
 /** What can change behind an open page's back: where a photo has got to. */
 export function withStatus(
   photo: GalleryPhoto,

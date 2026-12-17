@@ -19,6 +19,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       {
         favorites: filter.favorites,
         byName: people.find((p) => p.id === filter.uploadedBy)?.name,
+        search: filter.search,
       },
       new Date().getUTCFullYear(),
     ),

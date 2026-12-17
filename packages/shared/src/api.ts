@@ -213,6 +213,8 @@ export const GalleryPhoto = z.object({
   durationMs: z.int().nullable(),
   /** Turned clockwise in Memoria (its thumbnail and preview already are). */
   rotation: z.int(),
+  /** Its date was corrected in Memoria. */
+  dateFixed: z.boolean(),
 });
 export type GalleryPhoto = z.infer<typeof GalleryPhoto>;
 
@@ -232,6 +234,7 @@ export const Selectable = z.object({
   id: PhotoId,
   mine: z.boolean(),
   favorite: z.boolean(),
+  date: z.int(),
 });
 export type Selectable = z.infer<typeof Selectable>;
 export const SelectableList = z.object({ photos: z.array(Selectable) });
@@ -244,6 +247,27 @@ export const FavoritesRequest = z.object({
   favorite: z.boolean(),
 });
 export type FavoritesRequest = z.infer<typeof FavoritesRequest>;
+
+/** Correcting when photos were taken. */
+export const DatesRequest = z.object({
+  photoIds: z.array(PhotoId).min(1).max(MAX_SELECTED_IDS),
+  change: z.discriminatedUnion("to", [
+    /** All of them were taken then (ms). */
+    z.object({ to: z.literal("date"), takenAt: z.int() }),
+    /** Each moves by this many ms, keeping the time between them. */
+    z.object({ to: z.literal("shift"), by: z.int() }),
+    /** Back to what each file says. */
+    z.object({ to: z.literal("file") }),
+  ]),
+});
+export type DatesRequest = z.infer<typeof DatesRequest>;
+
+export const DatesResponse = z.object({
+  changed: z.int(),
+  /** Added by someone else, so left alone. */
+  notAllowed: z.int(),
+});
+export type DatesResponse = z.infer<typeof DatesResponse>;
 
 /** The line under the Photos heading, and the years for the scrubber. */
 export const GallerySummary = z.object({
@@ -312,6 +336,20 @@ export const PhotoComment = z.object({
   canDelete: z.boolean(),
 });
 export type PhotoComment = z.infer<typeof PhotoComment>;
+
+/** A comment someone hasn't seen yet, for the Photos page. */
+export interface NewComment {
+  id: string;
+  photoId: string;
+  body: string;
+  author: string | null;
+  createdAt: number;
+  hasThumb: boolean;
+  rotation: number;
+}
+
+/** Comments up to this time (ms) have been seen. */
+export const CommentsSeenRequest = z.object({ upTo: z.int().positive() });
 
 export const CommentList = z.object({ comments: z.array(PhotoComment) });
 export type CommentList = z.infer<typeof CommentList>;

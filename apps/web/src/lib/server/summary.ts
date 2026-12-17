@@ -16,7 +16,7 @@ const plural = (n: number, word: string) =>
  */
 export function summaryLine(
   span: Span,
-  filter: { favorites?: boolean; byName?: string },
+  filter: { favorites?: boolean; byName?: string; search?: string },
   thisYear: number,
 ): string | null {
   if (span.count === 0) return null;
@@ -29,7 +29,8 @@ export function summaryLine(
         ? plural(span.videos, "video")
         : `${plural(photos, "photo")} and ${plural(span.videos, "video")}`;
   const by = filter.byName ? ` added by ${filter.byName}` : "";
+  const matching = filter.search ? ` matching “${filter.search}”` : "";
   const since =
     span.since && span.since < thisYear ? `, going back to ${span.since}` : "";
-  return `${what}${by}${since}`;
+  return `${what}${by}${matching}${since}`;
 }

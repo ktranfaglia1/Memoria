@@ -28,6 +28,7 @@ import {
   notDeletedBy,
   unmarkForGuest,
 } from "./demo.ts";
+import { searchTerms, type SearchTerm } from "./search.ts";
 import { albumPhotos, comments, favorites, photos, users } from "./schema.ts";
 
 export const GALLERY_PAGE_SIZE = 120;
@@ -66,6 +67,7 @@ const photoColumns = (userId: string) => ({
   mine: sql<number>`${photos.uploadedBy} = ${userId}`,
   durationMs: photos.durationMs,
   rotation: photos.rotation,
+  dateFixed: photos.dateFixed,
 });
 
 interface PhotoRow {
@@ -86,6 +88,7 @@ interface PhotoRow {
   mine: number | boolean;
   durationMs: number | null;
   rotation: number;
+  dateFixed: boolean;
 }
 
 function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
@@ -108,6 +111,7 @@ function toGalleryPhoto(row: PhotoRow): GalleryPhoto {
     mine: Boolean(row.mine),
     durationMs: row.durationMs,
     rotation: row.rotation,
+    dateFixed: row.dateFixed,
   };
 }
 
@@ -126,6 +130,10 @@ export interface GalleryFilter {
   favorites?: boolean;
   /** Only photos this person uploaded (a user id). */
   uploadedBy?: string;
+  /** Only videos. */
+  videos?: boolean;
+  /** Only what this search finds (see search.ts). */
+  search?: string;
 }
 
 /**
@@ -162,7 +170,13 @@ function visibleByDateTaken(viewerId: string) {
  */
 function filterConditions(
   userId: string,
-  { albumId, favorites: onlyFavorites, uploadedBy }: GalleryFilter,
+  {
+    albumId,
+    favorites: onlyFavorites,
+    uploadedBy,
+    videos,
+    search,
+  }: GalleryFilter,
   shown = albumId || onlyFavorites
     ? visibleByDateTaken(userId)
     : visible(userId),
@@ -174,7 +188,46 @@ function filterConditions(
       : undefined,
     onlyFavorites ? amongFavorites(userId) : undefined,
     uploadedBy ? eq(photos.uploadedBy, uploadedBy) : undefined,
+    videos ? isVideo : undefined,
+    ...(search ? searchTerms(search).map((t) => matching(userId, t)) : []),
   ];
+}
+
+const isVideo = sql`${photos.contentType} LIKE 'video/%'`;
+
+/**
+ * Photos one word of a search finds. (instr, not LIKE: D1 refuses long LIKE
+ * patterns, and nothing typed needs escaping.)
+ */
+function matching(userId: string, term: SearchTerm): SQL {
+  const has = (column: string) =>
+    sql`instr(lower(${sql.raw(column)}), ${term.text}) > 0`;
+  const among = (condition: SQL, owner: string) =>
+    and(condition, mineOrSample(sql.raw(owner), userId));
+  return or(
+    sql`instr(lower(${photos.originalName}), ${term.text}) > 0`,
+    sql`${photos.uploadedBy} IN (SELECT id FROM users WHERE ${has("name")})`,
+    sql`${photos.id} IN (SELECT photo_id FROM album_photos WHERE album_id IN (SELECT id FROM albums WHERE ${among(has("name"), "created_by")}))`,
+    sql`${photos.id} IN (SELECT photo_id FROM comments WHERE ${among(has("body"), "user_id")})`,
+    term.month
+      ? sql`cast(strftime('%m', ${sortDate} / 1000, 'unixepoch') as integer) = ${term.month}`
+      : undefined,
+    term.year ? inYear(term.year) : undefined,
+    term.kind === "video" ? isVideo : undefined,
+    term.kind === "photo" ? sql`NOT ${isVideo}` : undefined,
+    term.favorite ? amongFavorites(userId) : undefined,
+  )!;
+}
+
+/** Whether there's any video, for offering the Videos filter. */
+export async function hasVideos(db: Db, viewerId: string): Promise<boolean> {
+  const row = await db
+    .select({ id: photos.id })
+    .from(photos)
+    .where(and(...visible(viewerId), isVideo))
+    .limit(1)
+    .get();
+  return Boolean(row);
 }
 
 export async function galleryPage(
@@ -599,6 +652,7 @@ export async function selectable(
       id: photos.id,
       mine: sql<number>`${photos.uploadedBy} = ${userId}`,
       favorite: isFavorite(userId),
+      date: sortDate,
     })
     .from(photos)
     .where(
@@ -613,6 +667,7 @@ export async function selectable(
     id: row.id,
     mine: Boolean(row.mine),
     favorite: Boolean(row.favorite),
+    date: row.date,
   }));
 }
 

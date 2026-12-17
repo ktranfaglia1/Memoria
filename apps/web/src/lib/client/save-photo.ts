@@ -37,11 +37,11 @@ export async function originalFile(
  * Opens the share sheet. "again": fetching took so long that iOS wants a
  * fresh tap first.
  */
-export async function shareFile(
-  file: File,
+export async function shareFiles(
+  files: File[],
 ): Promise<"done" | "again" | "failed"> {
   try {
-    await navigator.share({ files: [file] });
+    await navigator.share({ files });
     return "done";
   } catch (error) {
     const name = error instanceof Error ? error.name : "";
