@@ -403,7 +403,7 @@ export default function Importer({
     <div className="mt-6 text-sm">
       {status && status.waiting > 0 && (
         <Alert className="mb-5">
-          The home PC has {plural(status.waiting, "photo")} (
+          The home PC has {plural(status.waiting, "item")} (
           {size(status.waitingBytes)}) left to copy from the import folder. It
           works through them while it's on; the admin page lists any it couldn't
           find.

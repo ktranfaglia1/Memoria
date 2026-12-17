@@ -16,11 +16,12 @@ function useNow(initial: number) {
   return now;
 }
 
-const photos = (n: number) =>
-  `${n.toLocaleString("en-US")} photo${n === 1 ? "" : "s"}`;
+/** Photos and videos alike. */
+const items = (n: number) =>
+  `${n.toLocaleString("en-US")} item${n === 1 ? "" : "s"}`;
 
 /**
- * The home PC in a few lines: on or asleep (and since when), how many photos
+ * The home PC in a few lines: on or asleep (and since when), how many items
  * are waiting to be saved on it, and Save now when it can.
  */
 export default function PcDetails({
@@ -63,7 +64,7 @@ export default function PcDetails({
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {waiting > 0 ? (
           <Badge tone={pc.tone === "accent" ? "accent" : "warn"}>
-            {photos(waiting)} waiting
+            {items(waiting)} waiting
           </Badge>
         ) : (
           <Badge tone="ok">All saved on the PC</Badge>
@@ -71,7 +72,7 @@ export default function PcDetails({
       </div>
       <p className="mt-2 text-fg-muted">
         {waiting === 0
-          ? "Every photo is saved on the home computer."
+          ? "Everything is saved on the home computer."
           : pc.tone === "accent"
             ? `Copying ${waiting === 1 ? "it" : "them"} to the home computer now.`
             : `${waiting === 1 ? "It's" : "They're"} safe in the cloud until the home computer saves ${waiting === 1 ? "it" : "them"}${status.online ? "" : ", next time it's on"}.`}
