@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod.ts";
 import {
   MAX_FILES_PER_BATCH,
   MAX_VIDEO_BYTES,

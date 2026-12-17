@@ -156,7 +156,9 @@ async function withHeif<T>(
 ): Promise<T> {
   // Keeps the 3 MB decoder out of the server bundle; it only runs in browsers.
   if (import.meta.env.SSR) throw new Error("No HEIC decoder on the server");
-  const { heicTo } = await import("heic-to");
+  // The build that never makes code from text, which the site's security
+  // policy forbids (astro.config.mjs).
+  const { heicTo } = await import("heic-to/csp");
   const bitmap = await heicTo({ blob: file, type: "bitmap" });
   try {
     return await draw(bitmap, bitmap.width, bitmap.height);

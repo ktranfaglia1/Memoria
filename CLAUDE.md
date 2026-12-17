@@ -25,6 +25,7 @@ Private household photo library. Public repo: never commit secrets, real photos,
 - Deleted photos (`deleted_at` set) must stay out of everything people browse: filter with `visible()` from `gallery.ts`.
 - D1 refuses a statement with more than 100 bound values or an expression more than 100 deep, and local dev doesn't check the first. Look up lists of ids or hashes 50 at a time, split multi-row inserts, and nest long OR chains. The gallery's sort expression must match `photos_sort_idx` (migration 0017) exactly.
 - Secrets: `wrangler secret put` in production, `apps/web/.dev.vars` locally (git-ignored). Only `*.example` files are committed.
+- Pages are sent with a Content Security Policy (`security.csp` in `astro.config.mjs`): only Memoria's own scripts, files and requests. `pnpm dev` doesn't send it, so check anything that loads from a new place, or uses an inline script or a worker, with `pnpm preview`. The one `is:inline` script is `src/lib/client/first-theme.js`, allowed by its hash. Shared schemas import `z` from `packages/shared/src/zod.ts`, which stops Zod from generating code.
 - Keep the Cloudflare Images binding and KV sessions off (`imageService: "passthrough"`, `session: false`); they add resources we don't use.
 - New dependencies: prefer releases at least a few days old. Don't add `minimumReleaseAgeExclude` entries to bypass pnpm's release-age check.
 - GitHub Actions: pin third-party actions to a commit SHA with the tag in a comment; deploy secrets only in the `production` environment.
