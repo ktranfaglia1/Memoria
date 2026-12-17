@@ -1,0 +1,58 @@
+import { useState } from "react";
+
+/**
+ * The demo's Photos page: a short row of things worth trying, until it's
+ * dismissed. One row, so the photos stay in view on a phone. Dismissing sets a
+ * cookie, so the server leaves it out next time (index.astro).
+ */
+export default function DemoTour({ year }: { year: number | null }) {
+  const [shown, setShown] = useState(true);
+
+  function dismiss() {
+    setShown(false);
+    document.cookie =
+      "demo-tour=dismissed; path=/; max-age=31536000; samesite=lax";
+  }
+
+  if (!shown) return null;
+  const stops = [
+    { href: "/slideshow", label: "Play a slideshow" },
+    ...(year ? [{ href: `/year/${year}`, label: `Look back on ${year}` }] : []),
+    { href: "/albums", label: "Make an album" },
+    { href: "/upload", label: "Try adding a photo" },
+    { href: "/admin", label: "See the home PC" },
+  ];
+  return (
+    <section
+      aria-labelledby="tour-heading"
+      className="mt-4 rounded-xl border border-line bg-surface py-2.5 text-sm"
+    >
+      <div className="flex items-center justify-between gap-3 pr-1.5 pl-4">
+        <p id="tour-heading">
+          <strong className="font-semibold">New here?</strong> Open any photo to
+          favorite, comment or rotate it, or:
+        </p>
+        <button
+          type="button"
+          onClick={dismiss}
+          aria-label="Hide these suggestions"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-canvas"
+        >
+          ✕
+        </button>
+      </div>
+      <ul className="mt-1.5 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 pb-0.5">
+        {stops.map((stop) => (
+          <li key={stop.href} className="shrink-0">
+            <a
+              href={stop.href}
+              className="block rounded-full bg-accent-soft px-3.5 py-1.5 font-medium whitespace-nowrap text-fg hover:text-accent"
+            >
+              {stop.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

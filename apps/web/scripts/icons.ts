@@ -4,8 +4,9 @@
  *
  *   node scripts/icons.ts
  *
- * - favicon.svg: the rounded tile (browser tabs), flat so it stays crisp at
- *   small sizes.
+ * - favicon.svg, icon-small-*.png: the rounded tile, flat so it stays crisp
+ *   at small sizes: browser tabs, and the corner of the installed app's
+ *   window on a computer (a manifest lists an icon for each size).
  * - icon.svg, icon-192.png, icon-512.png, apple-touch-icon.png: the installed
  *   app's icon, full-bleed squares; iOS and Android round the corners
  *   themselves. Lit from above with raised petals, to sit among iOS's glass
@@ -18,7 +19,9 @@
  *   dark slides (cream). The gaps between petals are cut out, so the
  *   background shows through.
  *
- * After a change, bump the ?v= on every icon URL (manifest.webmanifest,
+ * - demo-preview.png: what a shared link to the demo shows.
+ *
+ * After a change, bump the ?v= on every icon URL (both .webmanifest files,
  * BaseLayout, AppHeader, sign-in, InstallHint) so browsers and installed apps fetch the
  * new files.
  */
@@ -104,6 +107,16 @@ function litIcon(scale: number): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${defs}<rect width="512" height="512" fill="url(#tile)"/><rect width="512" height="512" fill="url(#glow)"/><g transform="${place(scale)}">${lit}<circle cx="256" cy="256" r="58" fill="url(#heart)" filter="url(#raised)"/>${aperture("none", "#fffaf3", "#ffd45e")}</g></svg>\n`;
 }
 
+/** The picture beside a shared link to the demo: the flower and three prints. */
+function demoPreview(): string {
+  const print = (x: number, y: number, turn: number, scene: string) =>
+    `<g transform="translate(${x} ${y}) rotate(${turn})"><rect x="-130" y="-155" width="260" height="310" rx="10" fill="#fffdf9" filter="url(#soft)"/><svg x="-106" y="-131" width="212" height="212" viewBox="0 0 48 48" preserveAspectRatio="none"><rect width="48" height="48" fill="#f6e3cf"/>${scene}</svg></g>`;
+  const sun = `<circle cx="34" cy="14" r="6" fill="${GOLD}"/><path d="M0 48V34l12-10 10 9 9-7 17 14v8Z" fill="#8fae86"/>`;
+  const sea = `<circle cx="14" cy="13" r="5" fill="${GOLD}"/><path d="M0 30c4-3 8-3 12 0s8 3 12 0 8-3 12 0 8 3 12 0v18H0Z" fill="#8db4c0"/><path d="M0 38c4-3 8-3 12 0s8 3 12 0 8-3 12 0 8 3 12 0v10H0Z" fill="#6b98a8"/>`;
+  const tree = `<path d="M0 48V40h48v8Z" fill="#a9c29d"/><path d="M22.5 41v-11h3v11Z" fill="#8a6f57"/><circle cx="24" cy="21" r="10.5" fill="#7fa275"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630"><defs><filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#2b1a10" flood-opacity=".35"/></filter></defs><rect width="1200" height="630" fill="${TERRACOTTA}"/><g transform="translate(60 91) scale(.875)">${flower(1.25)}</g>${print(680, 345, -9, sun)}${print(1005, 350, 8, tree)}${print(843, 300, 1, sea)}</svg>`;
+}
+
 const tile = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="${TERRACOTTA}"/>${flower(1.1)}</svg>\n`;
 // The lit petals reach 182 of the 256 half-width at scale 1: 1.14 leaves about
 // 9% padding; 1.06 keeps the maskable icon inside its 205 safe radius.
@@ -123,9 +136,14 @@ const png = (source: string, size: number, name: string) =>
     .png({ compressionLevel: 9 })
     .toFile(resolve(PUBLIC, name));
 await Promise.all([
+  ...[16, 24, 32, 48].map((size) => png(tile, size, `icon-small-${size}.png`)),
   png(square, 180, "apple-touch-icon.png"),
   png(square, 192, "icon-192.png"),
   png(square, 512, "icon-512.png"),
   png(maskable, 512, "icon-maskable-512.png"),
 ]);
+await sharp(Buffer.from(demoPreview()))
+  .resize(1200, 630)
+  .png({ palette: true, compressionLevel: 9 })
+  .toFile(resolve(PUBLIC, "demo-preview.png"));
 console.log("Icons written to public/.");

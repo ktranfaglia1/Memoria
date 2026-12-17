@@ -16,6 +16,8 @@ interface Props {
 }
 
 const { title = "Memoria", current } = Astro.props;
+// So an installed demo can't be taken for the family's own app.
+const appName = isDemo ? "Memoria Demo" : "Memoria";
 
 // The device's own setting until light or dark is chosen in Memoria. A family
 // member's choice is saved to their account; a guest's (the demo) or a
@@ -24,6 +26,14 @@ const { title = "Memoria", current } = Astro.props;
 const user = Astro.locals.user;
 const fromAccount = Boolean(user && !isDemo);
 const theme = fromAccount ? await savedTheme(db, user!.id) : null;
+const demoPreview = isDemo
+  ? {
+      title: "Memoria: try the demo",
+      text: "A private photo library a family keeps at home. Add photos from any phone; the originals are saved on your own computer. No account needed.",
+      url: new URL("/", Astro.url.origin).href,
+      image: new URL("/demo-preview.png?v=1", Astro.url.origin).href,
+    }
+  : null;
 const THEME_COLOR: Record<Theme, string> = {
   light: "#f6f1e8",
   dark: "#191512",
@@ -46,10 +56,13 @@ const THEME_COLOR: Record<Theme, string> = {
     <meta name="color-scheme" content={theme ?? "light dark"} />
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <!-- Installable as a home-screen app (iPhone: Share → Add to Home Screen). -->
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link
+      rel="manifest"
+      href={isDemo ? "/demo.webmanifest" : "/manifest.webmanifest"}
+    />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Memoria" />
+    <meta name="apple-mobile-web-app-title" content={appName} />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="theme-color" content={THEME_COLOR[theme ?? "light"]} />
     <!-- Light or dark before anything draws (see lib/client/theme.ts): the
@@ -110,6 +123,25 @@ const THEME_COLOR: Record<Theme, string> = {
       })();
     </script>
     <title>{title}</title>
+    {demoPreview && (
+      <>
+        {/* What a link to the demo looks like in a message or a post. */}
+        <meta name="description" content={demoPreview.text} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Memoria" />
+        <meta property="og:title" content={demoPreview.title} />
+        <meta property="og:description" content={demoPreview.text} />
+        <meta property="og:url" content={demoPreview.url} />
+        <meta property="og:image" content={demoPreview.image} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta
+          property="og:image:alt"
+          content="The Memoria flower beside three small drawn photos"
+        />
+        <meta name="twitter:card" content="summary_large_image" />
+      </>
+    )}
   </head>
   <body
     class:list={[

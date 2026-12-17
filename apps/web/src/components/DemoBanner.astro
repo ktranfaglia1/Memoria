@@ -3,36 +3,44 @@
 import { familyUrl } from "../lib/server/demo.ts";
 ---
 
-<p
+<aside
+  aria-label="About this demo"
   data-demo-banner
   class="bg-accent-soft text-fg px-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 text-center text-sm"
 >
   <span class="font-semibold">Demo</span>{" "}
-  <span class="text-fg-muted">
+  <span class="max-sm:hidden">
     with sample photos · what you change resets every night ·
-  </span>{" "}
+  </span>
+  <span class="sm:hidden">· resets every night ·</span>{" "}
   <a
     href="https://github.com/ktranfaglia1/Memoria"
     class="hit-area relative font-medium whitespace-nowrap underline underline-offset-2"
   >
-    Source on GitHub
+    <span class="max-sm:hidden">Source on</span> GitHub
   </a>
   {familyUrl && (
     <a
       href={`${familyUrl}/admin#demo`}
       data-family-back
       hidden
-      class="hit-area relative ml-2 font-semibold whitespace-nowrap text-accent"
+      class="hit-area relative ml-2 font-semibold whitespace-nowrap text-fg"
     >
       ‹ Back to Memoria
     </a>
   )}
-</p>
+</aside>
 
 <script>
   import { showGuestTurns } from "../lib/client/guest-turns.ts";
 
   showGuestTurns();
+
+  // No offer to install: it's a visit, not an app to keep. (The browser's own
+  // menu still can, as "Memoria Demo".)
+  window.addEventListener("beforeinstallprompt", (event) =>
+    event.preventDefault(),
+  );
 
   // An admin who chose "View as a guest" on the family site arrives with
   // ?from=family: remember that in this tab, and show them the way back.

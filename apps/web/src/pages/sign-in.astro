@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Alert from "../components/Alert.tsx";
+import Icon from "../components/Icon.astro";
 import Mark from "../components/Mark.astro";
 import { PrintArt, type Scene } from "../components/Doodle";
 import { demoUrl, isDemo } from "../lib/server/demo.ts";
@@ -18,9 +19,30 @@ const message = notAllowed
   ? "That Google account doesn't have access to Memoria."
   : error
     ? isDemo
-      ? "The demo didn't open. Please try again."
+      ? error === "demo_busy"
+        ? "The demo is busy right now. Please try again in a while."
+        : "The demo didn't open. Please try again."
       : "Sign-in didn't work. Please try again."
     : null;
+
+// The demo: how Memoria works, in three lines.
+const HOW = [
+  {
+    icon: "cloud",
+    title: "Add from any phone",
+    text: "Photos wait in the cloud until the home PC is on.",
+  },
+  {
+    icon: "home",
+    title: "Kept on your own computer",
+    text: "The PC saves and checks every original, then it's backed up.",
+  },
+  {
+    icon: "eye",
+    title: "Always there to browse",
+    text: "Small copies stay online, so it works with the PC off.",
+  },
+] as const;
 
 // Prints scattered on the table around the card, dropped in one by one.
 // The last three only show on wider screens.
@@ -35,7 +57,7 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
 ];
 ---
 
-<BaseLayout title="Sign in · Memoria">
+<BaseLayout title={isDemo ? "Memoria demo" : "Sign in · Memoria"}>
   <div
     class="pointer-events-none fixed inset-0 overflow-hidden"
     aria-hidden="true"
@@ -59,7 +81,7 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
     </h1>
     <p class="text-fg-muted mt-3 text-lg">
       {isDemo
-        ? "A family photo library, filled here with sample photos."
+        ? "A private photo library that a family keeps at home. Look around with sample photos."
         : "Our family's photos, kept together."}
     </p>
 
@@ -84,17 +106,30 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
 
     {isDemo ? (
       <>
+        <ul class="mt-6 space-y-3">
+          {HOW.map(({ icon, title, text }) => (
+            <li class="flex gap-3">
+              <span class="bg-accent-soft text-accent flex size-9 shrink-0 items-center justify-center rounded-lg">
+                <Icon name={icon} class="size-5" />
+              </span>
+              <span class="min-w-0 text-sm">
+                <strong class="block font-semibold">{title}</strong>
+                <span class="text-fg-muted">{text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
         <button
           type="button"
           data-guest
           data-auto={fromFamily ? "" : undefined}
-          class="bg-accent text-on-accent mt-10 rounded-xl px-5 py-4 text-lg font-semibold shadow-sm disabled:opacity-60"
+          class="bg-accent text-on-accent mt-7 rounded-xl px-5 py-4 text-lg font-semibold shadow-sm disabled:opacity-60"
         >
           Enter the demo
         </button>
         <p class="text-fg-muted mt-4 text-center text-sm">
-          No account needed. Favorite, comment, make albums: everything you
-          change resets every night.
+          No account needed. What you change is yours alone, and resets every
+          night.
         </p>
       </>
     ) : (
@@ -158,7 +193,7 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
       ? guest.hasAttribute("data-auto")
         ? "/?from=family"
         : "/"
-      : "/sign-in?error=guest_failed";
+      : `/sign-in?error=${response?.status === 429 ? "demo_busy" : "guest_failed"}`;
   });
   if (guest?.hasAttribute("data-auto")) guest.click();
 

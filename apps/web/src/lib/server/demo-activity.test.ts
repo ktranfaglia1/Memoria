@@ -40,6 +40,20 @@ describe("sampleActivity", () => {
     expect(comments.every((c) => loved.has(c.photoId))).toBe(true);
   });
 
+  it("has one person add each month's photos together", () => {
+    const { uploads } = sampleActivity(photos, family, now);
+    expect(uploads.flatMap((u) => u.ids)).toHaveLength(photos.length);
+    expect(uploads.every((u) => u.at <= now)).toBe(true);
+    // The next month's are someone else's.
+    expect(uploads[1]!.by).not.toBe(uploads[0]!.by);
+    const monthOf = new Map(
+      photos.map((p) => [p.id, new Date(p.date).toISOString().slice(0, 7)]),
+    );
+    for (const upload of uploads) {
+      expect(new Set(upload.ids.map((id) => monthOf.get(id))).size).toBe(1);
+    }
+  });
+
   it("dates nothing in the future, and keeps replies in order", () => {
     const { albums, hearts, comments } = sampleActivity(photos, family, now);
     for (const { at } of [...albums, ...hearts, ...comments])
@@ -54,6 +68,7 @@ describe("sampleActivity", () => {
 
   it("copes with hardly any photos", () => {
     expect(sampleActivity([], family, now)).toEqual({
+      uploads: [],
       albums: [],
       hearts: [],
       comments: [],

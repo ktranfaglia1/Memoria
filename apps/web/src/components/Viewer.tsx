@@ -383,11 +383,63 @@ export default function Viewer({
     return () => observer.disconnect();
   }, [showInfo]);
 
+  // The keyboard goes with the viewer: into it as it opens, and back to the
+  // photo's tile (or whatever opened it) as it closes.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const lastId = useRef(photo.id);
+  useEffect(() => {
+    lastId.current = photo.id;
+  });
+  useEffect(() => {
+    const opener = document.activeElement;
+    rootRef.current?.focus({ preventScroll: true });
+    return () => {
+      const tile = document.querySelector<HTMLElement>(
+        `[data-tile="${lastId.current}"] button`,
+      );
+      const back = tile ?? (opener instanceof HTMLElement ? opener : null);
+      back?.focus({ preventScroll: true });
+    };
+  }, []);
+
+  function closeComments() {
+    setCommenting(false);
+    rootRef.current?.focus({ preventScroll: true });
+  }
+
+  /** Tab goes round what's open, not the page behind it. */
+  function keepTabInside(event: KeyboardEvent) {
+    // A confirmation box keeps its own.
+    const root = rootRef.current;
+    if (!root || document.querySelector("dialog[open]")) return;
+    const inside = root.querySelector<HTMLElement>('[role="dialog"]') ?? root;
+    const stops = [
+      ...inside.querySelectorAll<HTMLElement>(
+        "a[href], button:not(:disabled), textarea, video",
+      ),
+    ].filter((el) => el.checkVisibility());
+    const first = stops[0];
+    const last = stops.at(-1);
+    const now = document.activeElement;
+    if (!first || !last) {
+      event.preventDefault();
+      root.focus({ preventScroll: true });
+    } else if (
+      !inside.contains(now) ||
+      now === root ||
+      now === (event.shiftKey ? first : last)
+    ) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Tab") return keepTabInside(event);
       // With comments open, keys belong to the comment box; Esc closes it.
       if (commenting) {
-        if (event.key === "Escape") setCommenting(false);
+        if (event.key === "Escape") closeComments();
         return;
       }
       if (event.key === "ArrowLeft") prev();
@@ -430,10 +482,12 @@ export default function Viewer({
 
   return (
     <div
+      ref={rootRef}
       role="dialog"
       aria-modal="true"
       aria-label={photo.originalName}
-      className="fixed inset-0 z-50 flex flex-col bg-black text-white"
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none"
       style={{ touchAction: "none" }}
       onPointerDown={(event) => {
         const at = { x: event.clientX, y: event.clientY };
@@ -816,7 +870,7 @@ export default function Viewer({
       {commenting && (
         <CommentsSheet
           photoId={photo.id}
-          onClose={() => setCommenting(false)}
+          onClose={closeComments}
           onCount={(count) => onCommentCount(photo, count)}
         />
       )}

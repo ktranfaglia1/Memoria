@@ -38,6 +38,8 @@ export interface SamplePhoto {
 }
 
 export interface SampleActivity {
+  /** Who added which photos, and when: a month's photos in one sitting. */
+  uploads: { by: string; at: number; ids: string[] }[];
   albums: { id: string; name: string; by: string; at: number; ids: string[] }[];
   hearts: { photoId: string; by: string; at: number }[];
   comments: {
@@ -83,6 +85,22 @@ export function sampleActivity(
     (a, b) => b.date - a.date || (a.id < b.id ? 1 : -1),
   );
 
+  // Each month's photos were added together, just after its last one.
+  const uploads: SampleActivity["uploads"] = [];
+  let month = "";
+  for (const photo of list) {
+    const its = new Date(photo.date).toISOString().slice(0, 7);
+    if (its !== month) {
+      month = its;
+      uploads.push({
+        by: who(uploads.length),
+        at: before(photo.date + HOUR),
+        ids: [],
+      });
+    }
+    uploads.at(-1)!.ids.push(photo.id);
+  }
+
   const seasons = new Map<string, SamplePhoto[]>();
   for (const photo of list) {
     const name = seasonOf(photo.date);
@@ -111,6 +129,7 @@ export function sampleActivity(
   // About one photo in four; the talked-about ones among them.
   const loved = spread(list, Math.ceil(list.length / 4));
   return {
+    uploads,
     albums,
     hearts: loved.map((photo, i) => ({
       photoId: photo.id,
