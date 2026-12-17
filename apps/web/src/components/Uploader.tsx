@@ -805,6 +805,9 @@ function DoneStack(props: { files: File[]; total: number }) {
       <a href="/" className="mt-1 font-medium text-accent">
         See them in Photos
       </a>
+      <a href="/uploads" className="mt-2 text-sm text-fg-muted underline">
+        Check them in Your uploads
+      </a>
     </div>
   );
 }

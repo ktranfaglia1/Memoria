@@ -1,0 +1,272 @@
+---
+// The upload log: every finished upload, as a table to search, filter and
+// sort. The whole query lives in the address, so Back and links work.
+import { asc } from "drizzle-orm";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Badge from "../../components/Badge.tsx";
+import UploadThumb from "../../components/UploadThumb.astro";
+import { roleOf } from "../../lib/server/admin.ts";
+import { db } from "../../lib/server/db.ts";
+import { users } from "../../lib/server/schema.ts";
+import {
+  formatSize,
+  LOG_PAGE,
+  LOG_SORTS,
+  logHref,
+  parseLogQuery,
+  typeLabel,
+  UPLOAD_STATUS,
+  uploadHref,
+  uploadLog,
+  type LogSort,
+} from "../../lib/server/upload-log.ts";
+
+const user = Astro.locals.user!;
+if ((await roleOf(db, user.email)) !== "admin") {
+  return Astro.rewrite("/404");
+}
+
+const query = parseLogQuery(Astro.url.searchParams);
+const [log, people] = await Promise.all([
+  uploadLog(db, query),
+  db
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .orderBy(asc(users.name))
+    .all(),
+]);
+const filtered = Boolean(
+  query.q || query.person || query.status || query.from || query.to,
+);
+
+const uploadedFormat = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "America/New_York",
+});
+const takenFormat = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "America/New_York",
+});
+const num = (n: number) => n.toLocaleString("en-US");
+
+const headings: { sort: LogSort; label: string; right?: boolean }[] = [
+  { sort: "name", label: "File" },
+  { sort: "person", label: "Person" },
+  { sort: "uploaded", label: "Uploaded" },
+  { sort: "taken", label: "Taken" },
+  { sort: "size", label: "Size", right: true },
+  { sort: "type", label: "Type" },
+  { sort: "status", label: "Status" },
+];
+/** The same search, sorted by `sort`: the other way if it already is. */
+const sortHref = (sort: LogSort) =>
+  logHref({
+    ...query,
+    sort,
+    dir:
+      query.sort === sort
+        ? query.dir === "asc"
+          ? "desc"
+          : "asc"
+        : LOG_SORTS[sort],
+    page: 1,
+  });
+const first = (log.page - 1) * LOG_PAGE + 1;
+const field = "rounded-lg border border-line bg-surface px-3 py-2";
+---
+
+<BaseLayout title="Upload log · Memoria" current="admin">
+  <main class="shell pb-8 [--shell-max:72rem]">
+    <p class="mt-7 text-sm">
+      <a href="/admin" class="hit-area text-fg-muted hover:text-fg">
+        ‹ Admin
+      </a>
+    </p>
+    <h1 class="mt-2 font-serif text-3xl font-medium">Upload log</h1>
+    <p class="mt-1 text-sm text-fg-muted">
+      Every file that arrived, from everyone. Failed uploads are under{" "}
+      <a href="/admin#problems" class="underline underline-offset-2">
+        Upload problems
+      </a>
+      ; photos removed for good aren't listed.
+    </p>
+
+    <form
+      action="/admin/uploads"
+      role="search"
+      class="mt-5 flex flex-wrap items-end gap-x-3 gap-y-3 text-sm"
+    >
+      <label class="min-w-48 flex-1">
+        <span class="mb-1 block text-xs text-fg-muted">File name</span>
+        <input
+          type="search"
+          name="q"
+          value={query.q}
+          maxlength="100"
+          class={`w-full ${field}`}
+        />
+      </label>
+      <label>
+        <span class="mb-1 block text-xs text-fg-muted">Person</span>
+        <select name="person" class={field}>
+          <option value="">Everyone</option>
+          {people.map((person) => (
+            <option value={person.id} selected={person.id === query.person}>
+              {person.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span class="mb-1 block text-xs text-fg-muted">Status</span>
+        <select name="status" class={field}>
+          <option value="">Any</option>
+          {Object.entries(UPLOAD_STATUS).map(([value, { label }]) => (
+            <option value={value} selected={value === query.status}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span class="mb-1 block text-xs text-fg-muted">Uploaded from</span>
+        <input type="date" name="from" value={query.from} class={field} />
+      </label>
+      <label>
+        <span class="mb-1 block text-xs text-fg-muted">to</span>
+        <input type="date" name="to" value={query.to} class={field} />
+      </label>
+      <input type="hidden" name="sort" value={query.sort} />
+      <input type="hidden" name="dir" value={query.dir} />
+      <button
+        type="submit"
+        class="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent"
+      >
+        Search
+      </button>
+      {filtered && (
+        <a
+          href={logHref({
+            ...parseLogQuery(new URLSearchParams()),
+            sort: query.sort,
+            dir: query.dir,
+          })}
+          class="py-2 font-medium text-accent"
+        >
+          Clear
+        </a>
+      )}
+    </form>
+
+    <p class="mt-5 text-sm text-fg-muted">
+      {log.total === 0
+        ? filtered
+          ? "No uploads match."
+          : "Nothing uploaded yet."
+        : `${num(log.total)} ${log.total === 1 ? "upload" : "uploads"} · ${formatSize(log.bytes)}`}
+    </p>
+
+    {log.rows.length > 0 && (
+      <div
+        class="mt-2 overflow-x-auto rounded-xl border border-line bg-surface"
+        role="region"
+        aria-label="Uploads"
+      >
+        <table class="w-full min-w-[56rem] text-left text-sm">
+          <thead>
+            <tr class="border-b border-line">
+              {headings.map(({ sort, label, right }) => (
+                <th
+                  scope="col"
+                  class:list={["font-medium", right && "text-right"]}
+                  aria-sort={
+                    query.sort === sort
+                      ? query.dir === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : undefined
+                  }
+                >
+                  <a
+                    href={sortHref(sort)}
+                    class:list={[
+                      "block px-3 py-2.5 whitespace-nowrap hover:text-fg",
+                      query.sort === sort ? "text-fg" : "text-fg-muted",
+                    ]}
+                  >
+                    {label}
+                    <span aria-hidden="true" class="ml-1 inline-block w-3">
+                      {query.sort === sort && (query.dir === "asc" ? "↑" : "↓")}
+                    </span>
+                  </a>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            {log.rows.map((row) => (
+              <tr class="hover:bg-canvas">
+                <td class="px-3 py-1.5">
+                  <a href={uploadHref(row)} class="flex items-center gap-3">
+                    <UploadThumb photo={row} />
+                    <span class="block max-w-64 truncate" title={row.name}>
+                      {row.name}
+                    </span>
+                  </a>
+                </td>
+                <td class="px-3 py-1.5">{row.uploaderName ?? "Someone"}</td>
+                <td class="px-3 py-1.5 whitespace-nowrap">
+                  {uploadedFormat.format(row.addedAt)}
+                </td>
+                <td class="px-3 py-1.5 whitespace-nowrap text-fg-muted">
+                  {row.takenAt === null ? "—" : takenFormat.format(row.takenAt)}
+                </td>
+                <td class="py-1.5 pr-6 pl-3 text-right whitespace-nowrap tabular-nums">
+                  {formatSize(row.size)}
+                </td>
+                <td class="px-3 py-1.5">{typeLabel(row.contentType)}</td>
+                <td class="px-3 py-1.5">
+                  <Badge tone={UPLOAD_STATUS[row.status].tone}>
+                    {UPLOAD_STATUS[row.status].label}
+                  </Badge>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    {log.pages > 1 && (
+      <nav
+        class="mt-4 flex items-center justify-between gap-4 text-sm"
+        aria-label="Pages"
+      >
+        <span class="text-fg-muted">
+          {num(first)}–{num(first + log.rows.length - 1)} of {num(log.total)}
+        </span>
+        <span class="flex gap-5 font-medium text-accent">
+          {log.page > 1 && (
+            <a
+              href={logHref({ ...query, page: log.page - 1 })}
+              class="hit-area"
+              rel="prev"
+            >
+              ‹ Previous
+            </a>
+          )}
+          {log.page < log.pages && (
+            <a
+              href={logHref({ ...query, page: log.page + 1 })}
+              class="hit-area"
+              rel="next"
+            >
+              Next ›
+            </a>
+          )}
+        </span>
+      </nav>
+    )}
+  </main>
+</BaseLayout>

@@ -47,3 +47,35 @@ export function ago(time: number, now = Date.now()): string {
     new Date(time).getUTCFullYear() !== new Date(now).getUTCFullYear();
   return dayFormat(withYear).format(time);
 }
+
+/**
+ * When a batch was added: "Today, 2:14 PM", "Yesterday, 9:05 AM",
+ * "Mon, Dec 7, 6:30 PM", with the year once it isn't this one. The family's
+ * clock, so the server can write it.
+ */
+export function sessionTime(time: number, now = Date.now()): string {
+  const timeZone = "America/New_York";
+  const day = (at: number) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" }).format(
+      at,
+    );
+  const clock = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(time);
+  const daysAgo = Math.round(
+    (Date.parse(day(now)) - Date.parse(day(time))) / DAY,
+  );
+  if (daysAgo === 0) return `Today, ${clock}`;
+  if (daysAgo === 1) return `Yesterday, ${clock}`;
+  const thisYear = day(time).slice(0, 4) === day(now).slice(0, 4);
+  const date = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(thisYear ? {} : { year: "numeric" }),
+  }).format(time);
+  return `${date}, ${clock}`;
+}

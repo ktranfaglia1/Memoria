@@ -205,7 +205,18 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
     class="shell pb-8 [--shell-max:64rem]"
     data-sample-admin={isDemo ? "" : undefined}
   >
-    <h1 class="mt-7 font-serif text-3xl font-medium">Admin</h1>
+    <div class="mt-7 flex items-baseline justify-between gap-4">
+      <h1 class="font-serif text-3xl font-medium">Admin</h1>
+      {!isDemo && (
+        <a
+          href="/admin/uploads"
+          class="hit-area flex items-center gap-1.5 text-sm font-medium text-accent"
+        >
+          <Icon name="list" class="size-4.5" />
+          Upload log
+        </a>
+      )}
+    </div>
     {isDemo && (
       <Alert tone="info" className="mt-4">
         <strong>Sample data.</strong> In the demo, everything on this page is

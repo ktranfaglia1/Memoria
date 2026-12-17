@@ -10,7 +10,7 @@ export interface RecentPhoto {
 }
 
 /** Photos one person added in one sitting. */
-export interface Batch {
+export interface Batch<T extends RecentPhoto = RecentPhoto> {
   uploaderId: string | null;
   uploaderName: string | null;
   /** The newest photo's time. */
@@ -20,7 +20,7 @@ export interface Batch {
   /** The batch may go on past the photos that were looked at. */
   more: boolean;
   /** The first few, newest first, for thumbnails. */
-  shown: RecentPhoto[];
+  shown: T[];
 }
 
 /** A pause longer than this starts a new batch. */
@@ -31,12 +31,12 @@ export const BATCH_GAP_MS = 60 * 60 * 1000;
  * pause over an hour. `complete` says the list holds every photo there is;
  * otherwise the last batch is marked `more`.
  */
-export function groupBatches(
-  photos: RecentPhoto[],
+export function groupBatches<T extends RecentPhoto>(
+  photos: T[],
   { shown = 6, limit = 3, complete = false } = {},
-): Batch[] {
-  const batches: Batch[] = [];
-  let previous: RecentPhoto | undefined;
+): Batch<T>[] {
+  const batches: Batch<T>[] = [];
+  let previous: T | undefined;
   for (const photo of photos) {
     const current = batches.at(-1);
     if (

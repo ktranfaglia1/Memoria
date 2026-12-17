@@ -22,6 +22,13 @@ const now = Date.now();
         Photos and videos, as many as you like. Anything already here is
         skipped.
       </p>
+      {!isDemo && (
+        <p class="mt-2 text-sm">
+          <a href="/uploads" class="hit-area font-medium text-accent">
+            Your uploads ›
+          </a>
+        </p>
+      )}
 
       <Uploader client:load demo={isDemo} />
     </div>
