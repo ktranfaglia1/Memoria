@@ -98,6 +98,7 @@ export async function listTrash(
       .select({
         id: photos.id,
         originalName: photos.originalName,
+        contentType: photos.contentType,
         hasThumb: photos.hasThumb,
         rotation: photos.rotation,
         deletedAt: guestMarks.createdAt,
@@ -118,6 +119,7 @@ export async function listTrash(
     .select({
       id: photos.id,
       originalName: photos.originalName,
+      contentType: photos.contentType,
       hasThumb: photos.hasThumb,
       rotation: photos.rotation,
       deletedAt: photos.deletedAt,
@@ -132,6 +134,7 @@ export async function listTrash(
   return rows.map((row) => ({
     id: row.id,
     originalName: row.originalName,
+    contentType: row.contentType,
     hasThumb: row.hasThumb,
     rotation: row.rotation,
     deletedAt: row.deletedAt!,
@@ -140,14 +143,28 @@ export async function listTrash(
   }));
 }
 
-export async function trashCount(db: Db, viewerId: string): Promise<number> {
-  if (isDemo) return db.$count(guestMarks, deletedByGuest(viewerId));
-  const row = await db
-    .select({ n: sql<number>`count(*)` })
-    .from(photos)
-    .where(isNotNull(photos.deletedAt))
-    .get();
-  return row?.n ?? 0;
+/** How many things are in Recently deleted, and how many of them are videos. */
+export async function trashCount(
+  db: Db,
+  viewerId: string,
+): Promise<{ count: number; videos: number }> {
+  const counts = {
+    count: sql<number>`count(*)`,
+    videos: sql<number>`count(*) filter (where ${photos.contentType} like 'video/%')`,
+  };
+  const row = isDemo
+    ? await db
+        .select(counts)
+        .from(guestMarks)
+        .innerJoin(photos, eq(photos.id, guestMarks.photoId))
+        .where(deletedByGuest(viewerId))
+        .get()
+    : await db
+        .select(counts)
+        .from(photos)
+        .where(isNotNull(photos.deletedAt))
+        .get();
+  return row ?? { count: 0, videos: 0 };
 }
 
 /** When a photo deleted at `deletedAt` is removed for good. */

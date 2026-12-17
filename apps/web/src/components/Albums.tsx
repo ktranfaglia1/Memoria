@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { TRASH_DAYS, derivativeUrl, type Album } from "@memoria/shared";
 import { createAlbum } from "../lib/client/albums.ts";
+import { countMedia } from "../lib/counts.ts";
 import EmptyArt from "./Doodle.tsx";
 import Heart from "./Heart.tsx";
 import NameDialog from "./NameDialog.tsx";
@@ -20,10 +21,11 @@ export default function Albums({
   /** Everyone's favorites, always the first tile. */
   favorites: {
     count: number;
+    videos: number;
     cover: { id: string; rotation: number } | null;
   };
-  /** Photos in Recently deleted. */
-  deleted: number;
+  /** What's in Recently deleted. */
+  deleted: { count: number; videos: number };
   /** The demo puts deleted photos back overnight. */
   demo?: boolean;
 }) {
@@ -89,9 +91,7 @@ export default function Albums({
               Favorites
             </span>
             <span className="text-sm text-fg-muted">
-              {favorites.count === 0
-                ? "0 photos"
-                : `${favorites.count} photo${favorites.count === 1 ? "" : "s"}`}
+              {countMedia(favorites.count - favorites.videos, favorites.videos)}
             </span>
           </a>
         </li>
@@ -137,7 +137,10 @@ export default function Albums({
                 {album.name}
               </span>
               <span className="text-sm text-fg-muted">
-                {album.photoCount} photo{album.photoCount === 1 ? "" : "s"}
+                {countMedia(
+                  album.photoCount - album.videoCount,
+                  album.videoCount,
+                )}
               </span>
             </a>
           </li>
@@ -165,9 +168,9 @@ export default function Albums({
               Recently deleted
             </span>
             <span className="text-sm text-fg-muted">
-              {deleted === 0
+              {deleted.count === 0
                 ? "Empty"
-                : `${deleted} photo${deleted === 1 ? "" : "s"} · ${demo ? "back overnight" : `kept ${TRASH_DAYS} days`}`}
+                : `${countMedia(deleted.count - deleted.videos, deleted.videos)} · ${demo ? "back overnight" : `kept ${TRASH_DAYS} days`}`}
             </span>
           </a>
         </li>

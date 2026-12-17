@@ -29,6 +29,7 @@ export async function listAlbums(
     name: string;
     created_by: string | null;
     photo_count: number;
+    video_count: number;
     cover_photo_id: string | null;
     cover_rotation: number | null;
     updated_at: number;
@@ -37,6 +38,8 @@ export async function listAlbums(
     FROM (SELECT a.id, a.name, a.created_by, a.updated_at,
       (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
         WHERE ap.album_id = a.id AND ${shown}) AS photo_count,
+      (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
+        WHERE ap.album_id = a.id AND p.content_type LIKE 'video/%' AND ${shown}) AS video_count,
       coalesce(
         (SELECT p.id FROM photos p WHERE p.id = a.cover_photo_id AND p.has_thumb = 1 AND ${shown}),
         (SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
@@ -51,6 +54,7 @@ export async function listAlbums(
     id: row.id,
     name: row.name,
     photoCount: row.photo_count,
+    videoCount: row.video_count,
     coverPhotoId: row.cover_photo_id,
     coverRotation: row.cover_rotation ?? 0,
     updatedAt: row.updated_at,
@@ -96,6 +100,7 @@ export async function createAlbum(
     id,
     name,
     photoCount: 0,
+    videoCount: 0,
     coverPhotoId: null,
     coverRotation: 0,
     updatedAt: now,

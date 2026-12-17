@@ -1,3 +1,5 @@
+import { countMedia } from "../counts.ts";
+
 /** What the Photos page's line under its heading says. */
 export interface Span {
   count: number;
@@ -20,14 +22,9 @@ export function summaryLine(
   thisYear: number,
 ): string | null {
   if (span.count === 0) return null;
-  const photos = span.count - span.videos;
   const what = filter.favorites
     ? plural(span.count, "favorite")
-    : span.videos === 0
-      ? plural(photos, "photo")
-      : photos === 0
-        ? plural(span.videos, "video")
-        : `${plural(photos, "photo")} and ${plural(span.videos, "video")}`;
+    : countMedia(span.count - span.videos, span.videos);
   const by = filter.byName ? ` added by ${filter.byName}` : "";
   const matching = filter.search ? ` matching “${filter.search}”` : "";
   const since =

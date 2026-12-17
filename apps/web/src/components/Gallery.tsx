@@ -36,6 +36,12 @@ import {
   type DateChange,
 } from "../lib/client/dates.ts";
 import { MAX_DOWNLOAD } from "../lib/client/save-many.ts";
+import {
+  countItems,
+  nameItems,
+  splitMedia,
+  theseItems,
+} from "../lib/counts.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
 import DateDialog from "./DateDialog.tsx";
 import DownloadDialog from "./DownloadDialog.tsx";
@@ -532,7 +538,7 @@ export default function Gallery({
    * Returns whether anything was deleted.
    */
   async function deletePhotos(
-    chosen: { id: string; mine: boolean }[],
+    chosen: { id: string; mine: boolean; contentType: string }[],
   ): Promise<boolean> {
     const removable = chosen.filter(canDelete);
     const others = chosen.length - removable.length;
@@ -541,10 +547,9 @@ export default function Gallery({
       return false;
     }
     const n = removable.length;
-    const what = n === 1 ? "this photo" : `${n} photos`;
     if (
       !(await confirmDialog({
-        title: `Delete ${what}?`,
+        title: `Delete ${theseItems(removable)}?`,
         message: demo
           ? `Only for you: other guests still see ${n === 1 ? "it" : "them"}. Restore ${n === 1 ? "it" : "them"} from Recently deleted, or wait for the demo to reset overnight.`
           : `${n === 1 ? "It" : "They"} can be restored from Recently deleted for 30 days.`,
@@ -567,7 +572,9 @@ export default function Gallery({
     updateOthers((all) => all.filter((p) => !removedIds.has(p.id)));
     if (albumId) {
       window.dispatchEvent(
-        new CustomEvent("memoria:album-removed", { detail: n }),
+        new CustomEvent("memoria:album-removed", {
+          detail: splitMedia(removable),
+        }),
       );
     }
     stopSelecting();
@@ -576,9 +583,8 @@ export default function Gallery({
       others > 0
         ? ` ${others} added by someone else ${others === 1 ? "was" : "were"} left alone.`
         : "";
-    const moved = n === 1 ? "Photo" : `${n} photos`;
     flash(
-      `${moved} moved to Recently deleted.${note}`,
+      `${nameItems(removable)} moved to Recently deleted.${note}`,
       () => {
         void (async () => {
           try {
@@ -587,11 +593,14 @@ export default function Gallery({
             setMemories((all) => [...all, ...removedMemories].sort(byDateDesc));
             void refreshCounts();
             if (albumId) {
+              const { photos, videos } = splitMedia(removable);
               window.dispatchEvent(
-                new CustomEvent("memoria:album-removed", { detail: -n }),
+                new CustomEvent("memoria:album-removed", {
+                  detail: { photos: -photos, videos: -videos },
+                }),
               );
             }
-            flash(n === 1 ? "Photo restored." : `${n} photos restored.`);
+            flash(`${nameItems(removable)} restored.`);
           } catch {
             fail("Couldn't undo. Find them in Albums → Recently deleted.");
           }
@@ -604,20 +613,22 @@ export default function Gallery({
 
   async function removeFromAlbum() {
     if (!albumId) return;
-    const ids = [...selected];
+    const chosen = selectedPhotos;
     try {
-      const removed = await changeAlbumPhotos(albumId, "remove", ids);
+      await changeAlbumPhotos(albumId, "remove", [...selected]);
       setPhotos((all) => all.filter((p) => !selected.has(p.id)));
       // Lets the album header update its photo count.
       window.dispatchEvent(
-        new CustomEvent("memoria:album-removed", { detail: removed }),
+        new CustomEvent("memoria:album-removed", {
+          detail: splitMedia(chosen),
+        }),
       );
       stopSelecting();
       flash(
-        `Removed ${removed} photo${removed === 1 ? "" : "s"} from the album. They're still in Photos.`,
+        `Removed ${countItems(chosen)} from the album. ${chosen.length === 1 ? "It's" : "They're"} still in Photos.`,
       );
     } catch {
-      fail("Couldn't remove the photos. Try again.");
+      fail("Couldn't remove them. Try again.");
     }
   }
 
@@ -673,7 +684,7 @@ export default function Gallery({
 
   function downloadSelected() {
     if (selectedPhotos.length > MAX_DOWNLOAD) {
-      flash(`Choose up to ${MAX_DOWNLOAD} photos to download at a time.`);
+      flash(`Choose up to ${MAX_DOWNLOAD} to download at a time.`);
     } else setDownloading(selectedPhotos);
   }
 
@@ -706,7 +717,7 @@ export default function Gallery({
   /** Hearts the selected photos, or un-hearts them if all already are. */
   async function favoriteSelected() {
     const value = !selectedAllFavorite;
-    const n = selectedPhotos.length;
+    const what = nameItems(selectedPhotos);
     const ids = new Set(
       selectedPhotos.filter((p) => p.favorite !== value).map((p) => p.id),
     );
@@ -721,9 +732,7 @@ export default function Gallery({
     }
     dropUnhearted();
     flash(
-      value
-        ? `${n === 1 ? "Photo" : `${n} photos`} added to favorites.`
-        : `${n === 1 ? "Photo" : `${n} photos`} removed from favorites.`,
+      value ? `${what} added to favorites.` : `${what} removed from favorites.`,
     );
   }
 
@@ -1170,7 +1179,7 @@ export default function Gallery({
 
       {picking && (
         <AlbumPicker
-          photoIds={[...selected]}
+          photos={selectedPhotos}
           onDone={(message) => {
             stopSelecting();
             flash(message);
