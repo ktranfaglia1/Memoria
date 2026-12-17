@@ -201,6 +201,72 @@ function once(
   });
 }
 
+/** Resolves to whether `promise` finished well within `ms`. */
+const within = (promise: Promise<unknown>, ms: number): Promise<boolean> =>
+  Promise.race([
+    promise.then(
+      () => true,
+      () => false,
+    ),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms)),
+  ]);
+
+const pageVisible = () =>
+  new Promise<void>((resolve) => {
+    if (!document.hidden) return resolve();
+    const check = () => {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", check);
+      resolve();
+    };
+    document.addEventListener("visibilitychange", check);
+  });
+
+/** How long to wait for a frame to play, or for a jump to finish. */
+const FRAME_MS = 6_000;
+
+/**
+ * Plays the video, silently, until its first frame shows. iPhones often load
+ * no frames of a video that has never played, and then jumping to one never
+ * finishes. False if playing isn't allowed (Low Power Mode) or takes too long.
+ */
+async function playToFirstFrame(video: HTMLVideoElement): Promise<boolean> {
+  // Nothing is drawn while the page is hidden; a jump still works there.
+  if (document.hidden) return false;
+  const shown = new Promise<void>((resolve) => {
+    if ("requestVideoFrameCallback" in video)
+      video.requestVideoFrameCallback(() => resolve());
+    else
+      (video as HTMLVideoElement).addEventListener(
+        "timeupdate",
+        () => resolve(),
+        { once: true },
+      );
+  });
+  const playing = await within(
+    video.play().then(() => shown),
+    FRAME_MS,
+  );
+  video.pause();
+  return playing;
+}
+
+/** What the video draws right now: nothing at all, only black, or a picture. */
+function drawn(video: HTMLVideoElement): "nothing" | "black" | "picture" {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 16;
+  const context = canvas.getContext("2d");
+  if (!context) return "nothing";
+  context.drawImage(video, 0, 0, 16, 16);
+  const { data } = context.getImageData(0, 0, 16, 16);
+  let result: "nothing" | "black" = "nothing";
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i]! + data[i + 1]! + data[i + 2]! > 24) return "picture";
+    if (data[i + 3]! > 0) result = "black";
+  }
+  return result;
+}
+
 /**
  * A frame from early in the video (half a second in, past any black first
  * frame) at thumbnail and preview size, plus its length. Fails where the
@@ -208,39 +274,69 @@ function once(
  */
 export function makeVideoDerivatives(file: Blob): Promise<Derivatives> {
   return oneAtATime(async () => {
-    const url = URL.createObjectURL(file);
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = "auto";
     try {
-      video.src = url;
-      await once(video, "loadedmetadata");
-      const { videoWidth: w, videoHeight: h, duration } = video;
-      if (!w || !h) throw new Error("Couldn't read the video size");
-      const seek = once(video, "seeked");
-      video.currentTime = Number.isFinite(duration)
-        ? Math.min(0.5, duration / 2)
-        : 0;
-      await seek;
-
-      const previewSize = fitSize(w, h, "preview");
-      const preview = await encode(video, previewSize, "preview");
-      const thumb = await encode(video, fitSize(w, h, "thumb"), "thumb");
-      return {
-        thumb,
-        preview,
-        ...previewSize,
-        durationMs: Number.isFinite(duration)
-          ? Math.round(duration * 1000)
-          : undefined,
-      };
-    } finally {
-      video.removeAttribute("src");
-      video.load();
-      URL.revokeObjectURL(url);
+      return await drawVideo(file);
+    } catch {
+      // Once more with the page in front: a phone that was locked, or showing
+      // another app, stops loading videos.
+      await pageVisible();
+      return drawVideo(file);
     }
   });
+}
+
+async function drawVideo(file: Blob): Promise<Derivatives> {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  // On the page, though too small and faint to see: Safari may not draw a
+  // video that isn't.
+  video.setAttribute("aria-hidden", "true");
+  video.style.cssText =
+    "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none";
+  document.body.appendChild(video);
+  try {
+    const metadata = once(video, "loadedmetadata");
+    video.src = url;
+    video.load();
+    await metadata;
+    const { videoWidth: w, videoHeight: h, duration } = video;
+    if (!w || !h) throw new Error("Couldn't read the video size");
+
+    const played = await playToFirstFrame(video);
+    const seek = once(video, "seeked", FRAME_MS);
+    video.currentTime = Number.isFinite(duration)
+      ? Math.min(0.5, duration / 2)
+      : 0;
+    const jumped = await within(seek, played ? 2_500 : FRAME_MS);
+    // Without the jump, the frame it played to will do.
+    if (!played && !jumped)
+      throw new Error("The video neither played nor jumped to a frame");
+    // Safari can say the frame is ready a little before it can be drawn.
+    for (let i = 0; i < 4 && drawn(video) !== "picture"; i++)
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    if (drawn(video) === "nothing")
+      throw new Error("The video's frame came out empty");
+
+    const previewSize = fitSize(w, h, "preview");
+    const preview = await encode(video, previewSize, "preview");
+    const thumb = await encode(video, fitSize(w, h, "thumb"), "thumb");
+    return {
+      thumb,
+      preview,
+      ...previewSize,
+      durationMs: Number.isFinite(duration)
+        ? Math.round(duration * 1000)
+        : undefined,
+    };
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+    video.remove();
+    URL.revokeObjectURL(url);
+  }
 }
 
 export async function encode(
@@ -289,12 +385,15 @@ export async function putDerivative(
   );
 }
 
-/** Makes and uploads a photo's (or video's) thumbnail and preview. */
+/**
+ * Makes and uploads a photo's (or video's) thumbnail and preview. Returns the
+ * thumbnail.
+ */
 export async function addDerivatives(
   photoId: string,
   file: Blob,
   contentType = file.type,
-): Promise<void> {
+): Promise<Blob> {
   const { thumb, preview, width, height, durationMs } = isVideoType(contentType)
     ? await makeVideoDerivatives(file)
     : await makeDerivatives(file, contentType);
@@ -302,4 +401,5 @@ export async function addDerivatives(
   if (durationMs !== undefined) query.set("d", String(durationMs));
   await putDerivative(photoId, "preview", preview, `?${query}`);
   await putDerivative(photoId, "thumb", thumb);
+  return thumb;
 }
