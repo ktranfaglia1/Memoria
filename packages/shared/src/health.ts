@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod.ts";
 
 /** Status of one dependency the API relies on. */
 export const CheckStatus = z.enum(["ok", "error"]);

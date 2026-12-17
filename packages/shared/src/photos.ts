@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod.ts";
 
 /** Uploads pause once originals waiting in the cloud inbox reach this size. */
 export const INBOX_CAP_BYTES = 9 * 1024 ** 3;

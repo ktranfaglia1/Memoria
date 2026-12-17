@@ -4,6 +4,7 @@ import AppHeader from "../components/AppHeader.astro";
 import Cheese from "../components/Cheese.tsx";
 import DemoBanner from "../components/DemoBanner.astro";
 import Seasonal from "../components/Seasonal.tsx";
+import firstTheme from "../lib/client/first-theme.js?raw";
 import { isDemo } from "../lib/server/demo.ts";
 import { db } from "../lib/server/db.ts";
 import { savedTheme, type Theme } from "../lib/server/preferences.ts";
@@ -22,7 +23,7 @@ const appName = isDemo ? "Memoria Demo" : "Memoria";
 // The device's own setting until light or dark is chosen in Memoria. A family
 // member's choice is saved to their account; a guest's (the demo) or a
 // signed-out visitor's lives on their device. With no choice in the account
-// (null), the script below sets the page's theme.
+// (null), first-theme.js sets the page's theme.
 const user = Astro.locals.user;
 const fromAccount = Boolean(user && !isDemo);
 const theme = fromAccount ? await savedTheme(db, user!.id) : null;
@@ -72,56 +73,7 @@ const THEME_COLOR: Record<Theme, string> = {
          any leftover copy is dropped when the account has none.
          Guests and signed-out pages: this device's choice.
          Keep in step with theme.ts and public/offline.html. -->
-    <script is:inline>
-      (() => {
-        const KEY = "memoria:theme";
-        const root = document.documentElement;
-        const system = matchMedia("(prefers-color-scheme: dark)");
-        const valid = (theme) =>
-          theme === "light" || theme === "dark" ? theme : null;
-        let choice = null;
-        const show = () => {
-          const theme = choice ?? (system.matches ? "dark" : "light");
-          root.dataset.theme = theme;
-          document
-            .querySelector('meta[name="theme-color"]')
-            ?.setAttribute(
-              "content",
-              theme === "light" ? "#f6f1e8" : "#191512",
-            );
-          document
-            .querySelector('meta[name="color-scheme"]')
-            ?.setAttribute("content", theme);
-          window.dispatchEvent(
-            new CustomEvent("memoria:theme", { detail: theme }),
-          );
-        };
-        try {
-          if ("themeAccount" in root.dataset) {
-            choice = valid(root.dataset.theme);
-            if (choice) localStorage.setItem(KEY, choice);
-            else localStorage.removeItem(KEY);
-          } else {
-            choice = valid(localStorage.getItem(KEY));
-          }
-        } catch {
-          // No storage: the account (if any) still has it.
-        }
-        show();
-        window.memoriaApplyTheme = (theme) => {
-          choice = theme;
-          show();
-        };
-        // The device switched, perhaps at sunset.
-        system.addEventListener("change", show);
-        // Changed in another tab.
-        window.addEventListener("storage", (event) => {
-          if (event.key !== KEY) return;
-          choice = valid(event.newValue);
-          show();
-        });
-      })();
-    </script>
+    <script is:inline set:html={firstTheme} />
     <title>{title}</title>
     {demoPreview && (
       <>
