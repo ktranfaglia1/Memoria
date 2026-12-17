@@ -1,8 +1,8 @@
 ---
 import { PhotoId } from "@memoria/shared";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import Slideshow from "../components/Slideshow.tsx";
-import { getAlbum } from "../lib/server/albums.ts";
+import Slideshow, { type SlideshowSource } from "../components/Slideshow.tsx";
+import { getAlbum, listAlbums } from "../lib/server/albums.ts";
 import { db } from "../lib/server/db.ts";
 import { galleryYears, parseUserId, uploaders } from "../lib/server/gallery.ts";
 
@@ -19,40 +19,68 @@ const onThisDay =
   !album && !favorites && !by && params.get("onthisday") === "1";
 
 const query = new URLSearchParams();
-let title = "All photos";
 let back = "/";
 if (album) {
   query.set("album", album.id);
-  title = album.name;
   back = `/albums/${album.id}`;
 } else if (onThisDay) {
   query.set("onthisday", "1");
-  title = "On this day";
 } else if (favorites) {
   query.set("favorites", "1");
-  title = "Your favorites";
-  back = "/?show=favorites";
+  back =
+    params.get("from") === "albums" ? "/albums/favorites" : "/?show=favorites";
 } else if (by) {
   query.set("by", by);
-  const person = (await uploaders(db)).find((p) => p.id === by);
-  title = person ? `Added by ${person.name}` : "Photos";
   back = `/?by=${encodeURIComponent(by)}`;
 }
-const years = onThisDay
-  ? []
-  : await galleryYears(db, user.id, {
-      albumId: album?.id,
-      favorites,
-      uploadedBy: by ?? undefined,
-    });
+const [years, albums, people] = await Promise.all([
+  onThisDay
+    ? ([] as number[])
+    : galleryYears(db, user.id, {
+        albumId: album?.id,
+        favorites,
+        uploadedBy: by ?? undefined,
+      }),
+  listAlbums(db, user.id),
+  uploaders(db),
+]);
+
+/** Everything that can play; the page reloads with the chosen one. */
+const source = (label: string, search: string): SlideshowSource => ({
+  label,
+  href: `/slideshow${search && `?${search}`}`,
+  current: search === query.toString(),
+});
+const sources = [
+  {
+    group: "Library",
+    items: [
+      source("All photos", ""),
+      source("Favorites", "favorites=1"),
+      source("On this day", "onthisday=1"),
+    ],
+  },
+  {
+    group: "Albums",
+    items: albums.map((a) =>
+      source(a.name, new URLSearchParams({ album: a.id }).toString()),
+    ),
+  },
+  {
+    group: "Added by",
+    items: people.map((p) =>
+      source(p.name, new URLSearchParams({ by: p.id }).toString()),
+    ),
+  },
+].filter(({ items }) => items.length > 0);
 const startYear = Number(params.get("year"));
 ---
 
-<BaseLayout title={`Slideshow · ${title} · Memoria`}>
+<BaseLayout title="Slideshow · Memoria">
   <Slideshow
     client:load
     query={query.toString()}
-    title={title}
+    sources={sources}
     back={back}
     years={years}
     initialYear={years.includes(startYear) ? startYear : null}

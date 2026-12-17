@@ -12,6 +12,7 @@ const DEMO_WRITES: { method: string; path: RegExp }[] = [
   { method: "POST", path: /^\/api\/photos\/[a-z2-7]{16}\/comments$/ },
   { method: "DELETE", path: /^\/api\/comments\/[a-z2-7]{16}$/ },
   { method: "POST", path: /^\/api\/photos\/trash$/ },
+  { method: "POST", path: /^\/api\/photos\/favorites$/ },
   { method: "POST", path: /^\/api\/albums$/ },
   { method: "PATCH", path: /^\/api\/albums\/[a-z2-7]{16}$/ },
   { method: "DELETE", path: /^\/api\/albums\/[a-z2-7]{16}$/ },

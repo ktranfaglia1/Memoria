@@ -1,13 +1,26 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { derivativeUrl, isVideoType } from "@memoria/shared";
 import type { GalleryPhoto } from "@memoria/shared";
-import { rotatePhoto } from "../lib/client/rotate.ts";
+import {
+  queueTurn,
+  sidewaysFit,
+  unsavedTurns,
+  type Turned,
+} from "../lib/client/rotate.ts";
+import {
+  originalFile,
+  savesWithShareSheet,
+  shareFile,
+} from "../lib/client/save-photo.ts";
 import { restoreOriginal } from "../lib/client/restore.ts";
 import { showToast } from "../lib/client/dialogs.ts";
 import {
@@ -33,11 +46,8 @@ interface Props {
   onDelete: (photo: GalleryPhoto) => void;
   /** The original came back from the home PC and is in the cloud again. */
   onRestored: (photo: GalleryPhoto) => void;
-  /** Turned a quarter clockwise: its new rotation and preview size. */
-  onRotated: (
-    photo: GalleryPhoto,
-    turned: { rotation: number; width: number; height: number },
-  ) => void;
+  /** Turned and saved: its new rotation and preview size. */
+  onRotated: (photo: GalleryPhoto, turned: Turned) => void;
 }
 
 type Restore =
@@ -57,9 +67,12 @@ const DISPLAYABLE = new Set([
 ]);
 
 /** The best image available without the home PC. */
-function imageUrl(photo: GalleryPhoto): string | null {
+function imageUrl(
+  photo: GalleryPhoto,
+  rotation = photo.rotation,
+): string | null {
   if (photo.hasPreview) {
-    return derivativeUrl("preview", photo.id, photo.rotation);
+    return derivativeUrl("preview", photo.id, rotation);
   }
   if (photo.originalInCloud && DISPLAYABLE.has(photo.contentType)) {
     return `/api/photos/${photo.id}/original`;
@@ -123,7 +136,18 @@ export default function Viewer({
   }
   const [commenting, setCommenting] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
-  const [rotating, setRotating] = useState(false);
+  // Turned here: the same image stays, turned on screen by this many quarters
+  // from how it was loaded, while (and after) the new one is saved.
+  const [turns, setTurns] = useState<{
+    id: string;
+    loadedAt: number;
+    quarters: number;
+  } | null>(null);
+  const turned = turns?.id === photo.id ? turns : null;
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  // iPhone: the original on its way to the share sheet.
+  const [saving, setSaving] = useState<"fetching" | File | null>(null);
+  const savingPhoto = useRef<AbortController | null>(null);
   const infoRef = useRef<HTMLDivElement>(null);
   const [infoHeight, setInfoHeight] = useState(0);
   const isVideo = isVideoType(photo.contentType);
@@ -174,8 +198,33 @@ export default function Viewer({
     setZoom(NO_ZOOM);
     setVideoFailed(false);
     setRestore({ state: "idle" });
-    return () => restoring.current?.abort();
+    setSaving(null);
+    return () => {
+      restoring.current?.abort();
+      savingPhoto.current?.abort();
+    };
   }, [photo.id]);
+
+  // Back on a photo whose turn is still being saved: show it turned.
+  useLayoutEffect(() => {
+    const quarters = unsavedTurns(photo.id);
+    setTurns(
+      quarters > 0
+        ? { id: photo.id, loadedAt: photo.rotation, quarters }
+        : null,
+    );
+    // Only for a new photo: saving changes the rotation, not what's shown.
+  }, [photo.id]);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() =>
+      setBox({ width: el.clientWidth, height: el.clientHeight }),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   /** Asks the home PC to send the original, and waits for it. */
   async function bringBack() {
@@ -204,21 +253,59 @@ export default function Viewer({
     }
   }
 
-  /** Turns the photo a quarter clockwise (its thumbnail and preview; never the original). */
-  async function turn() {
-    setRotating(true);
-    try {
-      const turned = await rotatePhoto(photo);
-      onRotated(photo, turned);
-    } catch {
-      showToast(
-        "Couldn't turn the photo. Check the connection and try again.",
-        {
-          tone: "error",
-        },
+  /**
+   * Turns the photo a quarter clockwise at once, and saves it in the
+   * background (its thumbnail and preview; never the original).
+   */
+  function turn() {
+    const { id, rotation } = photo;
+    setZoom(NO_ZOOM);
+    const add = (quarters: number) =>
+      setTurns((now) =>
+        now?.id === id
+          ? { ...now, quarters: now.quarters + quarters }
+          : quarters > 0
+            ? { id, loadedAt: rotation, quarters }
+            : now,
       );
-    } finally {
-      setRotating(false);
+    add(1);
+    queueTurn(photo, {
+      onSaved: (saved) => onRotated(photo, saved),
+      onFailed: (quarters) => {
+        add(-quarters);
+        showToast(
+          "Couldn't turn the photo. Check the connection and try again.",
+          { tone: "error" },
+        );
+      },
+    });
+  }
+
+  /** iPhone and iPad: Download opens the share sheet, which can save to Photos. */
+  async function download(event: MouseEvent<HTMLAnchorElement>) {
+    if (!savesWithShareSheet()) return; // A plain download.
+    event.preventDefault();
+    if (saving === "fetching") return;
+    const plain = event.currentTarget.href;
+    const controller = new AbortController();
+    savingPhoto.current = controller;
+    try {
+      let file = saving;
+      if (!file) {
+        setSaving("fetching");
+        file = await originalFile(photo, controller.signal);
+        if (controller.signal.aborted) return;
+      }
+      const result = file ? await shareFile(file) : "failed";
+      if (controller.signal.aborted) return;
+      setSaving(result === "again" ? file : null);
+      if (result === "failed") window.location.href = plain;
+    } catch {
+      if (controller.signal.aborted) return;
+      setSaving(null);
+      showToast("Couldn't get it. Check the connection and try again.", {
+        tone: "error",
+      });
     }
   }
 
@@ -318,7 +405,18 @@ export default function Viewer({
     }
   }, [photos, index]);
 
-  const url = imageUrl(photo);
+  const url = imageUrl(photo, turned?.loadedAt);
+  // On its side, it's scaled to fit the screen again.
+  const fit =
+    turned && turned.quarters % 2 !== 0 && image.current
+      ? sidewaysFit(
+          {
+            width: image.current.naturalWidth,
+            height: image.current.naturalHeight,
+          },
+          box,
+        )
+      : 1;
   // The day is the headline; the time (and whether it's only the upload
   // time) goes on the small line under it.
   const day = dayFormat.format(photo.date);
@@ -467,7 +565,10 @@ export default function Viewer({
               className="absolute inset-0 size-full object-contain transition-opacity select-none"
               style={{
                 opacity: loaded ? 1 : 0,
-                transform: `translate(${drag.x + zoom.x}px, ${drag.y + zoom.y}px) scale(${zoom.s})`,
+                transform: `translate(${drag.x + zoom.x}px, ${drag.y + zoom.y}px) scale(${zoom.s * fit}) rotate(${(turned?.quarters ?? 0) * 90}deg)`,
+                ...(turned && zoom.s === 1 && drag.x === 0 && drag.y === 0
+                  ? { transition: "opacity 150ms, transform 220ms ease-out" }
+                  : {}),
               }}
             />
             {isVideo && (
@@ -535,7 +636,9 @@ export default function Viewer({
               <div className="flex shrink-0 items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setCommenting(true)}
+                  // Shown before the tap ends: an iPhone only opens its
+                  // keyboard for a box focused during the tap itself.
+                  onClick={() => flushSync(() => setCommenting(true))}
                   aria-label={
                     photo.commentCount === 0
                       ? "Comments"
@@ -626,28 +729,36 @@ export default function Viewer({
                     </a>
                     <a
                       href={`/api/photos/${photo.id}/original?download`}
-                      className={`${actionClass} text-white/90`}
+                      onClick={(event) => void download(event)}
+                      className={`${actionClass} ${
+                        saving instanceof File
+                          ? "bg-white text-black hover:bg-white/90"
+                          : "text-white/90"
+                      }`}
                     >
                       <ActionIcon>
                         <path d="M12 4.5v10M7.5 10 12 14.5 16.5 10" />
                         <path d="M5 17.5v1a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-1" />
                       </ActionIcon>
-                      Download
+                      {saving === "fetching"
+                        ? "Getting it…"
+                        : saving
+                          ? "Tap to save"
+                          : "Download"}
                     </a>
                   </>
                 )}
                 {canRotate(photo) && !isVideo && photo.hasPreview && (
                   <button
                     type="button"
-                    disabled={rotating}
-                    onClick={() => void turn()}
+                    onClick={turn}
                     className={`${actionClass} text-white/90`}
                   >
                     <ActionIcon>
                       <path d="M19 12a7 7 0 1 1-2.05-4.95" />
                       <path d="M19.5 4.5v3.5H16" />
                     </ActionIcon>
-                    {rotating ? "Turning…" : "Rotate"}
+                    Rotate
                   </button>
                 )}
                 {canDelete(photo) && (

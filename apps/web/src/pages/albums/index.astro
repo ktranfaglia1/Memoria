@@ -3,16 +3,23 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import Albums from "../../components/Albums.tsx";
 import { listAlbums } from "../../lib/server/albums.ts";
 import { db } from "../../lib/server/db.ts";
+import { favoritesTile } from "../../lib/server/gallery.ts";
 import { trashCount } from "../../lib/server/trash.ts";
 
-const [albums, deleted] = await Promise.all([
+const [albums, deleted, favorites] = await Promise.all([
   listAlbums(db, Astro.locals.user!.id),
   trashCount(db),
+  favoritesTile(db, Astro.locals.user!.id),
 ]);
 ---
 
 <BaseLayout title="Albums · Memoria" current="albums">
   <main class="shell pb-6">
-    <Albums client:load albums={albums} deleted={deleted} />
+    <Albums
+      client:load
+      albums={albums}
+      deleted={deleted}
+      favorites={favorites}
+    />
   </main>
 </BaseLayout>

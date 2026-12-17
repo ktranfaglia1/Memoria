@@ -74,7 +74,10 @@ const summary = summaryLine(
       <h1 data-shuffle class="font-serif text-3xl font-medium select-none">
         Photos
       </h1>
-      {summary && <p class="text-fg-muted mt-1 text-sm">{summary}</p>}
+      {/* Gallery keeps this up to date as photos come and go. */}
+      <p data-summary class="text-fg-muted mt-1 text-sm empty:hidden">
+        {summary}
+      </p>
     </div>
     {review && review.photos + review.videos > 0 && (
       <ReviewCard review={review} />

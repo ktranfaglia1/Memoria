@@ -253,6 +253,8 @@ export const appMeta = sqliteTable("app_meta", {
   value: text("value").notNull(),
 });
 
+// Shared by the family: any row makes the photo a favorite for everybody, and
+// un-hearting deletes them all (see heartsFor in gallery.ts). user_id says who.
 export const favorites = sqliteTable(
   "favorites",
   {

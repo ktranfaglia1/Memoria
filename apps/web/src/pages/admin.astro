@@ -7,6 +7,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import AdminPreviews from "../components/AdminPreviews.tsx";
 import Alert from "../components/Alert.tsx";
 import Badge, { type BadgeTone } from "../components/Badge.tsx";
+import EasterEggs from "../components/EasterEggs.astro";
 import Icon, { type IconName } from "../components/Icon.astro";
 import StatusDot from "../components/StatusDot.tsx";
 import { ago as agoAt } from "../lib/client/when.ts";
@@ -165,6 +166,8 @@ const CARD_ICON: Record<(typeof cards)[number]["key"], IconName> = {
   problems: "warning",
 };
 
+/** The latest upload problems; a button shows the rest. */
+const PROBLEMS_SHOWN = 6;
 const runItems = foldQuietRuns(o.runs);
 /** A run's failures grouped by what went wrong, in plain words. */
 const failureGroups = (failures: { photoId: string; message: string }[]) => {
@@ -201,10 +204,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
 ---
 
 <BaseLayout title="Admin · Memoria" current="admin">
-  <main
-    class="shell pb-8 [--shell-max:64rem]"
-    data-sample-admin={isDemo ? "" : undefined}
-  >
+  <main class="shell pb-8" data-sample-admin={isDemo ? "" : undefined}>
     <div class="mt-7 flex items-baseline justify-between gap-4">
       <h1 class="font-serif text-3xl font-medium">Admin</h1>
       {!isDemo && (
@@ -260,495 +260,546 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
       ))}
     </ul>
 
-    <section class="mt-10 scroll-mt-4" id="pc" aria-labelledby="pc-title">
-      <h2
-        id="pc-title"
-        class="flex items-center gap-2 font-serif text-xl font-medium"
+    <!-- Wide screens read in columns; the order (and phones) stay the same. -->
+    <div class="mt-10 gap-x-8 lg:columns-2 2xl:columns-3">
+      <section
+        class="mb-10 break-inside-avoid scroll-mt-4"
+        id="pc"
+        aria-labelledby="pc-title"
       >
-        <Icon name="home" class="size-5 text-fg-muted" />
-        Home PC
-      </h2>
-      <!-- Its state is in the header pill and the card above; here, each key
+        <h2
+          id="pc-title"
+          class="flex items-center gap-2 font-serif text-xl font-medium"
+        >
+          <Icon name="home" class="size-5 text-fg-muted" />
+          Home PC
+        </h2>
+        <!-- Its state is in the header pill and the card above; here, each key
            it has used to check in. -->
-      <div class="mt-3 rounded-xl border border-line bg-surface text-sm">
-        {o.agents.length === 0 ? (
-          <p class="px-3 py-2 text-fg-muted">No agent registered.</p>
-        ) : (
-          <ul class="divide-y divide-line">
-            {o.agents.map((agent) => {
-              const state = AGENT_BADGE[agentState(agent, now)];
-              return (
-                <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
-                  <span class="min-w-0">
-                    <span class="font-medium">{agent.name}</span>
-                    {(nameCount.get(agent.name) ?? 0) > 1 && (
-                      <span class="text-xs text-fg-muted">
-                        {" "}
-                        · key {agent.id.slice(0, 6)}
+        <div class="mt-3 rounded-xl border border-line bg-surface text-sm">
+          {o.agents.length === 0 ? (
+            <p class="px-3 py-2 text-fg-muted">No agent registered.</p>
+          ) : (
+            <ul class="divide-y divide-line">
+              {o.agents.map((agent) => {
+                const state = AGENT_BADGE[agentState(agent, now)];
+                return (
+                  <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+                    <span class="min-w-0">
+                      <span class="font-medium">{agent.name}</span>
+                      {(nameCount.get(agent.name) ?? 0) > 1 && (
+                        <span class="text-xs text-fg-muted">
+                          {" "}
+                          · key {agent.id.slice(0, 6)}
+                        </span>
+                      )}
+                      <span
+                        class="block text-xs text-fg-muted"
+                        title={
+                          agent.lastSeenAt ? when(agent.lastSeenAt) : undefined
+                        }
+                      >
+                        {agent.lastSeenAt
+                          ? `Last check-in ${ago(agent.lastSeenAt)}`
+                          : "Hasn't checked in"}
                       </span>
-                    )}
-                    <span
-                      class="block text-xs text-fg-muted"
-                      title={
-                        agent.lastSeenAt ? when(agent.lastSeenAt) : undefined
-                      }
-                    >
-                      {agent.lastSeenAt
-                        ? `Last check-in ${ago(agent.lastSeenAt)}`
-                        : "Hasn't checked in"}
                     </span>
-                  </span>
-                  <Badge tone={state.tone}>{state.label}</Badge>
+                    <Badge tone={state.tone}>{state.label}</Badge>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <h3 class="mt-6 text-sm font-medium">Recent syncs</h3>
+        {runItems.length > 0 ? (
+          <ul class="mt-2 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
+            {runItems.map((item) =>
+              item.kind === "quiet" ? (
+                <li class="px-3 py-2 text-fg-muted">
+                  {item.count === 1
+                    ? `1 sync with nothing to save, ${ago(item.last)}`
+                    : `${item.count} syncs with nothing to save, ${ago(item.first)} to ${ago(item.last)}`}
+                </li>
+              ) : (
+                <li class="px-3 py-2">
+                  <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <span title={when(item.run.finishedAt)}>
+                      {ago(item.run.finishedAt)}
+                    </span>
+                    <span class="flex flex-wrap gap-1.5">
+                      {item.run.saved > 0 && (
+                        <Badge tone="ok">{item.run.saved} saved</Badge>
+                      )}
+                      {item.run.failed > 0 && (
+                        <Badge tone="danger">{item.run.failed} not saved</Badge>
+                      )}
+                      {item.run.error && (
+                        <Badge tone="danger">Sync failed</Badge>
+                      )}
+                    </span>
+                  </div>
+                  {item.run.error && (
+                    <details class="mt-1 text-fg-muted">
+                      <summary class="cursor-pointer">
+                        {explainFailure(item.run.error)}
+                      </summary>
+                      <p class="mt-1 font-mono text-xs break-all">
+                        {item.run.error}
+                      </p>
+                    </details>
+                  )}
+                  {failureGroups(item.run.failures).map((group) => (
+                    <details class="mt-1 text-fg-muted">
+                      <summary class="cursor-pointer">
+                        {group.raw.length === 1
+                          ? group.reason
+                          : `${group.raw.length} photos: ${group.reason}`}
+                      </summary>
+                      <ul class="mt-1 space-y-0.5 font-mono text-xs break-all">
+                        {group.raw.map((line) => (
+                          <li>{line}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  ))}
+                </li>
+              ),
+            )}
+          </ul>
+        ) : (
+          <p class="mt-2 text-sm text-fg-muted">
+            No sync runs reported yet. They appear after the PC agent's next
+            run.
+          </p>
+        )}
+        {lastRun && (lastRun.error || lastRun.failed > 0) && (
+          <Alert tone="warning" className="mt-3">
+            The last sync had problems; the PC's log has the full story:{" "}
+            <code class="break-all">%LOCALAPPDATA%\Memoria\agent.log</code>
+          </Alert>
+        )}
+      </section>
+
+      <section
+        class="mb-10 break-inside-avoid scroll-mt-4"
+        id="backups"
+        aria-labelledby="backups-title"
+      >
+        <h2
+          id="backups-title"
+          class="flex items-center gap-2 font-serif text-xl font-medium"
+        >
+          <Icon name="drive" class="size-5 text-fg-muted" />
+          Backups
+        </h2>
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          <Badge tone="ok">
+            {o.storage.backedUp.toLocaleString("en-US")} backed up to the WD
+            drive
+          </Badge>
+          {o.storage.awaitingBackup > 0 && (
+            <Badge tone={cards[1].tone === "warn" ? "warn" : "neutral"}>
+              {o.storage.awaitingBackup.toLocaleString("en-US")} waiting for the
+              next backup
+            </Badge>
+          )}
+        </div>
+        <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
+          <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+            <span>
+              <span class="font-medium">Last backup</span>
+              <span class="block text-xs text-fg-muted">
+                {lastBackup
+                  ? lastBackup.error
+                    ? `Failed: ${lastBackup.error}`
+                    : `${lastBackup.photoCount.toLocaleString("en-US")} newly backed up`
+                  : "On the PC, plug in the WD drive and double-click Back up now."}
+              </span>
+            </span>
+            {lastBackup ? (
+              <span title={when(lastBackup.finishedAt)}>
+                <Badge
+                  tone={cards[1].tone === "neutral" ? "neutral" : cards[1].tone}
+                >
+                  {ago(lastBackup.finishedAt)}
+                </Badge>
+              </span>
+            ) : (
+              <Badge tone="warn">Never</Badge>
+            )}
+          </li>
+          <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+            <span>
+              <span class="font-medium">Last test restore</span>
+              <span class="block text-xs text-fg-muted">
+                {lastVerify
+                  ? lastVerify.error
+                    ? `Failed: ${lastVerify.error}`
+                    : `${lastVerify.photoCount.toLocaleString("en-US")} photos matched`
+                  : "On the PC, double-click Test restore (with the WD drive plugged in)."}
+              </span>
+            </span>
+            {lastVerify ? (
+              <span title={when(lastVerify.finishedAt)}>
+                <Badge
+                  tone={cards[2].tone === "neutral" ? "neutral" : cards[2].tone}
+                >
+                  {ago(lastVerify.finishedAt)}
+                </Badge>
+              </span>
+            ) : (
+              <Badge tone="warn">Never</Badge>
+            )}
+          </li>
+        </ul>
+        <p class="mt-2 text-xs text-fg-muted">
+          Cloud originals are deleted only after a backup confirms it holds
+          them. A reminder email goes to admins on Sundays at 6 pm when photos
+          are waiting.
+        </p>
+        <form method="post" class="mt-2">
+          <input type="hidden" name="action" value="test-email" />
+          <button
+            type="submit"
+            class="hit-area flex items-center gap-1.5 text-sm font-medium text-accent"
+          >
+            <Icon name="mail" class="size-4.5" />
+            Send test email
+          </button>
+        </form>
+      </section>
+
+      <section
+        class="mb-10 break-inside-avoid scroll-mt-4"
+        id="storage"
+        aria-labelledby="storage-title"
+      >
+        <h2
+          id="storage-title"
+          class="flex items-center gap-2 font-serif text-xl font-medium"
+        >
+          <Icon name="cloud" class="size-5 text-fg-muted" />
+          Storage
+        </h2>
+        <dl class="mt-3 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-line bg-line text-sm sm:grid-cols-3 lg:grid-cols-1">
+          <div class="bg-surface p-3 lg:grid lg:grid-cols-[9rem_1fr] lg:items-baseline">
+            <dt class="text-xs text-fg-muted uppercase lg:row-span-2">
+              Cloud inbox
+            </dt>
+            <dd class="mt-1 lg:mt-0">
+              {size(o.storage.inCloudBytes)} of 9 GB ({o.storage.inCloud}{" "}
+              originals)
+            </dd>
+            <dd class="mt-2 lg:col-start-2 h-1.5 overflow-hidden rounded bg-line">
+              <div
+                class={`h-full ${inboxTone === "danger" ? "bg-danger" : inboxTone === "warn" ? "bg-warn" : "bg-ok"}`}
+                style={`width: ${percent}%`}
+              ></div>
+            </dd>
+          </div>
+          <div class="bg-surface p-3 lg:grid lg:grid-cols-[9rem_1fr] lg:items-baseline">
+            <dt class="text-xs text-fg-muted uppercase lg:row-span-2">
+              On the home drive
+            </dt>
+            <dd class="mt-1 lg:mt-0">
+              {o.storage.onDrive} photos · {size(o.storage.onDriveBytes)}
+            </dd>
+          </div>
+          <div class="bg-surface p-3 lg:grid lg:grid-cols-[9rem_1fr] lg:items-baseline">
+            <dt class="text-xs text-fg-muted uppercase lg:row-span-2">
+              Previews
+            </dt>
+            <dd class="mt-1 lg:mt-0">
+              {o.storage.withPreview} photos have a preview
+            </dd>
+            {o.storage.missingPreview > 0 && (
+              <dd class="mt-2 lg:col-start-2">
+                <AdminPreviews
+                  client:visible
+                  missing={o.storage.missingPreview}
+                />
+              </dd>
+            )}
+          </div>
+        </dl>
+        {!isDemo && (
+          <p class="mt-3 text-sm">
+            <a href="/admin/import" class="font-medium text-accent">
+              Import a Google Photos or iCloud export →
+            </a>
+          </p>
+        )}
+      </section>
+
+      <section
+        class="mb-10 break-inside-avoid scroll-mt-4"
+        id="problems"
+        aria-labelledby="problems-title"
+      >
+        <h2
+          id="problems-title"
+          class="flex items-center gap-2 font-serif text-xl font-medium"
+        >
+          <Icon name="warning" class="size-5 text-fg-muted" />
+          Upload problems
+        </h2>
+        <p class="mt-1 text-sm text-fg-muted">In the last 30 days:</p>
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          {Object.keys(KIND_LABEL).map((kind) => {
+            const n = o.problemCounts[kind] ?? 0;
+            return (
+              <Badge
+                tone={n === 0 ? "neutral" : (KIND_TONE[kind] ?? "neutral")}
+              >
+                {`${KIND_LABEL[kind]} ${n}`}
+              </Badge>
+            );
+          })}
+        </div>
+        {o.problems.length === 0 ? (
+          <p class="mt-3 text-sm">No problems reported.</p>
+        ) : (
+          <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
+            {o.problems.map((p, i) => {
+              const d = p.detail as {
+                attempt?: number;
+                bytesSent?: number;
+                fileSize?: number;
+                online?: boolean;
+              };
+              const progress =
+                d.fileSize && d.bytesSent !== undefined
+                  ? `${Math.round((d.bytesSent / d.fileSize) * 100)}% sent`
+                  : null;
+              const details = [
+                p.message,
+                d.attempt ? `attempt ${d.attempt}` : null,
+                progress,
+                d.fileSize ? size(d.fileSize) : null,
+                d.online === false ? "offline" : null,
+                device(p.userAgent),
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <li class="px-3 py-2" hidden={i >= PROBLEMS_SHOWN}>
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Badge tone={KIND_TONE[p.kind] ?? "neutral"}>
+                      {KIND_LABEL[p.kind] ?? p.kind}
+                    </Badge>
+                    <span>{p.person ?? "Someone"}</span>
+                    <span class="text-fg-muted" title={when(p.occurredAt)}>
+                      · {ago(p.occurredAt)}
+                    </span>
+                  </div>
+                  {details && (
+                    <p class="mt-1 text-xs break-words text-fg-muted">
+                      {details}
+                    </p>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
-      </div>
-
-      <h3 class="mt-6 text-sm font-medium">Recent syncs</h3>
-      {runItems.length > 0 ? (
-        <ul class="mt-2 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
-          {runItems.map((item) =>
-            item.kind === "quiet" ? (
-              <li class="px-3 py-2 text-fg-muted">
-                {item.count === 1
-                  ? `1 sync with nothing to save, ${ago(item.last)}`
-                  : `${item.count} syncs with nothing to save, ${ago(item.first)} to ${ago(item.last)}`}
-              </li>
-            ) : (
-              <li class="px-3 py-2">
-                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <span title={when(item.run.finishedAt)}>
-                    {ago(item.run.finishedAt)}
-                  </span>
-                  <span class="flex flex-wrap gap-1.5">
-                    {item.run.saved > 0 && (
-                      <Badge tone="ok">{item.run.saved} saved</Badge>
-                    )}
-                    {item.run.failed > 0 && (
-                      <Badge tone="danger">{item.run.failed} not saved</Badge>
-                    )}
-                    {item.run.error && <Badge tone="danger">Sync failed</Badge>}
-                  </span>
-                </div>
-                {item.run.error && (
-                  <details class="mt-1 text-fg-muted">
-                    <summary class="cursor-pointer">
-                      {explainFailure(item.run.error)}
-                    </summary>
-                    <p class="mt-1 font-mono text-xs break-all">
-                      {item.run.error}
-                    </p>
-                  </details>
-                )}
-                {failureGroups(item.run.failures).map((group) => (
-                  <details class="mt-1 text-fg-muted">
-                    <summary class="cursor-pointer">
-                      {group.raw.length === 1
-                        ? group.reason
-                        : `${group.raw.length} photos: ${group.reason}`}
-                    </summary>
-                    <ul class="mt-1 space-y-0.5 font-mono text-xs break-all">
-                      {group.raw.map((line) => (
-                        <li>{line}</li>
-                      ))}
-                    </ul>
-                  </details>
-                ))}
-              </li>
-            ),
-          )}
-        </ul>
-      ) : (
-        <p class="mt-2 text-sm text-fg-muted">
-          No sync runs reported yet. They appear after the PC agent's next run.
-        </p>
-      )}
-      {lastRun && (lastRun.error || lastRun.failed > 0) && (
-        <Alert tone="warning" className="mt-3">
-          The last sync had problems; the PC's log has the full story:{" "}
-          <code class="break-all">%LOCALAPPDATA%\Memoria\agent.log</code>
-        </Alert>
-      )}
-    </section>
-
-    <section
-      class="mt-10 scroll-mt-4"
-      id="backups"
-      aria-labelledby="backups-title"
-    >
-      <h2
-        id="backups-title"
-        class="flex items-center gap-2 font-serif text-xl font-medium"
-      >
-        <Icon name="drive" class="size-5 text-fg-muted" />
-        Backups
-      </h2>
-      <div class="mt-2 flex flex-wrap gap-1.5">
-        <Badge tone="ok">
-          {o.storage.backedUp.toLocaleString("en-US")} backed up to the WD drive
-        </Badge>
-        {o.storage.awaitingBackup > 0 && (
-          <Badge tone={cards[1].tone === "warn" ? "warn" : "neutral"}>
-            {o.storage.awaitingBackup.toLocaleString("en-US")} waiting for the
-            next backup
-          </Badge>
+        {o.problems.length > PROBLEMS_SHOWN && (
+          <button
+            type="button"
+            data-show-problems
+            class="hit-area mt-2 text-sm font-medium text-accent"
+          >
+            Show {o.problems.length - PROBLEMS_SHOWN} more
+          </button>
         )}
-      </div>
-      <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
-        <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
-          <span>
-            <span class="font-medium">Last backup</span>
-            <span class="block text-xs text-fg-muted">
-              {lastBackup
-                ? lastBackup.error
-                  ? `Failed: ${lastBackup.error}`
-                  : `${lastBackup.photoCount.toLocaleString("en-US")} newly backed up`
-                : "On the PC, plug in the WD drive and double-click Back up now."}
-            </span>
-          </span>
-          {lastBackup ? (
-            <span title={when(lastBackup.finishedAt)}>
-              <Badge
-                tone={cards[1].tone === "neutral" ? "neutral" : cards[1].tone}
-              >
-                {ago(lastBackup.finishedAt)}
-              </Badge>
-            </span>
-          ) : (
-            <Badge tone="warn">Never</Badge>
-          )}
-        </li>
-        <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
-          <span>
-            <span class="font-medium">Last test restore</span>
-            <span class="block text-xs text-fg-muted">
-              {lastVerify
-                ? lastVerify.error
-                  ? `Failed: ${lastVerify.error}`
-                  : `${lastVerify.photoCount.toLocaleString("en-US")} photos matched`
-                : "On the PC, double-click Test restore (with the WD drive plugged in)."}
-            </span>
-          </span>
-          {lastVerify ? (
-            <span title={when(lastVerify.finishedAt)}>
-              <Badge
-                tone={cards[2].tone === "neutral" ? "neutral" : cards[2].tone}
-              >
-                {ago(lastVerify.finishedAt)}
-              </Badge>
-            </span>
-          ) : (
-            <Badge tone="warn">Never</Badge>
-          )}
-        </li>
-      </ul>
-      <p class="mt-2 text-xs text-fg-muted">
-        Cloud originals are deleted only after a backup confirms it holds them.
-        A reminder email goes to admins on Sundays at 6 pm when photos are
-        waiting.
-      </p>
-      <form method="post" class="mt-2">
-        <input type="hidden" name="action" value="test-email" />
-        <button
-          type="submit"
-          class="hit-area flex items-center gap-1.5 text-sm font-medium text-accent"
+      </section>
+
+      <section
+        class="mb-10 break-inside-avoid scroll-mt-4"
+        id="stuck"
+        aria-labelledby="stuck-title"
+      >
+        <h2
+          id="stuck-title"
+          class="flex items-center gap-2 font-serif text-xl font-medium"
         >
-          <Icon name="mail" class="size-4.5" />
-          Send test email
-        </button>
-      </form>
-    </section>
-
-    <section
-      class="mt-10 scroll-mt-4"
-      id="storage"
-      aria-labelledby="storage-title"
-    >
-      <h2
-        id="storage-title"
-        class="flex items-center gap-2 font-serif text-xl font-medium"
-      >
-        <Icon name="cloud" class="size-5 text-fg-muted" />
-        Storage
-      </h2>
-      <dl class="mt-3 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-line bg-line text-sm sm:grid-cols-3">
-        <div class="bg-surface p-3">
-          <dt class="text-xs text-fg-muted uppercase">Cloud inbox</dt>
-          <dd class="mt-1">
-            {size(o.storage.inCloudBytes)} of 9 GB ({o.storage.inCloud}{" "}
-            originals)
-          </dd>
-          <dd class="mt-2 h-1.5 overflow-hidden rounded bg-line">
-            <div
-              class={`h-full ${inboxTone === "danger" ? "bg-danger" : inboxTone === "warn" ? "bg-warn" : "bg-ok"}`}
-              style={`width: ${percent}%`}
-            ></div>
-          </dd>
-        </div>
-        <div class="bg-surface p-3">
-          <dt class="text-xs text-fg-muted uppercase">On the home drive</dt>
-          <dd class="mt-1">
-            {o.storage.onDrive} photos · {size(o.storage.onDriveBytes)}
-          </dd>
-        </div>
-        <div class="bg-surface p-3">
-          <dt class="text-xs text-fg-muted uppercase">Previews</dt>
-          <dd class="mt-1">{o.storage.withPreview} photos have a preview</dd>
-          {o.storage.missingPreview > 0 && (
-            <dd class="mt-2">
-              <AdminPreviews
-                client:visible
-                missing={o.storage.missingPreview}
-              />
-            </dd>
+          <Icon name="clock" class="size-5 text-fg-muted" />
+          Stuck uploads
+          {o.pending.length > 0 && (
+            <Badge tone="warn">{o.pending.length}</Badge>
           )}
-        </div>
-      </dl>
-      {!isDemo && (
-        <p class="mt-3 text-sm">
-          <a href="/admin/import" class="font-medium text-accent">
-            Import a Google Photos or iCloud export →
-          </a>
+        </h2>
+        <p class="mt-1 text-sm text-fg-muted">
+          Uploads that were started but never received their photo. They clear
+          themselves after 24 hours.
         </p>
-      )}
-    </section>
-
-    <section
-      class="mt-10 scroll-mt-4"
-      id="problems"
-      aria-labelledby="problems-title"
-    >
-      <h2
-        id="problems-title"
-        class="flex items-center gap-2 font-serif text-xl font-medium"
-      >
-        <Icon name="warning" class="size-5 text-fg-muted" />
-        Upload problems
-      </h2>
-      <p class="mt-1 text-sm text-fg-muted">In the last 30 days:</p>
-      <div class="mt-2 flex flex-wrap gap-1.5">
-        {Object.keys(KIND_LABEL).map((kind) => {
-          const n = o.problemCounts[kind] ?? 0;
-          return (
-            <Badge tone={n === 0 ? "neutral" : (KIND_TONE[kind] ?? "neutral")}>
-              {`${KIND_LABEL[kind]} ${n}`}
-            </Badge>
-          );
-        })}
-      </div>
-      {o.problems.length === 0 ? (
-        <p class="mt-3 text-sm">No problems reported.</p>
-      ) : (
-        <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
-          {o.problems.map((p) => {
-            const d = p.detail as {
-              attempt?: number;
-              bytesSent?: number;
-              fileSize?: number;
-              online?: boolean;
-            };
-            const progress =
-              d.fileSize && d.bytesSent !== undefined
-                ? `${Math.round((d.bytesSent / d.fileSize) * 100)}% sent`
-                : null;
-            const details = [
-              p.message,
-              d.attempt ? `attempt ${d.attempt}` : null,
-              progress,
-              d.fileSize ? size(d.fileSize) : null,
-              d.online === false ? "offline" : null,
-              device(p.userAgent),
-            ]
-              .filter(Boolean)
-              .join(" · ");
-            return (
-              <li class="px-3 py-2">
-                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <Badge tone={KIND_TONE[p.kind] ?? "neutral"}>
-                    {KIND_LABEL[p.kind] ?? p.kind}
-                  </Badge>
-                  <span>{p.person ?? "Someone"}</span>
-                  <span class="text-fg-muted" title={when(p.occurredAt)}>
-                    · {ago(p.occurredAt)}
+        {o.pending.length === 0 ? (
+          <p class="mt-2 text-sm">None.</p>
+        ) : (
+          <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
+            {o.pending.map((p) => (
+              <li class="flex items-center justify-between gap-3 px-3 py-2">
+                <span class="min-w-0">
+                  <span class="block truncate">{p.originalName}</span>
+                  <span class="text-xs text-fg-muted" title={when(p.createdAt)}>
+                    {size(p.size)} · {p.person ?? "Someone"} ·{" "}
+                    {ago(p.createdAt)}
                   </span>
-                </div>
-                {details && (
-                  <p class="mt-1 text-xs break-words text-fg-muted">
-                    {details}
-                  </p>
-                )}
+                </span>
+                <form method="post">
+                  <input type="hidden" name="action" value="clear" />
+                  <input type="hidden" name="photoId" value={p.id} />
+                  <button type="submit" class="font-medium text-accent">
+                    Clear
+                  </button>
+                </form>
               </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+            ))}
+          </ul>
+        )}
+      </section>
 
-    <section class="mt-10 scroll-mt-4" id="stuck" aria-labelledby="stuck-title">
-      <h2
-        id="stuck-title"
-        class="flex items-center gap-2 font-serif text-xl font-medium"
+      <section
+        class="mb-10 break-inside-avoid scroll-mt-4"
+        id="people"
+        aria-labelledby="people-title"
       >
-        <Icon name="clock" class="size-5 text-fg-muted" />
-        Stuck uploads
-        {o.pending.length > 0 && <Badge tone="warn">{o.pending.length}</Badge>}
-      </h2>
-      <p class="mt-1 text-sm text-fg-muted">
-        Uploads that were started but never received their photo. They clear
-        themselves after 24 hours.
-      </p>
-      {o.pending.length === 0 ? (
-        <p class="mt-2 text-sm">None.</p>
-      ) : (
+        <h2
+          id="people-title"
+          class="flex items-center gap-2 font-serif text-xl font-medium"
+        >
+          <Icon name="people" class="size-5 text-fg-muted" />
+          People
+        </h2>
+        <p class="mt-1 text-sm text-fg-muted">
+          Google accounts that can sign in.
+        </p>
         <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
-          {o.pending.map((p) => (
+          {o.people.map((p) => (
             <li class="flex items-center justify-between gap-3 px-3 py-2">
               <span class="min-w-0">
-                <span class="block truncate">{p.originalName}</span>
-                <span class="text-xs text-fg-muted" title={when(p.createdAt)}>
-                  {size(p.size)} · {p.person ?? "Someone"} · {ago(p.createdAt)}
+                <span class="block truncate">{p.email}</span>
+                <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
+                  <Badge tone={p.role === "admin" ? "accent" : "neutral"}>
+                    {p.role === "admin" ? "Admin" : "Member"}
+                  </Badge>
+                  {p.name ? (
+                    <span title={p.joinedAt ? when(p.joinedAt) : undefined}>
+                      {p.name} · joined {p.joinedAt ? ago(+p.joinedAt) : "?"}
+                    </span>
+                  ) : (
+                    <Badge tone="warn">Hasn't signed in yet</Badge>
+                  )}
                 </span>
               </span>
-              <form method="post">
-                <input type="hidden" name="action" value="clear" />
-                <input type="hidden" name="photoId" value={p.id} />
-                <button type="submit" class="font-medium text-accent">
-                  Clear
-                </button>
-              </form>
+              {p.email.toLowerCase() !== user.email.toLowerCase() && (
+                <form
+                  method="post"
+                  data-confirm={`Remove ${p.email}?`}
+                  data-confirm-detail="They will be signed out and can't sign in again unless they're added back."
+                  data-confirm-label="Remove"
+                >
+                  <input type="hidden" name="action" value="revoke" />
+                  <input type="hidden" name="email" value={p.email} />
+                  <button type="submit" class="font-medium text-danger">
+                    Remove
+                  </button>
+                </form>
+              )}
             </li>
           ))}
         </ul>
-      )}
-    </section>
-
-    <section
-      class="mt-10 scroll-mt-4"
-      id="people"
-      aria-labelledby="people-title"
-    >
-      <h2
-        id="people-title"
-        class="flex items-center gap-2 font-serif text-xl font-medium"
-      >
-        <Icon name="people" class="size-5 text-fg-muted" />
-        People
-      </h2>
-      <p class="mt-1 text-sm text-fg-muted">
-        Google accounts that can sign in.
-      </p>
-      <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
-        {o.people.map((p) => (
-          <li class="flex items-center justify-between gap-3 px-3 py-2">
-            <span class="min-w-0">
-              <span class="block truncate">{p.email}</span>
-              <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
-                <Badge tone={p.role === "admin" ? "accent" : "neutral"}>
-                  {p.role === "admin" ? "Admin" : "Member"}
-                </Badge>
-                {p.name ? (
-                  <span title={p.joinedAt ? when(p.joinedAt) : undefined}>
-                    {p.name} · joined {p.joinedAt ? ago(+p.joinedAt) : "?"}
-                  </span>
-                ) : (
-                  <Badge tone="warn">Hasn't signed in yet</Badge>
-                )}
-              </span>
-            </span>
-            {p.email.toLowerCase() !== user.email.toLowerCase() && (
-              <form
-                method="post"
-                data-confirm={`Remove ${p.email}?`}
-                data-confirm-detail="They will be signed out and can't sign in again unless they're added back."
-                data-confirm-label="Remove"
-              >
-                <input type="hidden" name="action" value="revoke" />
-                <input type="hidden" name="email" value={p.email} />
-                <button type="submit" class="font-medium text-danger">
-                  Remove
-                </button>
-              </form>
-            )}
-          </li>
-        ))}
-      </ul>
-      <form method="post" class="mt-3 flex flex-wrap gap-2 text-sm">
-        <input type="hidden" name="action" value="allow" />
-        <label class="sr-only" for="new-email">
-          Email
-        </label>
-        <input
-          id="new-email"
-          name="email"
-          type="email"
-          required
-          placeholder="name@gmail.com"
-          class="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2"
-        />
-        <label class="sr-only" for="new-role">
-          Role
-        </label>
-        <select
-          id="new-role"
-          name="role"
-          class="rounded-lg border border-line bg-surface px-3 py-2"
-        >
-          <option value="member">Member</option>
-          <option value="admin">Admin</option>
-        </select>
-        <button
-          type="submit"
-          class="flex items-center gap-1.5 rounded-lg bg-accent py-2 pr-4 pl-3 font-semibold text-on-accent"
-        >
-          <Icon name="plus" class="size-4" />
-          Add
-        </button>
-      </form>
-    </section>
-
-    {demo && (
-      <section class="mt-10 scroll-mt-4" id="demo" aria-labelledby="demo-title">
-        <h2
-          id="demo-title"
-          class="flex items-center gap-2 font-serif text-xl font-medium"
-        >
-          <Icon name="globe" class="size-5 text-fg-muted" />
-          Demo
-        </h2>
-        <p class="mt-1 text-sm text-fg-muted">
-          The public demo's sample library. Nothing from the family library is
-          in it.
-        </p>
-        <p class="mt-3 text-sm">
-          <span class="text-lg font-medium">{demoPhotos ?? "?"}</span>{" "}
-          {demoPhotos === 1 ? "photo" : "photos"} in the demo
-        </p>
-        <div class="mt-3 flex flex-wrap gap-3 text-sm">
-          <a
-            href="/admin/demo"
-            class="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent"
+        <form method="post" class="mt-3 flex flex-wrap gap-2 text-sm">
+          <input type="hidden" name="action" value="allow" />
+          <label class="sr-only" for="new-email">
+            Email
+          </label>
+          <input
+            id="new-email"
+            name="email"
+            type="email"
+            required
+            placeholder="name@gmail.com"
+            class="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2"
+          />
+          <label class="sr-only" for="new-role">
+            Role
+          </label>
+          <select
+            id="new-role"
+            name="role"
+            class="rounded-lg border border-line bg-surface px-3 py-2"
           >
-            Add or remove photos
-          </a>
-          {demoUrl && (
-            <a
-              href={`${demoUrl}/sign-in?from=family`}
-              class="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 font-semibold"
-            >
-              <Icon name="eye" class="size-4.5" />
-              View as a guest
-            </a>
-          )}
-        </div>
+            <option value="member">Member</option>
+            <option value="admin">Admin</option>
+          </select>
+          <button
+            type="submit"
+            class="flex items-center gap-1.5 rounded-lg bg-accent py-2 pr-4 pl-3 font-semibold text-on-accent"
+          >
+            <Icon name="plus" class="size-4" />
+            Add
+          </button>
+        </form>
       </section>
-    )}
+
+      {demo && (
+        <section
+          class="mb-10 break-inside-avoid scroll-mt-4"
+          id="demo"
+          aria-labelledby="demo-title"
+        >
+          <h2
+            id="demo-title"
+            class="flex items-center gap-2 font-serif text-xl font-medium"
+          >
+            <Icon name="globe" class="size-5 text-fg-muted" />
+            Demo
+          </h2>
+          <p class="mt-1 text-sm text-fg-muted">
+            The public demo's sample library. Nothing from the family library is
+            in it.
+          </p>
+          <p class="mt-3 text-sm">
+            <span class="text-lg font-medium">{demoPhotos ?? "?"}</span>{" "}
+            {demoPhotos === 1 ? "photo" : "photos"} in the demo
+          </p>
+          <div class="mt-3 flex flex-wrap gap-3 text-sm">
+            <a
+              href="/admin/demo"
+              class="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent"
+            >
+              Add or remove photos
+            </a>
+            {demoUrl && (
+              <a
+                href={`${demoUrl}/sign-in?from=family`}
+                class="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 font-semibold"
+              >
+                <Icon name="eye" class="size-4.5" />
+                View as a guest
+              </a>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+
+    <EasterEggs class="mt-10" />
   </main>
 </BaseLayout>
 
 <script>
   import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
+
+  document
+    .querySelector("[data-show-problems]")
+    ?.addEventListener("click", (event) => {
+      for (const row of document.querySelectorAll("#problems li[hidden]"))
+        row.removeAttribute("hidden");
+      (event.currentTarget as HTMLElement).remove();
+    });
 
   // The demo's Admin page is a show: its forms do nothing.
   if (document.querySelector("[data-sample-admin]")) {

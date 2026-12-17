@@ -35,10 +35,12 @@ async function refresh() {
 
 function schedule(delay?: number) {
   clearTimeout(timer);
-  if (live === 0) return;
+  // Save now keeps checking for a while, even after its panel is closed.
+  if (live === 0 && Date.now() >= busyUntil) return;
   const wait = delay ?? (Date.now() < busyUntil ? BUSY_POLL_MS : IDLE_POLL_MS);
   timer = setTimeout(async () => {
     if (document.visibilityState === "visible") await refresh();
+    if (current?.waiting === 0) busyUntil = 0;
     schedule();
   }, wait);
 }
@@ -82,7 +84,7 @@ export function usePcStatus(
     if (live === 1) schedule(); // first live watcher starts the clock
     return () => {
       live -= 1;
-      if (live === 0) clearTimeout(timer);
+      if (live === 0) schedule(); // stops, unless photos are being saved
     };
   }, [liveUpdates, enabled]);
 

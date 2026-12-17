@@ -3,17 +3,47 @@ import {
   isVideoType,
   type GalleryPage,
   type GalleryPhoto,
+  type Selectable,
   type Slide,
 } from "@memoria/shared";
-import { and, asc, desc, eq, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { Db } from "./db.ts";
 import type { RecentPhoto } from "./batches.ts";
+import { isDemo } from "./demo.ts";
 import { albumPhotos, comments, favorites, photos, users } from "./schema.ts";
 
 export const GALLERY_PAGE_SIZE = 120;
 
 /** The gallery's sort key: date taken, else when it was uploaded. */
 export const sortDate = sql<number>`coalesce(${photos.takenAt}, ${photos.uploadedAt}, ${photos.createdAt})`;
+
+/**
+ * Favorites are the whole family's: a photo is one if anybody hearted it, and
+ * un-hearting it takes it out for everybody. In the demo, where the visitors
+ * are strangers, each guest has their own. This condition on the favorites
+ * table keeps the hearts `userId` shares in.
+ */
+const heartsFor = (userId: string): SQL =>
+  isDemo ? sql`${favorites.userId} = ${userId}` : sql`1`;
+
+/** 1 if the photo is a favorite, as `userId` sees the library. */
+export const isFavorite = (userId: string) =>
+  sql<number>`exists (SELECT 1 FROM ${favorites} WHERE ${favorites.photoId} = ${photos.id} AND ${heartsFor(userId)})`;
+
+/** Only favorites, starting from the favorites' own rows. */
+const amongFavorites = (userId: string) =>
+  sql`${photos.id} IN (SELECT ${favorites.photoId} FROM ${favorites} WHERE ${heartsFor(userId)})`;
 
 /** The columns behind a GalleryPhoto, as seen by `userId`. */
 const photoColumns = (userId: string) => ({
@@ -29,7 +59,7 @@ const photoColumns = (userId: string) => ({
   contentType: photos.contentType,
   originalName: photos.originalName,
   uploadedBy: users.name,
-  favorite: sql<number>`exists (SELECT 1 FROM ${favorites} WHERE ${favorites.userId} = ${userId} AND ${favorites.photoId} = ${photos.id})`,
+  favorite: isFavorite(userId),
   commentCount: sql<number>`(SELECT count(*) FROM ${comments} WHERE ${comments.photoId} = ${photos.id})`,
   mine: sql<number>`${photos.uploadedBy} = ${userId}`,
   durationMs: photos.durationMs,
@@ -90,7 +120,7 @@ export function parseCursor(
 export interface GalleryFilter {
   /** Only this album's photos. */
   albumId?: string;
-  /** Only photos the viewer has hearted. */
+  /** Only favorites (see heartsFor). */
   favorites?: boolean;
   /** Only photos this person uploaded (a user id). */
   uploadedBy?: string;
@@ -115,8 +145,8 @@ function visibleByDateTaken() {
 }
 
 /**
- * Photos a filter keeps, as `userId` sees the library. An album or the
- * viewer's favorites are usually a small part of it: there, `+deleted_at`
+ * Photos a filter keeps, as `userId` sees the library. An album or
+ * the favorites are usually a small part of it: there, `+deleted_at`
  * keeps SQLite from reading every photo in photos_sort_idx, so it starts from
  * the album's or the favorites' own rows instead.
  */
@@ -130,9 +160,7 @@ function filterConditions(
     albumId
       ? sql`${photos.id} IN (SELECT ${albumPhotos.photoId} FROM ${albumPhotos} WHERE ${albumPhotos.albumId} = ${albumId})`
       : undefined,
-    onlyFavorites
-      ? sql`${photos.id} IN (SELECT ${favorites.photoId} FROM ${favorites} WHERE ${favorites.userId} = ${userId})`
-      : undefined,
+    onlyFavorites ? amongFavorites(userId) : undefined,
     uploadedBy ? eq(photos.uploadedBy, uploadedBy) : undefined,
   ];
 }
@@ -431,7 +459,7 @@ export async function uploaders(
     .all();
 }
 
-/** Hearts or un-hearts a photo for one person. False if the photo doesn't exist. */
+/** Makes a photo a favorite, or not one. False if the photo doesn't exist. */
 export async function setFavorite(
   db: Db,
   userId: string,
@@ -452,9 +480,117 @@ export async function setFavorite(
   } else {
     await db
       .delete(favorites)
-      .where(and(eq(favorites.userId, userId), eq(favorites.photoId, photoId)));
+      .where(and(eq(favorites.photoId, photoId), heartsFor(userId)));
   }
   return true;
+}
+
+/** D1 allows at most 100 bound values in a statement. */
+const IDS_AT_ONCE = 50;
+
+/** The same for many photos at once. */
+export async function setFavorites(
+  db: Db,
+  userId: string,
+  photoIds: string[],
+  favorite: boolean,
+): Promise<void> {
+  const ids = [...new Set(photoIds)];
+  for (let i = 0; i < ids.length; i += IDS_AT_ONCE) {
+    const some = ids.slice(i, i + IDS_AT_ONCE);
+    if (favorite) {
+      const list = sql.join(
+        some.map((id) => sql`${id}`),
+        sql`, `,
+      );
+      await db.run(sql`
+        INSERT OR IGNORE INTO favorites (user_id, photo_id, created_at)
+        SELECT ${userId}, id, ${Date.now()} FROM photos
+        WHERE id IN (${list}) AND status != 'pending' AND deleted_at IS NULL`);
+    } else {
+      await db
+        .delete(favorites)
+        .where(and(inArray(favorites.photoId, some), heartsFor(userId)));
+    }
+  }
+}
+
+/** The favorites in short, for their tile on the Albums page. */
+export async function favoritesTile(
+  db: Db,
+  userId: string,
+): Promise<{
+  count: number;
+  cover: { id: string; rotation: number } | null;
+}> {
+  const mine = and(...visibleByDateTaken(), amongFavorites(userId));
+  const [total, cover] = await Promise.all([
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(photos)
+      .where(mine)
+      .get(),
+    db
+      .select({ id: photos.id, rotation: photos.rotation })
+      .from(photos)
+      .where(and(mine, eq(photos.hasThumb, true)))
+      .orderBy(desc(sortDate), desc(photos.id))
+      .limit(1)
+      .get(),
+  ]);
+  return { count: total?.n ?? 0, cover: cover ?? null };
+}
+
+/**
+ * Every photo under a filter, for Select all (the page itself only has the
+ * ones scrolled to so far); `from` and `to` (ms) keep one month.
+ */
+export async function selectable(
+  db: Db,
+  userId: string,
+  { from, to, ...filter }: GalleryFilter & { from?: number; to?: number } = {},
+): Promise<Selectable[]> {
+  const rows = await db
+    .select({
+      id: photos.id,
+      mine: sql<number>`${photos.uploadedBy} = ${userId}`,
+      favorite: isFavorite(userId),
+    })
+    .from(photos)
+    .where(
+      and(
+        ...filterConditions(userId, filter),
+        from === undefined ? undefined : sql`${sortDate} >= ${from}`,
+        to === undefined ? undefined : sql`${sortDate} < ${to}`,
+      ),
+    )
+    .all();
+  return rows.map((row) => ({
+    id: row.id,
+    mine: Boolean(row.mine),
+    favorite: Boolean(row.favorite),
+  }));
+}
+
+/** Some photos as they are now; ones since deleted are left out. */
+export async function photosById(
+  db: Db,
+  userId: string,
+  ids: string[],
+): Promise<GalleryPhoto[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select(photoColumns(userId))
+    .from(photos)
+    .leftJoin(users, eq(users.id, photos.uploadedBy))
+    .where(
+      and(
+        inArray(photos.id, ids.slice(0, IDS_AT_ONCE)),
+        ...visibleByDateTaken(),
+      ),
+    )
+    .all();
+  return rows.map(toGalleryPhoto);
 }
 
 /** A user id from a query string (Better Auth ids are short URL-safe strings). */

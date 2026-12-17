@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { COMMENT_MAX_LENGTH, type PhotoComment } from "@memoria/shared";
 import {
   fetchComments,
@@ -24,6 +24,9 @@ export default function CommentsSheet({ photoId, onClose, onCount }: Props) {
   const [sendError, setSendError] = useState<string | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Ready to type straight away.
+  useLayoutEffect(() => inputRef.current?.focus(), []);
 
   useEffect(() => {
     let cancelled = false;

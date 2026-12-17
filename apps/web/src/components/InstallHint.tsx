@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isIos } from "../lib/client/ios.ts";
 
 const DISMISSED_KEY = "memoria.installHintDismissed";
 
@@ -33,10 +34,7 @@ export default function InstallHint() {
     }
     if (dismissed || isInstalled()) return;
 
-    const isIos =
-      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    if (isIos) setMode("ios");
+    if (isIos()) setMode("ios");
 
     const onPrompt = (event: Event) => {
       event.preventDefault();

@@ -17,6 +17,7 @@ import {
   makeVideoDerivatives,
   readTakenAt,
 } from "../lib/client/derivatives.ts";
+import { refreshPcStatus } from "../lib/client/pc-status.ts";
 import { droppedFiles, sortPicked, type Picked } from "../lib/client/pick.ts";
 import { flushReports, report } from "../lib/client/report.ts";
 import {
@@ -25,6 +26,7 @@ import {
   UPLOAD_ATTEMPTS,
   UPLOAD_RETRY_BASE_MS,
   detectType,
+  UPLOADED_EVENT,
   makeLimiter,
   putInParts,
   putPhoto,
@@ -476,6 +478,8 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
     } finally {
       await Promise.all(uploads);
       setBusy(false);
+      window.dispatchEvent(new Event(UPLOADED_EVENT));
+      if (!demo) refreshPcStatus(); // The header's count of photos waiting.
     }
   }
 

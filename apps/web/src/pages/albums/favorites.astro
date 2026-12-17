@@ -1,0 +1,41 @@
+---
+// The family's favorites as an album of their own: no renaming or
+// deleting, and un-hearting a photo takes it out.
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Gallery from "../../components/Gallery.tsx";
+import { roleOf } from "../../lib/server/admin.ts";
+import { db } from "../../lib/server/db.ts";
+import { isDemo } from "../../lib/server/demo.ts";
+import { libraryOverview } from "../../lib/server/gallery.ts";
+import { summaryLine } from "../../lib/server/summary.ts";
+
+const user = Astro.locals.user!;
+const filter = { favorites: true };
+const [{ span, years }, role] = await Promise.all([
+  libraryOverview(db, user.id, filter),
+  roleOf(db, user.email),
+]);
+const summary = summaryLine(span, filter, new Date().getUTCFullYear());
+---
+
+<BaseLayout title="Favorites · Memoria" current="albums">
+  <main class="shell pb-6">
+    <div class="mt-7 px-1">
+      <a href="/albums" class="hit-area text-sm text-fg-muted hover:text-fg">
+        ‹ Albums
+      </a>
+      <h1 class="mt-1 font-serif text-3xl font-medium">Favorites</h1>
+      <p data-summary class="text-sm text-fg-muted empty:hidden">
+        {summary}
+      </p>
+    </div>
+    <Gallery
+      client:load
+      filter={filter}
+      asAlbum
+      years={years}
+      isAdmin={role === "admin"}
+      demo={isDemo}
+    />
+  </main>
+</BaseLayout>

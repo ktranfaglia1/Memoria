@@ -2,17 +2,25 @@ import { useState } from "react";
 import { TRASH_DAYS, derivativeUrl, type Album } from "@memoria/shared";
 import { createAlbum } from "../lib/client/albums.ts";
 import EmptyArt from "./Doodle.tsx";
+import Heart from "./Heart.tsx";
 import NameDialog from "./NameDialog.tsx";
 
 /**
- * The album list, newest change first, with a "New album" button. Recently
- * deleted is always the last tile, so it's easy to find.
+ * The album list, newest change first, with a "New album" button. Favorites
+ * is always the first tile and Recently deleted the last; neither can be
+ * renamed or deleted.
  */
 export default function Albums({
   albums,
   deleted,
+  favorites,
 }: {
   albums: Album[];
+  /** Everyone's favorites, always the first tile. */
+  favorites: {
+    count: number;
+    cover: { id: string; rotation: number } | null;
+  };
   /** Photos in Recently deleted. */
   deleted: number;
 }) {
@@ -43,6 +51,47 @@ export default function Albums({
       )}
 
       <ul className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(9rem,42%),1fr))] gap-x-6 gap-y-8 px-1 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
+        <li>
+          <a href="/albums/favorites" className="group block">
+            <span
+              className={`block ${favorites.count > 1 ? "print-stack" : ""}`}
+            >
+              <span className="relative block print transition-transform group-hover:-translate-y-0.5">
+                {favorites.cover ? (
+                  <>
+                    <img
+                      src={derivativeUrl(
+                        "thumb",
+                        favorites.cover.id,
+                        favorites.cover.rotation,
+                      )}
+                      alt=""
+                      data-develop=""
+                      loading="lazy"
+                      className="aspect-square w-full rounded-[2px] object-cover"
+                    />
+                    <Heart
+                      filled
+                      className="absolute bottom-3 left-3 size-6 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)]"
+                    />
+                  </>
+                ) : (
+                  <span className="flex aspect-square w-full items-center justify-center rounded-[2px] bg-line/60 text-fg-muted/60">
+                    <Heart filled={false} className="size-8" />
+                  </span>
+                )}
+              </span>
+            </span>
+            <span className="mt-3 block truncate font-serif text-lg leading-tight font-medium">
+              Favorites
+            </span>
+            <span className="text-sm text-fg-muted">
+              {favorites.count === 0
+                ? "0 photos"
+                : `${favorites.count} photo${favorites.count === 1 ? "" : "s"}`}
+            </span>
+          </a>
+        </li>
         {albums.map((album) => (
           <li key={album.id}>
             <a href={`/albums/${album.id}`} className="group block">

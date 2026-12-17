@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
-import { inYear as dated, sortDate, visible } from "./gallery.ts";
+import { inYear as dated, isFavorite, sortDate, visible } from "./gallery.ts";
 import { favorites, photos, users } from "./schema.ts";
 
 /** The first two weeks of January look back on the year just ended. */
@@ -46,7 +46,7 @@ export interface YearReview {
   months: number[];
   /** Who added them, most first. */
   people: { name: string; count: number }[];
-  /** For the slideshow: the viewer's favorites first, then the family's. */
+  /** For the slideshow: favorites first, then at random. */
   picks: ReviewPhoto[];
   /** The photo the most people hearted, when more than one did. */
   mostLoved: (ReviewPhoto & { hearts: number }) | null;
@@ -63,7 +63,6 @@ export async function yearReview(
   const inYear = (y: number) => and(...visible(), dated(y));
   const isVideo = sql<number>`${photos.contentType} LIKE 'video/%'`;
   const month = sql<number>`cast(strftime('%m', ${sortDate} / 1000, 'unixepoch') as integer)`;
-  const mine = sql<number>`exists (SELECT 1 FROM ${favorites} WHERE ${favorites.userId} = ${userId} AND ${favorites.photoId} = ${photos.id})`;
 
   const [kinds, before, byMonth, people, picks, loved] = await Promise.all([
     db
@@ -95,7 +94,7 @@ export async function yearReview(
       .select({ id: photos.id, rotation: photos.rotation })
       .from(photos)
       .where(and(inYear(year), eq(photos.hasPreview, true)))
-      .orderBy(desc(mine), desc(hearts), sql`random()`)
+      .orderBy(desc(isFavorite(userId)), desc(hearts), sql`random()`)
       .limit(12)
       .all(),
     db
