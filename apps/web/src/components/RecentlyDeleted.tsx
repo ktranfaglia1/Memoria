@@ -4,6 +4,7 @@ import { changeTrash } from "../lib/client/trash.ts";
 import { confirmDialog } from "../lib/client/dialogs.ts";
 import { useDragSelect, withRange } from "../lib/client/drag-select.ts";
 import { tileGrid } from "../lib/client/layout.ts";
+import { theseItems } from "../lib/counts.ts";
 import EmptyArt from "./Doodle.tsx";
 import SelectBar, {
   SelectMark,
@@ -73,7 +74,7 @@ export default function RecentlyDeleted({
   async function act(action: "restore" | "purge") {
     const ids = [...selected];
     const n = ids.length;
-    const what = n === 1 ? "this photo" : `${n} photos`;
+    const what = theseItems(items.filter((p) => selected.has(p.id)));
     if (
       action === "purge" &&
       !(await confirmDialog({

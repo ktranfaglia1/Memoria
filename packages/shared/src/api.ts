@@ -235,6 +235,7 @@ export const Selectable = z.object({
   mine: z.boolean(),
   favorite: z.boolean(),
   date: z.int(),
+  contentType: z.string(),
 });
 export type Selectable = z.infer<typeof Selectable>;
 export const SelectableList = z.object({ photos: z.array(Selectable) });
@@ -292,7 +293,9 @@ export const AlbumName = z.string().trim().min(1).max(80);
 export const Album = z.object({
   id: PhotoId,
   name: z.string(),
+  /** Photos and videos together. */
   photoCount: z.int(),
+  videoCount: z.int(),
   /** The chosen cover, else the album's newest photo with a thumbnail. */
   coverPhotoId: PhotoId.nullable(),
   /** The cover's rotation, for its image URL. */
@@ -375,6 +378,7 @@ export type TrashResponse = z.infer<typeof TrashResponse>;
 
 export const TrashedPhoto = z.object({
   id: PhotoId,
+  contentType: z.string(),
   originalName: z.string(),
   hasThumb: z.boolean(),
   rotation: z.int(),

@@ -7,7 +7,11 @@ import {
   sharesFiles,
   type Gathered,
 } from "../lib/client/save-many.ts";
+import { countItems, nameItems, type Item } from "../lib/counts.ts";
 import { shareFiles } from "../lib/client/save-photo.ts";
+
+const asItems = (files: File[]): Item[] =>
+  files.map((file) => ({ contentType: file.type }));
 
 /**
  * Gets several photos' originals and saves them: a .zip on a computer, the
@@ -18,7 +22,7 @@ export default function DownloadDialog({
   photos,
   onClose,
 }: {
-  photos: { id: string; date: number }[];
+  photos: ({ id: string; date: number } & Item)[];
   /** `saved` is false if it was cancelled, or there was nothing to save. */
   onClose: (saved: boolean) => void;
 }) {
@@ -41,9 +45,7 @@ export default function DownloadDialog({
         if (controller.signal.aborted) return;
         showToast(
           [
-            got.files.length === 1
-              ? "Photo downloaded."
-              : `${got.files.length} photos downloaded as a .zip.`,
+            `${nameItems(asItems(got.files))} downloaded${got.files.length === 1 ? "" : " as a .zip"}.`,
             leftOut(got),
           ]
             .filter(Boolean)
@@ -79,19 +81,19 @@ export default function DownloadDialog({
     >
       <h2 id="download-title" className="font-serif text-xl font-medium">
         {!ready
-          ? "Getting your photos…"
+          ? `Getting ${countItems(photos)}…`
           : n === 0
             ? "Nothing to download"
             : n === 1
-              ? "Your photo is ready"
-              : `Your ${n} photos are ready`}
+              ? `Your ${nameItems(asItems(ready.files)).toLowerCase()} is ready`
+              : `Your ${countItems(asItems(ready.files))} are ready`}
       </h2>
       {!ready && (
         <>
           <progress
             max={photos.length}
             value={progress.done}
-            aria-label="Photos fetched"
+            aria-label="Fetched"
             className="mt-4 h-2 w-full accent-accent"
           />
           <p className="mt-2 text-sm text-fg-muted" aria-live="polite">

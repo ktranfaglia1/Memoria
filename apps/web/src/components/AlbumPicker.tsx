@@ -5,16 +5,18 @@ import {
   createAlbum,
   fetchAlbums,
 } from "../lib/client/albums.ts";
+import { countItems, countMedia, type Item } from "../lib/counts.ts";
 import NameDialog from "./NameDialog.tsx";
 
 interface Props {
-  photoIds: string[];
+  photos: ({ id: string } & Item)[];
   onDone: (message: string) => void;
   onClose: () => void;
 }
 
 /** Bottom sheet: add the selected photos to an album, or to a new one. */
-export default function AlbumPicker({ photoIds, onDone, onClose }: Props) {
+export default function AlbumPicker({ photos, onDone, onClose }: Props) {
+  const photoIds = photos.map((photo) => photo.id);
   const ref = useRef<HTMLDialogElement>(null);
   const [albums, setAlbums] = useState<Album[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,12 +38,14 @@ export default function AlbumPicker({ photoIds, onDone, onClose }: Props) {
       const added = await changeAlbumPhotos(album.id, "add", photoIds);
       const already = photoIds.length - added;
       onDone(
-        `Added ${added} photo${added === 1 ? "" : "s"} to ${album.name}` +
-          (already > 0 ? ` (${already} already there)` : ""),
+        // Which ones were there already isn't known, only how many.
+        already > 0
+          ? `Added ${added} to ${album.name} (${already} already there)`
+          : `Added ${countItems(photos)} to ${album.name}`,
       );
       ref.current?.close();
     } catch {
-      setError("Couldn't add the photos. Try again.");
+      setError("Couldn't add them. Try again.");
       setBusy(false);
     }
   }
@@ -54,7 +58,7 @@ export default function AlbumPicker({ photoIds, onDone, onClose }: Props) {
     >
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <h2 className="font-serif text-lg font-medium">
-          Add {photoIds.length} photo{photoIds.length === 1 ? "" : "s"} to…
+          Add {countItems(photos)} to…
         </h2>
         <button
           type="button"
@@ -102,7 +106,10 @@ export default function AlbumPicker({ photoIds, onDone, onClose }: Props) {
               <span className="min-w-0">
                 <span className="block truncate">{album.name}</span>
                 <span className="text-xs text-fg-muted">
-                  {album.photoCount} photo{album.photoCount === 1 ? "" : "s"}
+                  {countMedia(
+                    album.photoCount - album.videoCount,
+                    album.videoCount,
+                  )}
                 </span>
               </span>
             </button>

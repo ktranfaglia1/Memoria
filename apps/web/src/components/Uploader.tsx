@@ -37,6 +37,7 @@ import {
   waitUntilOnline,
   withRetry,
 } from "../lib/client/upload.ts";
+import { countItems } from "../lib/counts.ts";
 import Alert from "./Alert.tsx";
 
 type Status =
@@ -90,6 +91,8 @@ const ALWAYS_LISTED = new Set<Status>([
 /** The demo's stop: what the guest picked, drawn here and sent nowhere. */
 interface GuestStop {
   count: number;
+  /** "1 video", "3 photos". */
+  what: string;
   /** Object URLs of a few thumbnails made on this device. */
   thumbs: string[];
 }
@@ -387,7 +390,7 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
     }
     setGuestStop((old) => {
       for (const url of old?.thumbs ?? []) URL.revokeObjectURL(url);
-      return { count: files.length, thumbs };
+      return { count: files.length, what: countFiles(files), thumbs };
     });
     setBusy(false);
   }
@@ -507,7 +510,9 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
     "inbox_full",
   );
   const failedCount = count("failed", "inbox_full");
-  const notUploaded = count("failed");
+  const notUploaded = items
+    .filter((item) => item.status === "failed")
+    .map((item) => item.file);
   const listed =
     items.length <= LIST_ALL_UP_TO
       ? items
@@ -571,9 +576,7 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
           fetched them from iCloud), and tells the page nothing until then. */}
       {ios && !busy && !demo && (
         <p className="mt-3 text-sm text-fg-muted">
-          Adding videos? After you confirm your choice, your iPhone gets them
-          ready before Memoria can start. The Photos screen can look stuck for a
-          minute or more, so leave it open.
+          Videos can take a minute to get ready.
         </p>
       )}
       {/* Computers: a place to drop photos and folders (anywhere on the page
@@ -667,8 +670,8 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
           <p className="mt-2 text-sm text-fg-muted">
             In the real Memoria,{" "}
             {guestStop.count === 1
-              ? "this photo would be on its way"
-              : `these ${guestStop.count} photos would be on their way`}{" "}
+              ? `this ${guestStop.what.slice(2)} would be on its way`
+              : `these ${guestStop.what} would be on their way`}{" "}
             to the family library. But you're a guest, and we don't accept
             photos from strangers. {guestStop.count === 1 ? "It" : "They"} never
             left your device.
@@ -677,14 +680,12 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
         </div>
       )}
 
-      {!busy && notUploaded > 0 && (
+      {!busy && notUploaded.length > 0 && (
         <Alert tone="warning" className="mt-4">
-          {notUploaded === 1
-            ? "1 photo wasn't"
-            : `${notUploaded} photos weren't`}{" "}
-          uploaded, probably because of a weak connection. Tap Retry, or select
-          the same photos again later: anything already in your library is
-          skipped.
+          {countFiles(notUploaded)}{" "}
+          {notUploaded.length === 1 ? "wasn't" : "weren't"} uploaded, probably
+          because of a weak connection. Tap Retry, or select the same files
+          again later: anything already in your library is skipped.
         </Alert>
       )}
 
@@ -692,7 +693,7 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
         <DoneStack
           key={uploaded[0]!.id}
           files={uploaded.slice(0, 5).map((item) => item.thumb ?? item.file)}
-          total={uploaded.length}
+          added={countFiles(uploaded.map((item) => item.file))}
         />
       )}
 
@@ -755,6 +756,14 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
   );
 }
 
+/** "1 video", "3 photos and 1 video": what these files are. */
+const countFiles = (files: File[]): string =>
+  countItems(
+    files.map((file) => ({
+      contentType: detectType(file.name, file.type) ?? file.type,
+    })),
+  );
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Upload failed";
 }
@@ -781,8 +790,8 @@ function Thumbnail({ file }: { file: File }) {
 const TURNS = [-9, 6, -3, 11, -6];
 
 /** When a batch is in: its photos dropped onto a little pile, and a way to see them. */
-function DoneStack(props: { files: Blob[]; total: number }) {
-  const { total } = props;
+function DoneStack(props: { files: Blob[]; added: string }) {
+  const { added } = props;
   // Keyed per batch, so the first files are the ones to show.
   const [files] = useState(props.files);
   const [urls, setUrls] = useState<(string | null)[]>([]);
@@ -824,7 +833,7 @@ function DoneStack(props: { files: Blob[]; total: number }) {
         ))}
       </div>
       <p className="mt-4 font-serif text-xl font-medium">
-        All done — {total === 1 ? "1 photo" : `${total} photos`} added
+        All done — {added} added
       </p>
       <a href="/" className="mt-1 font-medium text-accent">
         See them in Photos

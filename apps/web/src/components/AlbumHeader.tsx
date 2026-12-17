@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Album } from "@memoria/shared";
 import { deleteAlbum, updateAlbum } from "../lib/client/albums.ts";
 import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
+import { countMedia, type splitMedia } from "../lib/counts.ts";
 import NameDialog from "./NameDialog.tsx";
 import { ToolIcon, toolClass } from "./Tool.tsx";
 
@@ -12,7 +13,10 @@ import { ToolIcon, toolClass } from "./Tool.tsx";
 export default function AlbumHeader({ album }: { album: Album }) {
   const [name, setName] = useState(album.name);
   const [renaming, setRenaming] = useState(false);
-  const [count, setCount] = useState(album.photoCount);
+  const [count, setCount] = useState({
+    photos: album.photoCount - album.videoCount,
+    videos: album.videoCount,
+  });
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -35,8 +39,13 @@ export default function AlbumHeader({ album }: { album: Album }) {
 
   // The gallery below reports photos removed from this album.
   useEffect(() => {
-    const onRemoved = (event: Event) =>
-      setCount((n) => Math.max(0, n - (event as CustomEvent<number>).detail));
+    const onRemoved = (event: Event) => {
+      const gone = (event as CustomEvent<ReturnType<typeof splitMedia>>).detail;
+      setCount((was) => ({
+        photos: Math.max(0, was.photos - gone.photos),
+        videos: Math.max(0, was.videos - gone.videos),
+      }));
+    };
     window.addEventListener("memoria:album-removed", onRemoved);
     return () => window.removeEventListener("memoria:album-removed", onRemoved);
   }, []);
@@ -74,11 +83,11 @@ export default function AlbumHeader({ album }: { album: Album }) {
             {name}
           </h1>
           <p className="text-sm text-fg-muted">
-            {count} photo{count === 1 ? "" : "s"}
+            {countMedia(count.photos, count.videos)}
           </p>
         </div>
         <div className="mt-1.5 flex shrink-0 items-center gap-1 text-sm sm:gap-2">
-          {count > 0 && (
+          {count.photos + count.videos > 0 && (
             <>
               <a
                 href={`/slideshow?album=${album.id}`}

@@ -618,12 +618,16 @@ export async function favoritesTile(
   userId: string,
 ): Promise<{
   count: number;
+  videos: number;
   cover: { id: string; rotation: number } | null;
 }> {
   const mine = and(...visibleByDateTaken(userId), amongFavorites(userId));
   const [total, cover] = await Promise.all([
     db
-      .select({ n: sql<number>`count(*)` })
+      .select({
+        n: sql<number>`count(*)`,
+        videos: sql<number>`count(*) filter (where ${photos.contentType} like 'video/%')`,
+      })
       .from(photos)
       .where(mine)
       .get(),
@@ -635,7 +639,11 @@ export async function favoritesTile(
       .limit(1)
       .get(),
   ]);
-  return { count: total?.n ?? 0, cover: cover ?? null };
+  return {
+    count: total?.n ?? 0,
+    videos: total?.videos ?? 0,
+    cover: cover ?? null,
+  };
 }
 
 /**
@@ -653,6 +661,7 @@ export async function selectable(
       mine: sql<number>`${photos.uploadedBy} = ${userId}`,
       favorite: isFavorite(userId),
       date: sortDate,
+      contentType: photos.contentType,
     })
     .from(photos)
     .where(
@@ -668,6 +677,7 @@ export async function selectable(
     mine: Boolean(row.mine),
     favorite: Boolean(row.favorite),
     date: row.date,
+    contentType: row.contentType,
   }));
 }
 
