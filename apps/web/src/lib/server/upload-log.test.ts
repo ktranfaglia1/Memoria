@@ -4,6 +4,7 @@ import {
   formatSize,
   logHref,
   parseLogQuery,
+  toCsv,
   typeLabel,
   uploadHref,
 } from "./upload-log.ts";
@@ -14,6 +15,7 @@ describe("parseLogQuery", () => {
   it("starts with the newest uploads", () => {
     expect(parse("")).toEqual({
       q: "",
+      kind: null,
       person: null,
       status: null,
       from: null,
@@ -27,10 +29,11 @@ describe("parseLogQuery", () => {
   it("reads every filter", () => {
     expect(
       parse(
-        "q=+IMG_1+&person=abc&status=home&from=2026-12-01&to=2026-12-16&sort=size&dir=asc&page=3",
+        "q=+IMG_1+&kind=video&person=abc&status=home&from=2026-12-01&to=2026-12-16&sort=size&dir=asc&page=3",
       ),
     ).toEqual({
       q: "IMG_1",
+      kind: "video",
       person: "abc",
       status: "home",
       from: "2026-12-01",
@@ -46,10 +49,15 @@ describe("parseLogQuery", () => {
     expect(parse("sort=size").dir).toBe("desc");
   });
 
+  it("puts dates the right way round", () => {
+    const query = parse("from=2026-12-16&to=2026-12-01");
+    expect([query.from, query.to]).toEqual(["2026-12-01", "2026-12-16"]);
+  });
+
   it("leaves out what makes no sense", () => {
     expect(
       parse(
-        "person=a%20b&status=pending&from=2026-02-30&to=x&sort=toString&dir=up&page=-2",
+        "kind=cat&person=a%20b&status=pending&from=2026-02-30&to=x&sort=toString&dir=up&page=-2",
       ),
     ).toEqual(parse(""));
   });
@@ -58,6 +66,9 @@ describe("parseLogQuery", () => {
 describe("logHref", () => {
   it("leaves out defaults", () => {
     expect(logHref(parse(""))).toBe("/admin/uploads");
+    expect(logHref(parse("kind=photo"), "/uploads")).toBe(
+      "/uploads?kind=photo",
+    );
   });
   it("round-trips", () => {
     const query = parse(
@@ -79,6 +90,21 @@ describe("dayStart", () => {
     expect(iso("2026-03-08", 1)).toBe("2026-03-09T04:00:00.000Z");
     expect(iso("2026-11-01")).toBe("2026-11-01T04:00:00.000Z");
     expect(iso("2026-11-01", 1)).toBe("2026-11-02T05:00:00.000Z");
+  });
+});
+
+describe("toCsv", () => {
+  it("quotes commas, quotes and new lines", () => {
+    expect(
+      toCsv([
+        ["a", 'b,"c"'],
+        ["d", ""],
+      ]),
+    ).toBe('\uFEFFa,"b,""c"""\r\nd,\r\n');
+  });
+  it("never lets a file name run as a formula", () => {
+    expect(toCsv([["=1+1"]])).toBe("\uFEFF'=1+1\r\n");
+    expect(toCsv([["-2,3"]])).toBe('\uFEFF"\'-2,3"\r\n');
   });
 });
 

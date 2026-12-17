@@ -1,7 +1,7 @@
 ---
 // Admin: every hidden extra in Memoria, what it does and how to see it.
 // Add a row here when adding one.
-import Icon from "./Icon.astro";
+import AdminSection from "./AdminSection.astro";
 import { SEASON_NAMES, newYorkNow, type Season } from "../lib/client/season.ts";
 import { MILESTONES } from "../lib/server/milestones.ts";
 
@@ -9,6 +9,7 @@ interface Props {
   class?: string;
 }
 const { class: className } = Astro.props;
+
 const lastYear = newYorkNow().year - 1;
 
 const eggs: {
@@ -98,54 +99,46 @@ const shows: { season: Season; when: string; extra?: string }[] = [
   },
 ];
 const linkClass = "font-medium whitespace-nowrap text-accent";
+const strip = "bg-canvas/60 px-4 py-1.5 text-xs font-medium text-fg-muted";
 ---
 
-<section
-  class:list={["scroll-mt-4", className]}
+<AdminSection
   id="easter-eggs"
-  aria-labelledby="easter-eggs-title"
+  title="Easter eggs"
+  icon="egg"
+  description="The hidden extras and how to see them. With Reduce Motion on, the animated ones stay away."
+  class={className}
 >
-  <h2
-    id="easter-eggs-title"
-    class="flex items-center gap-2 font-serif text-xl font-medium"
-  >
-    <Icon name="egg" class="size-5 text-fg-muted" />
-    Easter eggs
-  </h2>
-  <p class="mt-1 text-sm text-fg-muted">
-    The hidden extras and how to see them. With Reduce Motion on, the animated
-    ones stay away.
-  </p>
+  <div class="divide-line max-xl:divide-y xl:grid xl:grid-cols-2 xl:divide-x">
+    <div>
+      <h3 class={strip}>Any time</h3>
+      <ul class="divide-y divide-line border-t border-line">
+        {eggs.map((egg) => (
+          <li class="px-4 py-2.5 sm:grid sm:grid-cols-[8rem_1fr_1fr] sm:gap-x-4">
+            <p class="font-medium">{egg.name}</p>
+            <p class="mt-0.5 text-fg-muted sm:mt-0">{egg.what}</p>
+            <p class="mt-1 sm:mt-0">
+              {egg.how}{" "}
+              {egg.href && (
+                <a href={egg.href} class={linkClass}>
+                  {egg.link} ›
+                </a>
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
 
-  <div class="mt-3 grid gap-x-8 gap-y-6 xl:grid-cols-2 xl:items-start">
-    <ul class="divide-y divide-line rounded-xl border border-line bg-surface text-sm">
-      {eggs.map((egg) => (
-        <li class="px-3 py-2.5 sm:grid sm:grid-cols-[9rem_1fr_1fr] sm:gap-x-4">
-          <p class="font-medium">{egg.name}</p>
-          <p class="mt-0.5 text-fg-muted sm:mt-0">{egg.what}</p>
-          <p class="mt-1 sm:mt-0">
-            {egg.how}{" "}
-            {egg.href && (
-              <a href={egg.href} class={linkClass}>
-                {egg.link} ›
-              </a>
-            )}
-          </p>
-        </li>
-      ))}
-    </ul>
-
-    <div class="overflow-hidden rounded-xl border border-line bg-surface text-sm">
-      <div class="border-b border-line px-3 py-2.5">
-        <p class="font-medium">Seasonal shows</p>
-        <p class="mt-0.5 text-fg-muted">
-          A few seconds over the page on each device's first visit of the day.
-          The account menu can also play one, or turn them off.
-        </p>
-      </div>
-      <ul class="sm:columns-2 sm:gap-0">
+    <div>
+      <h3 class={strip}>Seasonal shows</h3>
+      <p class="border-t border-line px-4 py-2.5 text-fg-muted">
+        A few seconds over the page on each device's first visit of the day. The
+        account menu can also play one, or turn them off.
+      </p>
+      <ul class="sm:grid sm:grid-cols-2">
         {shows.map(({ season, when, extra }) => (
-          <li class="flex break-inside-avoid items-baseline gap-x-3 border-b border-line px-3 py-1.5">
+          <li class="flex items-baseline gap-x-3 border-t border-line px-4 py-2">
             <span class="min-w-0 flex-1">
               {SEASON_NAMES[season]}
               <span class="block text-xs text-fg-muted">
@@ -165,4 +158,4 @@ const linkClass = "font-medium whitespace-nowrap text-accent";
       </ul>
     </div>
   </div>
-</section>
+</AdminSection>

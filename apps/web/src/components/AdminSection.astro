@@ -1,0 +1,43 @@
+---
+// One section of the admin page: a card with its icon, title, a line about
+// what it's for, and then blocks separated by lines (give each its own
+// padding, px-4).
+import Icon, { type IconName } from "./Icon.astro";
+
+interface Props {
+  id: string;
+  title: string;
+  icon: IconName;
+  description: string;
+  class?: string;
+}
+const { id, title, icon, description, class: className } = Astro.props;
+---
+
+<section
+  class:list={[
+    "scroll-mt-4 overflow-hidden rounded-xl border border-line bg-surface text-sm",
+    className,
+  ]}
+  id={id}
+  aria-labelledby={`${id}-title`}
+>
+  <header class="flex items-start gap-3 px-4 py-3">
+    <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+      <Icon name={icon} class="size-5" />
+    </span>
+    <div class="min-w-0 flex-1">
+      <h2
+        id={`${id}-title`}
+        class="flex items-center gap-2 font-serif text-lg leading-tight font-medium"
+      >
+        {title}
+        <slot name="badge" />
+      </h2>
+      <p class="mt-0.5 text-fg-muted">{description}</p>
+    </div>
+  </header>
+  <div class="divide-y divide-line border-t border-line">
+    <slot />
+  </div>
+</section>

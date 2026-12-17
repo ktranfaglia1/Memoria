@@ -1,7 +1,8 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
+import { mineOrSample } from "./demo.ts";
 import { inYear as dated, isFavorite, sortDate, visible } from "./gallery.ts";
-import { favorites, photos, users } from "./schema.ts";
+import { comments, favorites, photos, users } from "./schema.ts";
 
 /** The first two weeks of January look back on the year just ended. */
 export const REVIEW_DAYS = 14;
@@ -48,11 +49,9 @@ export interface YearReview {
   people: { name: string; count: number }[];
   /** For the slideshow: favorites first, then at random. */
   picks: ReviewPhoto[];
-  /** The photo the most people hearted, when more than one did. */
-  mostLoved: (ReviewPhoto & { hearts: number }) | null;
+  /** The favorite with the most comments, if any has one. */
+  mostLoved: (ReviewPhoto & { comments: number }) | null;
 }
-
-const hearts = sql<number>`(SELECT count(*) FROM ${favorites} WHERE ${favorites.photoId} = ${photos.id})`;
 
 /** A look back at everything in the library dated `year`, as `userId` sees it. */
 export async function yearReview(
@@ -63,6 +62,16 @@ export async function yearReview(
   const inYear = (y: number) => and(...visible(), dated(y));
   const isVideo = sql<number>`${photos.contentType} LIKE 'video/%'`;
   const month = sql<number>`cast(strftime('%m', ${sortDate} / 1000, 'unixepoch') as integer)`;
+
+  // In the demo, the sample family's hearts and comments count with the guest's.
+  const hearted = sql`exists (SELECT 1 FROM ${favorites} WHERE ${and(
+    eq(favorites.photoId, photos.id),
+    mineOrSample(favorites.userId, userId),
+  )})`;
+  const commentCount = sql<number>`(SELECT count(*) FROM ${comments} WHERE ${and(
+    eq(comments.photoId, photos.id),
+    mineOrSample(comments.userId, userId),
+  )})`;
 
   const [kinds, before, byMonth, people, picks, loved] = await Promise.all([
     db
@@ -94,14 +103,18 @@ export async function yearReview(
       .select({ id: photos.id, rotation: photos.rotation })
       .from(photos)
       .where(and(inYear(year), eq(photos.hasPreview, true)))
-      .orderBy(desc(isFavorite(userId)), desc(hearts), sql`random()`)
+      .orderBy(desc(isFavorite(userId)), desc(hearted), sql`random()`)
       .limit(12)
       .all(),
     db
-      .select({ id: photos.id, rotation: photos.rotation, hearts })
+      .select({
+        id: photos.id,
+        rotation: photos.rotation,
+        comments: commentCount,
+      })
       .from(photos)
-      .where(and(inYear(year), eq(photos.hasPreview, true)))
-      .orderBy(desc(hearts), desc(sortDate))
+      .where(and(inYear(year), eq(photos.hasPreview, true), hearted))
+      .orderBy(desc(commentCount), desc(sortDate))
       .limit(1)
       .all(),
   ]);
@@ -117,7 +130,7 @@ export async function yearReview(
     months,
     people: people.map((p) => ({ name: p.name, count: p.n })),
     picks,
-    mostLoved: top && top.hearts > 1 ? top : null,
+    mostLoved: top && top.comments > 0 ? top : null,
   };
 }
 

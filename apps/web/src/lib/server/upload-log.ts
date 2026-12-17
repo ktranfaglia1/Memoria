@@ -1,16 +1,16 @@
-import { and, asc, count, desc, eq, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ne, sql, type SQL } from "drizzle-orm";
 import type { BadgeTone } from "../../components/Badge.tsx";
 import { newYorkNow } from "../client/season.ts";
 import type { RecentPhoto } from "./batches.ts";
 import type { Db } from "./db.ts";
-import { parseCursor, parseUserId } from "./gallery.ts";
+import { parseUserId } from "./gallery.ts";
 import { photos, users } from "./schema.ts";
 
 /**
  * Upload history, read from the photos themselves: "Your uploads" (one
- * person's, by session) and the admin's upload log (everyone's, as a table).
+ * person's) and the admin's upload log (everyone's), as the same table.
  * Unfinished uploads are left out (Admin → Stuck uploads), photos in Recently
- * deleted are marked, and ones removed for good are gone.
+ * deleted are marked, and permanently removed ones are gone.
  */
 
 const STATUSES = [
@@ -24,13 +24,33 @@ export type UploadStatus = (typeof STATUSES)[number];
 
 export const UPLOAD_STATUS: Record<
   UploadStatus,
-  { label: string; tone: BadgeTone }
+  { label: string; tone: BadgeTone; meaning: string }
 > = {
-  cloud: { label: "In Memoria", tone: "accent" },
-  importing: { label: "Being saved at home", tone: "neutral" },
-  home: { label: "Saved at home", tone: "ok" },
-  backed_up: { label: "Backed up", tone: "ok" },
-  deleted: { label: "Recently deleted", tone: "warn" },
+  cloud: {
+    label: "Waiting for home PC",
+    tone: "warn",
+    meaning: "Safe in the cloud. The home PC saves it next time it's on.",
+  },
+  importing: {
+    label: "Being imported",
+    tone: "neutral",
+    meaning: "The home PC is copying it from its import folder.",
+  },
+  home: {
+    label: "Saved on home PC",
+    tone: "accent",
+    meaning: "On the home PC's drive, waiting for the next backup.",
+  },
+  backed_up: {
+    label: "Backed up",
+    tone: "ok",
+    meaning: "On the home PC and copied to the backup drive.",
+  },
+  deleted: {
+    label: "Recently deleted",
+    tone: "neutral",
+    meaning: "Can be restored for 30 days after it was deleted.",
+  },
 };
 
 /** When it arrived: the same time as Upload's "Recently added". */
@@ -98,64 +118,6 @@ export function formatSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-// --- Your uploads ---
-
-export const MY_UPLOADS_PAGE = 60;
-
-/** One person's uploads, newest first. `cursor` is the last page's `next`. */
-export async function myUploads(
-  db: Db,
-  userId: string,
-  { q = "", cursor = null as string | null, limit = MY_UPLOADS_PAGE } = {},
-): Promise<{ rows: UploadRow[]; next: string | null }> {
-  const after = parseCursor(cursor);
-  const found = await db
-    .select(columns)
-    .from(photos)
-    .leftJoin(users, eq(users.id, photos.uploadedBy))
-    .where(
-      and(
-        eq(photos.uploadedBy, userId),
-        ne(photos.status, "pending"),
-        named(q),
-        after
-          ? or(
-              sql`${addedAt} < ${after.date}`,
-              and(
-                sql`${addedAt} = ${after.date}`,
-                sql`${photos.id} < ${after.id}`,
-              ),
-            )
-          : undefined,
-      ),
-    )
-    .orderBy(desc(addedAt), desc(photos.id))
-    .limit(limit + 1)
-    .all();
-  const rows = found.slice(0, limit).map(toRow);
-  const last = rows.at(-1);
-  return {
-    rows,
-    next: found.length > limit && last ? `${last.addedAt}_${last.id}` : null,
-  };
-}
-
-/** How many of one person's uploads are at each step. */
-export async function myUploadCounts(
-  db: Db,
-  userId: string,
-): Promise<Partial<Record<UploadStatus, number>>> {
-  const rows = await db
-    .select({ status, n: count() })
-    .from(photos)
-    .where(and(eq(photos.uploadedBy, userId), ne(photos.status, "pending")))
-    .groupBy(status)
-    .all();
-  return Object.fromEntries(rows.map((row) => [row.status, row.n]));
-}
-
-// --- The admin's log ---
-
 export const LOG_PAGE = 100;
 
 /** Columns the log sorts by, and the way each goes on the first click. */
@@ -170,8 +132,14 @@ export const LOG_SORTS = {
 } as const;
 export type LogSort = keyof typeof LOG_SORTS;
 
+export const LOG_KINDS = { photo: "Photos", video: "Videos" } as const;
+
+/** The two pages that show the log: one person's own, and everyone's. */
+export type LogPage = "/uploads" | "/admin/uploads";
+
 export interface LogQuery {
   q: string;
+  kind: keyof typeof LOG_KINDS | null;
   /** A user id. */
   person: string | null;
   status: UploadStatus | null;
@@ -199,12 +167,18 @@ export function parseLogQuery(params: URLSearchParams): LogQuery {
   const by = Object.hasOwn(LOG_SORTS, sort) ? (sort as LogSort) : "uploaded";
   const dir = params.get("dir");
   const page = Number(params.get("page"));
+  const kind = params.get("kind");
+  let from = parseDay(params.get("from"));
+  let to = parseDay(params.get("to"));
+  // The wrong way round: what was meant is clear.
+  if (from && to && from > to) [from, to] = [to, from];
   return {
     q: parseSearch(params.get("q")),
+    kind: kind === "photo" || kind === "video" ? kind : null,
     person: parseUserId(params.get("person")),
     status: STATUSES.find((s) => s === params.get("status")) ?? null,
-    from: parseDay(params.get("from")),
-    to: parseDay(params.get("to")),
+    from,
+    to,
     sort: by,
     dir: dir === "asc" || dir === "desc" ? dir : LOG_SORTS[by],
     page: Number.isInteger(page) && page > 0 && page < 1e6 ? page : 1,
@@ -212,9 +186,12 @@ export function parseLogQuery(params: URLSearchParams): LogQuery {
 }
 
 /** The log's address for a query, leaving out whatever is the default. */
-export function logHref(query: LogQuery): string {
+export function logHref(
+  query: LogQuery,
+  page: LogPage | "/api/uploads/log" = "/admin/uploads",
+): string {
   const params = new URLSearchParams();
-  for (const key of ["q", "person", "status", "from", "to"] as const) {
+  for (const key of ["q", "kind", "person", "status", "from", "to"] as const) {
     if (query[key]) params.set(key, query[key]);
   }
   if (query.sort !== "uploaded" || query.dir !== "desc") {
@@ -223,7 +200,7 @@ export function logHref(query: LogQuery): string {
   }
   if (query.page > 1) params.set("page", String(query.page));
   const search = params.toString();
-  return `/admin/uploads${search && `?${search}`}`;
+  return `${page}${search && `?${search}`}`;
 }
 
 /** Midnight in New York as `day` (YYYY-MM-DD) starts, `plus` days later. */
@@ -247,42 +224,39 @@ const sortColumn: Record<LogSort, SQL> = {
   status: sql`CASE ${status} WHEN 'cloud' THEN 0 WHEN 'importing' THEN 1 WHEN 'home' THEN 2 WHEN 'backed_up' THEN 3 ELSE 4 END`,
 };
 
-/** One page of everyone's uploads, with what the whole search adds up to. */
-export async function uploadLog(
-  db: Db,
-  query: LogQuery,
-): Promise<{
-  rows: UploadRow[];
-  total: number;
-  bytes: number;
-  page: number;
-  pages: number;
-}> {
-  const where = and(
+/** Uploads a search finds; with `ownerId`, only ever that person's. */
+function found(query: LogQuery, ownerId: string | null): SQL | undefined {
+  const person = ownerId ?? query.person;
+  return and(
     ne(photos.status, "pending"),
     named(query.q),
-    query.person ? eq(photos.uploadedBy, query.person) : undefined,
-    query.status ? sql`${status} = ${query.status}` : undefined,
+    person ? eq(photos.uploadedBy, person) : undefined,
+    query.kind
+      ? sql`(${photos.contentType} LIKE 'video/%') = ${query.kind === "video" ? 1 : 0}`
+      : undefined,
     query.from ? sql`${addedAt} >= ${dayStart(query.from)}` : undefined,
     query.to ? sql`${addedAt} < ${dayStart(query.to, 1)}` : undefined,
   );
-  const sums = await db
-    .select({
-      total: count(),
-      bytes: sql<number>`coalesce(sum(${photos.size}), 0)`,
-    })
-    .from(photos)
-    .where(where)
-    .get();
-  const total = sums?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / LOG_PAGE));
-  const page = Math.min(query.page, pages);
+}
+
+const sortedRows = (
+  db: Db,
+  query: LogQuery,
+  ownerId: string | null,
+  limit: number,
+  offset: number,
+) => {
   const column = sortColumn[query.sort];
-  const rows = await db
+  return db
     .select(columns)
     .from(photos)
     .leftJoin(users, eq(users.id, photos.uploadedBy))
-    .where(where)
+    .where(
+      and(
+        found(query, ownerId),
+        query.status ? sql`${status} = ${query.status}` : undefined,
+      ),
+    )
     .orderBy(
       // Photos with no date taken go last either way.
       ...(query.sort === "taken" ? [sql`${photos.takenAt} IS NULL`] : []),
@@ -290,8 +264,108 @@ export async function uploadLog(
       desc(addedAt),
       desc(photos.id),
     )
-    .limit(LOG_PAGE)
-    .offset((page - 1) * LOG_PAGE)
+    .limit(limit)
+    .offset(offset)
     .all();
-  return { rows: rows.map(toRow), total, bytes: sums?.bytes ?? 0, page, pages };
+};
+
+export interface UploadLog {
+  rows: UploadRow[];
+  /** What the whole search adds up to, not just this page. */
+  total: number;
+  bytes: number;
+  /** How many it finds at each status, whichever is chosen. */
+  counts: Partial<Record<UploadStatus, number>>;
+  page: number;
+  pages: number;
+}
+
+/** One page of the log. `ownerId`: only this person's uploads. */
+export async function uploadLog(
+  db: Db,
+  query: LogQuery,
+  ownerId: string | null,
+): Promise<UploadLog> {
+  const sums = await db
+    .select({
+      status,
+      n: count(),
+      bytes: sql<number>`coalesce(sum(${photos.size}), 0)`,
+    })
+    .from(photos)
+    .where(found(query, ownerId))
+    .groupBy(status)
+    .all();
+  const chosen = sums.filter((s) => !query.status || s.status === query.status);
+  const total = chosen.reduce((sum, s) => sum + s.n, 0);
+  const pages = Math.max(1, Math.ceil(total / LOG_PAGE));
+  const page = Math.min(query.page, pages);
+  const rows = await sortedRows(
+    db,
+    query,
+    ownerId,
+    LOG_PAGE,
+    (page - 1) * LOG_PAGE,
+  );
+  return {
+    rows: rows.map(toRow),
+    total,
+    bytes: chosen.reduce((sum, s) => sum + s.bytes, 0),
+    counts: Object.fromEntries(sums.map((s) => [s.status, s.n])),
+    page,
+    pages,
+  };
+}
+
+/** Most rows in one spreadsheet. */
+const CSV_ROWS = 20_000;
+
+/** Everything a search finds, as a spreadsheet (CSV) with New York times. */
+export async function uploadLogCsv(
+  db: Db,
+  query: LogQuery,
+  ownerId: string | null,
+): Promise<string> {
+  const rows = await sortedRows(db, query, ownerId, CSV_ROWS, 0);
+  const everyone = ownerId === null;
+  return toCsv([
+    [
+      "File",
+      ...(everyone ? ["Person"] : []),
+      "Uploaded",
+      "Taken",
+      "Size (bytes)",
+      "Type",
+      "Status",
+    ],
+    ...rows.map((row) => [
+      row.name,
+      ...(everyone ? [row.uploaderName ?? ""] : []),
+      csvTime.format(row.addedAt).replace(",", ""),
+      row.takenAt === null ? "" : csvTime.format(row.takenAt).replace(",", ""),
+      String(row.size),
+      typeLabel(row.contentType),
+      UPLOAD_STATUS[row.status].label,
+    ]),
+  ]);
+}
+
+/** "2026-12-16 15:04", which spreadsheets read as a date. */
+const csvTime = new Intl.DateTimeFormat("sv-SE", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "America/New_York",
+});
+
+/**
+ * CSV text. A cell that a spreadsheet would run as a formula (a file can be
+ * named anything) gets a leading apostrophe, which makes it plain text.
+ */
+export function toCsv(rows: string[][]): string {
+  const cell = (value: string) => {
+    const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+  };
+  // The mark at the start tells Excel it's UTF-8.
+  return `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
 }

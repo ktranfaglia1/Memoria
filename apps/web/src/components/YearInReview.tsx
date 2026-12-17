@@ -345,7 +345,8 @@ function buildSlides(review: YearReview, busiest: number | null): Slide[] {
           </div>
           <Rise delay={0.9}>
             <p className="mt-5 text-white/85">
-              {loved.hearts.toLocaleString("en-US")} people hearted it
+              A favorite with {loved.comments.toLocaleString("en-US")}{" "}
+              {loved.comments === 1 ? "comment" : "comments"}
             </p>
           </Rise>
         </>
