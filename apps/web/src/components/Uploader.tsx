@@ -17,6 +17,7 @@ import {
   makeVideoDerivatives,
   readTakenAt,
 } from "../lib/client/derivatives.ts";
+import { isIos } from "../lib/client/ios.ts";
 import { refreshPcStatus } from "../lib/client/pc-status.ts";
 import { droppedFiles, sortPicked, type Picked } from "../lib/client/pick.ts";
 import { flushReports, report } from "../lib/client/report.ts";
@@ -58,6 +59,8 @@ interface Item {
   status: Status;
   progress: number;
   note?: string;
+  /** Once made: shows videos and HEIC photos the browser can't draw itself. */
+  thumb?: Blob;
 }
 
 const STATUS_LABEL: Record<Status, string> = {
@@ -101,6 +104,9 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [ignoredNote, setIgnoredNote] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Known only in the browser, so set once the page has loaded.
+  const [ios, setIos] = useState(false);
+  useEffect(() => setIos(isIos()), []);
   const inputRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   // Uploads from every chunk of a batch share these slots.
@@ -320,13 +326,13 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
    */
   async function finishOne(item: Item, photoId: string) {
     const { file } = item;
+    const type = detectType(file.name, file.type) ?? file.type;
+    let thumb: Blob | undefined;
+    let note: string | undefined;
     try {
-      await addDerivatives(
-        photoId,
-        file,
-        detectType(file.name, file.type) ?? file.type,
-      );
+      thumb = await addDerivatives(photoId, file, type);
     } catch (error) {
+      note = `The ${isVideoType(type) ? "video" : "photo"} is safe, but its preview picture couldn't be made here. An admin can make it from the Admin page.`;
       report({
         kind: "preview_failed",
         photoId,
@@ -335,7 +341,7 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
         contentType: file.type || undefined,
       });
     }
-    update(item.id, { status: "done", progress: 1 });
+    update(item.id, { status: "done", progress: 1, thumb, note });
   }
 
   /** Hashes and dates a chunk of files, one at a time to keep memory low on phones. */
@@ -505,7 +511,11 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
   const listed =
     items.length <= LIST_ALL_UP_TO
       ? items
-      : items.filter((item) => ALWAYS_LISTED.has(item.status));
+      : items.filter(
+          (item) =>
+            ALWAYS_LISTED.has(item.status) ||
+            (item.status === "done" && item.note),
+        );
   const inProgress = count("checking", "waiting");
   // The latest pick of files (listed first), for the "All done" pile.
   const uploaded = items.filter(
@@ -557,6 +567,15 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
       >
         {busy ? "Uploading… keep this screen open" : "Choose photos"}
       </button>
+      {/* Safari hands files over only once the iPhone has converted them (or
+          fetched them from iCloud), and tells the page nothing until then. */}
+      {ios && !busy && !demo && (
+        <p className="mt-3 text-sm text-fg-muted">
+          Adding videos? After you confirm your choice, your iPhone gets them
+          ready before Memoria can start. The Photos screen can look stuck for a
+          minute or more, so leave it open.
+        </p>
+      )}
       {/* Computers: a place to drop photos and folders (anywhere on the page
           works too), with buttons for picking them instead. */}
       <div className="hidden flex-col items-center rounded-2xl border-2 border-dashed border-line bg-surface/60 px-6 py-12 text-center pointer-fine:flex">
@@ -672,7 +691,7 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
       {!busy && uploaded.length > 0 && finished === items.length && (
         <DoneStack
           key={uploaded[0]!.id}
-          files={uploaded.slice(0, 5).map((item) => item.file)}
+          files={uploaded.slice(0, 5).map((item) => item.thumb ?? item.file)}
           total={uploaded.length}
         />
       )}
@@ -762,7 +781,7 @@ function Thumbnail({ file }: { file: File }) {
 const TURNS = [-9, 6, -3, 11, -6];
 
 /** When a batch is in: its photos dropped onto a little pile, and a way to see them. */
-function DoneStack(props: { files: File[]; total: number }) {
+function DoneStack(props: { files: Blob[]; total: number }) {
   const { total } = props;
   // Keyed per batch, so the first files are the ones to show.
   const [files] = useState(props.files);
@@ -792,7 +811,8 @@ function DoneStack(props: { files: File[]; total: number }) {
                 src={urls[i]!}
                 alt=""
                 className="aspect-square w-full rounded-[2px] object-cover"
-                // HEIC and videos can't show here: leave the print blank.
+                // No thumbnail, and not something the browser can draw: leave
+                // the print blank.
                 onError={() =>
                   setUrls((all) => all.map((url, j) => (j === i ? null : url)))
                 }
