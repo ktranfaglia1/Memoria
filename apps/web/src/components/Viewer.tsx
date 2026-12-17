@@ -16,6 +16,7 @@ import {
   unsavedTurns,
   type Turned,
 } from "../lib/client/rotate.ts";
+import { guestQuarters, turnForGuest } from "../lib/client/guest-turns.ts";
 import {
   originalFile,
   savesWithShareSheet,
@@ -48,6 +49,8 @@ interface Props {
   onRestored: (photo: GalleryPhoto) => void;
   /** Turned and saved: its new rotation and preview size. */
   onRotated: (photo: GalleryPhoto, turned: Turned) => void;
+  /** The demo: a turn stays in this guest's browser (guest-turns.ts). */
+  demo?: boolean;
 }
 
 type Restore =
@@ -99,6 +102,7 @@ export default function Viewer({
   onDelete,
   onRestored,
   onRotated,
+  demo = false,
 }: Props) {
   const photo = photos[index]!;
   const [loaded, setLoaded] = useState(false);
@@ -205,16 +209,17 @@ export default function Viewer({
     };
   }, [photo.id]);
 
-  // Back on a photo whose turn is still being saved: show it turned.
+  // Back on a photo whose turn is still being saved, or that this demo guest
+  // turned: show it turned.
   useLayoutEffect(() => {
-    const quarters = unsavedTurns(photo.id);
+    const quarters = demo ? guestQuarters(photo.id) : unsavedTurns(photo.id);
     setTurns(
       quarters > 0
         ? { id: photo.id, loadedAt: photo.rotation, quarters }
         : null,
     );
     // Only for a new photo: saving changes the rotation, not what's shown.
-  }, [photo.id]);
+  }, [photo.id, demo]);
 
   useEffect(() => {
     const el = stageRef.current;
@@ -269,6 +274,7 @@ export default function Viewer({
             : now,
       );
     add(1);
+    if (demo) return turnForGuest(id);
     queueTurn(photo, {
       onSaved: (saved) => onRotated(photo, saved),
       onFailed: (quarters) => {
@@ -553,6 +559,10 @@ export default function Viewer({
                 src={derivativeUrl("thumb", photo.id, photo.rotation)}
                 alt=""
                 className="absolute inset-0 size-full object-contain blur-sm"
+                // Not turned twice (guest-turns.ts): it's hidden meanwhile.
+                style={
+                  demo && turned ? { rotate: "none", opacity: 0 } : undefined
+                }
               />
             )}
             <img
@@ -564,6 +574,8 @@ export default function Viewer({
               onLoad={() => setLoaded(true)}
               className="absolute inset-0 size-full object-contain transition-opacity select-none"
               style={{
+                // A guest's turn is in the transform, with the fit.
+                ...(demo ? { rotate: "none" } : {}),
                 opacity: loaded ? 1 : 0,
                 transform: `translate(${drag.x + zoom.x}px, ${drag.y + zoom.y}px) scale(${zoom.s * fit}) rotate(${(turned?.quarters ?? 0) * 90}deg)`,
                 ...(turned && zoom.s === 1 && drag.x === 0 && drag.y === 0

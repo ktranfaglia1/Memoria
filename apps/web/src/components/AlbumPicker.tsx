@@ -24,7 +24,8 @@ export default function AlbumPicker({ photoIds, onDone, onClose }: Props) {
   useEffect(() => {
     ref.current?.showModal();
     fetchAlbums()
-      .then(setAlbums)
+      // In the demo, guests can't add to the sample albums.
+      .then((all) => setAlbums(all.filter((album) => !album.sample)))
       .catch(() => setError("Couldn't load albums."));
   }, []);
 

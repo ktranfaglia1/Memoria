@@ -23,7 +23,7 @@ export const GET: APIRoute = async ({ locals }) => {
     .from(photos)
     .where(
       and(
-        ...visible(),
+        ...visible(locals.user!.id),
         or(eq(photos.hasThumb, false), eq(photos.hasPreview, false)),
       ),
     )

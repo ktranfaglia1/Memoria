@@ -3,12 +3,13 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import Albums from "../../components/Albums.tsx";
 import { listAlbums } from "../../lib/server/albums.ts";
 import { db } from "../../lib/server/db.ts";
+import { isDemo } from "../../lib/server/demo.ts";
 import { favoritesTile } from "../../lib/server/gallery.ts";
 import { trashCount } from "../../lib/server/trash.ts";
 
 const [albums, deleted, favorites] = await Promise.all([
   listAlbums(db, Astro.locals.user!.id),
-  trashCount(db),
+  trashCount(db, Astro.locals.user!.id),
   favoritesTile(db, Astro.locals.user!.id),
 ]);
 ---
@@ -20,6 +21,7 @@ const [albums, deleted, favorites] = await Promise.all([
       albums={albums}
       deleted={deleted}
       favorites={favorites}
+      demo={isDemo}
     />
   </main>
 </BaseLayout>

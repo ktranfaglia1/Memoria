@@ -37,7 +37,7 @@ const now = Date.now();
 const [overview, memories, people, role, openPhoto] = await Promise.all([
   libraryOverview(db, user.id, shown, now - MILESTONE_FRESH_MS),
   onThisDay(db, user.id),
-  uploaders(db),
+  uploaders(db, user.id),
   roleOf(db, user.email),
   linked.success ? galleryPhoto(db, user.id, linked.data) : null,
 ]);
@@ -55,7 +55,7 @@ const reviewYear =
   Number.isInteger(asked) && asked > 1800 && asked < 3000
     ? asked
     : isDemo
-      ? await latestReviewYear(db, newYorkNow().year)
+      ? await latestReviewYear(db, user.id, newYorkNow().year)
       : reviewYearFor(newYorkNow());
 const review =
   reviewYear === null ? null : await yearReview(db, user.id, reviewYear);

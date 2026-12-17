@@ -14,6 +14,7 @@ export default function Albums({
   albums,
   deleted,
   favorites,
+  demo = false,
 }: {
   albums: Album[];
   /** Everyone's favorites, always the first tile. */
@@ -23,6 +24,8 @@ export default function Albums({
   };
   /** Photos in Recently deleted. */
   deleted: number;
+  /** The demo puts deleted photos back overnight. */
+  demo?: boolean;
 }) {
   const [naming, setNaming] = useState(false);
 
@@ -164,7 +167,7 @@ export default function Albums({
             <span className="text-sm text-fg-muted">
               {deleted === 0
                 ? "Empty"
-                : `${deleted} photo${deleted === 1 ? "" : "s"} · kept ${TRASH_DAYS} days`}
+                : `${deleted} photo${deleted === 1 ? "" : "s"} · ${demo ? "back overnight" : `kept ${TRASH_DAYS} days`}`}
             </span>
           </a>
         </li>

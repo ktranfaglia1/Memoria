@@ -2,10 +2,18 @@ import { env } from "cloudflare:workers";
 import { derivativeKey, inboxKey, newPhotoId } from "@memoria/shared";
 import { count, desc, eq, inArray, notLike, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { sampleActivity } from "./demo-activity.ts";
 import { DEMO_FAMILY, demoFamilyEmail } from "./demo-family.ts";
 import { readJpeg } from "./jpeg.ts";
 import * as schema from "./schema.ts";
-import { photos, users } from "./schema.ts";
+import {
+  albumPhotos,
+  albums,
+  comments,
+  favorites,
+  photos,
+  users,
+} from "./schema.ts";
 
 /**
  * The public demo's library, as the family site's admin page sees it: admins
@@ -150,11 +158,15 @@ export async function addDemoPhoto(
 async function demoFamily(db: DemoLibrary["db"], now: number) {
   const emails = DEMO_FAMILY.map(demoFamilyEmail);
   const found = await db
-    .select({ id: users.id })
+    .select({ id: users.id, email: users.email })
     .from(users)
     .where(inArray(users.email, emails))
     .all();
-  if (found.length > 0) return found.map((u) => u.id);
+  if (found.length > 0) {
+    return found
+      .sort((a, b) => emails.indexOf(a.email) - emails.indexOf(b.email))
+      .map((u) => u.id);
+  }
   const added = DEMO_FAMILY.map((name) => ({
     id: newPhotoId(),
     name,
@@ -165,6 +177,69 @@ async function demoFamily(db: DemoLibrary["db"], now: number) {
   }));
   await db.insert(users).values(added);
   return added.map((u) => u.id);
+}
+
+/**
+ * Gives the demo its made-up family's albums, hearts and comments, from the
+ * photos it has now, in place of any they had. What guests made stays.
+ */
+export async function fillDemo(
+  { db }: DemoLibrary,
+  now = Date.now(),
+): Promise<{ albums: number; hearts: number; comments: number }> {
+  const family = await demoFamily(db, now);
+  const list = await db
+    .select({
+      id: photos.id,
+      date: sql<number>`coalesce(${photos.takenAt}, ${photos.createdAt})`,
+    })
+    .from(photos)
+    .all();
+  const made = sampleActivity(list, family, now);
+  await db.batch([
+    db.delete(albums).where(inArray(albums.createdBy, family)),
+    db.delete(favorites).where(inArray(favorites.userId, family)),
+    db.delete(comments).where(inArray(comments.userId, family)),
+    // A statement each: D1 takes at most 100 bound values in one.
+    ...made.albums.flatMap((album) => [
+      db.insert(albums).values({
+        id: album.id,
+        name: album.name,
+        createdBy: album.by,
+        createdAt: album.at,
+        updatedAt: album.at,
+      }),
+      ...album.ids.map((photoId) =>
+        db.insert(albumPhotos).values({
+          albumId: album.id,
+          photoId,
+          addedBy: album.by,
+          addedAt: album.at,
+        }),
+      ),
+    ]),
+    ...made.hearts.map((heart) =>
+      db.insert(favorites).values({
+        userId: heart.by,
+        photoId: heart.photoId,
+        createdAt: heart.at,
+      }),
+    ),
+    ...made.comments.map((comment) =>
+      db.insert(comments).values({
+        id: comment.id,
+        photoId: comment.photoId,
+        userId: comment.by,
+        body: comment.body,
+        createdAt: comment.at,
+      }),
+    ),
+  ]);
+  return {
+    albums: made.albums.length,
+    hearts: made.hearts.length,
+    comments: made.comments.length,
+  };
 }
 
 /**

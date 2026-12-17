@@ -7,8 +7,9 @@ import {
 } from "@memoria/shared";
 import { and, desc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
+import { isDemo, markForGuest, unmarkForGuest } from "./demo.ts";
 import { visible } from "./gallery.ts";
-import { photos, removals, users } from "./schema.ts";
+import { guestMarks, photos, removals, users } from "./schema.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** D1 allows at most 100 bound parameters per statement. */
@@ -30,7 +31,7 @@ function chunks<T>(items: T[]): T[][] {
 /**
  * Moves photos to Recently deleted. People may delete what they uploaded;
  * admins may delete anything. Returns how many moved and how many weren't
- * theirs to delete.
+ * theirs to delete. A demo guest may delete any sample, for themselves only.
  */
 export async function moveToTrash(
   db: Db,
@@ -38,13 +39,17 @@ export async function moveToTrash(
   photoIds: string[],
   now = Date.now(),
 ): Promise<{ changed: number; notAllowed: number }> {
+  if (isDemo) {
+    const changed = await markForGuest(db, viewer.id, "deleted", photoIds);
+    return { changed, notAllowed: 0 };
+  }
   let changed = 0;
   let notAllowed = 0;
   for (const chunk of chunks([...new Set(photoIds)])) {
     const rows = await db
       .select({ id: photos.id, uploadedBy: photos.uploadedBy })
       .from(photos)
-      .where(and(inArray(photos.id, chunk), ...visible()))
+      .where(and(inArray(photos.id, chunk), ...visible(viewer.id)))
       .all();
     const allowed = rows
       .filter((row) => viewer.isAdmin || row.uploadedBy === viewer.id)
@@ -63,8 +68,10 @@ export async function moveToTrash(
 /** Puts photos back from Recently deleted. Anyone may restore. */
 export async function restoreFromTrash(
   db: Db,
+  viewerId: string,
   photoIds: string[],
 ): Promise<number> {
+  if (isDemo) return unmarkForGuest(db, viewerId, "deleted", photoIds);
   let changed = 0;
   for (const chunk of chunks([...new Set(photoIds)])) {
     const result = await db
@@ -76,8 +83,37 @@ export async function restoreFromTrash(
   return changed;
 }
 
-/** Recently deleted, most recently deleted first. */
-export async function listTrash(db: Db, limit = 500): Promise<TrashedPhoto[]> {
+/** In the demo, what this guest deleted. */
+const deletedByGuest = (guestId: string) =>
+  and(eq(guestMarks.userId, guestId), eq(guestMarks.kind, "deleted"));
+
+/** Recently deleted as `viewerId` sees it, most recently deleted first. */
+export async function listTrash(
+  db: Db,
+  viewerId: string,
+  limit = 500,
+): Promise<TrashedPhoto[]> {
+  if (isDemo) {
+    const rows = await db
+      .select({
+        id: photos.id,
+        originalName: photos.originalName,
+        hasThumb: photos.hasThumb,
+        rotation: photos.rotation,
+        deletedAt: guestMarks.createdAt,
+      })
+      .from(guestMarks)
+      .innerJoin(photos, eq(photos.id, guestMarks.photoId))
+      .where(deletedByGuest(viewerId))
+      .orderBy(desc(guestMarks.createdAt), desc(photos.id))
+      .limit(limit)
+      .all();
+    return rows.map((row) => ({
+      ...row,
+      deletedBy: null,
+      purgeAt: purgeTime(row.deletedAt),
+    }));
+  }
   const rows = await db
     .select({
       id: photos.id,
@@ -104,7 +140,8 @@ export async function listTrash(db: Db, limit = 500): Promise<TrashedPhoto[]> {
   }));
 }
 
-export async function trashCount(db: Db): Promise<number> {
+export async function trashCount(db: Db, viewerId: string): Promise<number> {
+  if (isDemo) return db.$count(guestMarks, deletedByGuest(viewerId));
   const row = await db
     .select({ n: sql<number>`count(*)` })
     .from(photos)

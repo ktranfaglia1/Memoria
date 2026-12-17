@@ -42,7 +42,7 @@ const [years, albums, people] = await Promise.all([
         uploadedBy: by ?? undefined,
       }),
   listAlbums(db, user.id),
-  uploaders(db),
+  uploaders(db, user.id),
 ]);
 
 /** Everything that can play; the page reloads with the chosen one. */

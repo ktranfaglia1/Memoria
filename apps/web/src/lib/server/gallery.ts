@@ -20,7 +20,14 @@ import {
 } from "drizzle-orm";
 import type { Db } from "./db.ts";
 import type { RecentPhoto } from "./batches.ts";
-import { isDemo } from "./demo.ts";
+import {
+  heartsFor,
+  isDemo,
+  markForGuest,
+  mineOrSample,
+  notDeletedBy,
+  unmarkForGuest,
+} from "./demo.ts";
 import { albumPhotos, comments, favorites, photos, users } from "./schema.ts";
 
 export const GALLERY_PAGE_SIZE = 120;
@@ -29,15 +36,10 @@ export const GALLERY_PAGE_SIZE = 120;
 export const sortDate = sql<number>`coalesce(${photos.takenAt}, ${photos.uploadedAt}, ${photos.createdAt})`;
 
 /**
- * Favorites are the whole family's: a photo is one if anybody hearted it, and
- * un-hearting it takes it out for everybody. In the demo, where the visitors
- * are strangers, each guest has their own. This condition on the favorites
- * table keeps the hearts `userId` shares in.
+ * 1 if the photo is a favorite, as `userId` sees the library. Favorites are
+ * the whole family's: a photo is one if anybody hearted it, and un-hearting
+ * it takes it out for everybody. (The demo differs: see heartsFor.)
  */
-const heartsFor = (userId: string): SQL =>
-  isDemo ? sql`${favorites.userId} = ${userId}` : sql`1`;
-
-/** 1 if the photo is a favorite, as `userId` sees the library. */
 export const isFavorite = (userId: string) =>
   sql<number>`exists (SELECT 1 FROM ${favorites} WHERE ${favorites.photoId} = ${photos.id} AND ${heartsFor(userId)})`;
 
@@ -60,7 +62,7 @@ const photoColumns = (userId: string) => ({
   originalName: photos.originalName,
   uploadedBy: users.name,
   favorite: isFavorite(userId),
-  commentCount: sql<number>`(SELECT count(*) FROM ${comments} WHERE ${comments.photoId} = ${photos.id})`,
+  commentCount: sql<number>`(SELECT count(*) FROM ${comments} WHERE ${and(sql`${comments.photoId} = ${photos.id}`, mineOrSample(comments.userId, userId))})`,
   mine: sql<number>`${photos.uploadedBy} = ${userId}`,
   durationMs: photos.durationMs,
   rotation: photos.rotation,
@@ -130,9 +132,13 @@ export interface GalleryFilter {
  * One page of the library as `userId` sees it, newest first. Unfinished
  * uploads are left out.
  */
-/** Finished uploads that aren't in Recently deleted. */
-export function visible() {
-  return [ne(photos.status, "pending"), isNull(photos.deletedAt)];
+/** Finished uploads that aren't in Recently deleted, as `viewerId` sees it. */
+export function visible(viewerId: string) {
+  return [
+    ne(photos.status, "pending"),
+    isNull(photos.deletedAt),
+    notDeletedBy(viewerId, photos.id),
+  ];
 }
 
 /**
@@ -140,8 +146,12 @@ export function visible() {
  * photos_sort_idx (which starts with it): for queries that find their few
  * photos another way (by date taken, or from an album or favorites).
  */
-function visibleByDateTaken() {
-  return [ne(photos.status, "pending"), sql`+${photos.deletedAt} IS NULL`];
+function visibleByDateTaken(viewerId: string) {
+  return [
+    ne(photos.status, "pending"),
+    sql`+${photos.deletedAt} IS NULL`,
+    notDeletedBy(viewerId, photos.id),
+  ];
 }
 
 /**
@@ -153,7 +163,9 @@ function visibleByDateTaken() {
 function filterConditions(
   userId: string,
   { albumId, favorites: onlyFavorites, uploadedBy }: GalleryFilter,
-  shown = albumId || onlyFavorites ? visibleByDateTaken() : visible(),
+  shown = albumId || onlyFavorites
+    ? visibleByDateTaken(userId)
+    : visible(userId),
 ) {
   return [
     ...shown,
@@ -397,7 +409,11 @@ export async function onThisDay(
     .from(photos)
     .leftJoin(users, eq(users.id, photos.uploadedBy))
     .where(
-      and(...visibleByDateTaken(), eq(photos.hasThumb, true), aroundToday(now)),
+      and(
+        ...visibleByDateTaken(userId),
+        eq(photos.hasThumb, true),
+        aroundToday(now),
+      ),
     )
     .orderBy(desc(takenYear), photos.takenAt)
     .limit(limit)
@@ -414,6 +430,7 @@ export const RECENT_LOOKBACK = 200;
  */
 export async function recentlyAdded(
   db: Db,
+  viewerId: string,
   limit = RECENT_LOOKBACK,
 ): Promise<{ photos: RecentPhoto[]; complete: boolean }> {
   const addedAt = sql<number>`coalesce(${photos.uploadedAt}, ${photos.createdAt})`;
@@ -428,7 +445,7 @@ export async function recentlyAdded(
     })
     .from(photos)
     .leftJoin(users, eq(users.id, photos.uploadedBy))
-    .where(and(...visible(), eq(photos.hasThumb, true)))
+    .where(and(...visible(viewerId), eq(photos.hasThumb, true)))
     .orderBy(desc(addedAt), desc(photos.id))
     .limit(limit + 1)
     .all();
@@ -448,12 +465,13 @@ export async function recentlyAdded(
 /** People who have uploaded at least one photo, for the "Added by" filter. */
 export async function uploaders(
   db: Db,
+  viewerId: string,
 ): Promise<{ id: string; name: string }[]> {
   return db
     .select({ id: users.id, name: users.name })
     .from(users)
     .where(
-      sql`exists (SELECT 1 FROM ${photos} WHERE ${photos.uploadedBy} = ${users.id} AND ${photos.status} != 'pending' AND ${photos.deletedAt} IS NULL)`,
+      sql`exists (SELECT 1 FROM ${photos} WHERE ${and(sql`${photos.uploadedBy} = ${users.id}`, ...visible(viewerId))})`,
     )
     .orderBy(users.name)
     .all();
@@ -469,24 +487,60 @@ export async function setFavorite(
   const photo = await db
     .select({ id: photos.id })
     .from(photos)
-    .where(and(eq(photos.id, photoId), ...visible()))
+    .where(and(eq(photos.id, photoId), ...visible(userId)))
     .get();
   if (!photo) return false;
-  if (favorite) {
+  if (isDemo) {
+    await setGuestHearts(db, userId, [photoId], favorite);
+  } else if (favorite) {
     await db
       .insert(favorites)
       .values({ userId, photoId, createdAt: Date.now() })
       .onConflictDoNothing();
   } else {
-    await db
-      .delete(favorites)
-      .where(and(eq(favorites.photoId, photoId), heartsFor(userId)));
+    await db.delete(favorites).where(eq(favorites.photoId, photoId));
   }
   return true;
 }
 
+/**
+ * A demo guest's hearts: their own row, and a mark instead of touching the
+ * sample family's, which other guests still see.
+ */
+async function setGuestHearts(
+  db: Db,
+  guestId: string,
+  photoIds: string[],
+  favorite: boolean,
+): Promise<void> {
+  if (favorite) {
+    await unmarkForGuest(db, guestId, "unhearted", photoIds);
+    await heart(db, guestId, photoIds);
+    return;
+  }
+  for (let i = 0; i < photoIds.length; i += IDS_AT_ONCE) {
+    const some = photoIds.slice(i, i + IDS_AT_ONCE);
+    await db
+      .delete(favorites)
+      .where(
+        and(eq(favorites.userId, guestId), inArray(favorites.photoId, some)),
+      );
+  }
+  await markForGuest(db, guestId, "unhearted", photoIds);
+}
+
 /** D1 allows at most 100 bound values in a statement. */
 const IDS_AT_ONCE = 50;
+
+/** Adds `userId`'s heart to photos that are in the library. */
+async function heart(db: Db, userId: string, photoIds: string[]) {
+  for (let i = 0; i < photoIds.length; i += IDS_AT_ONCE) {
+    await db.run(sql`
+      INSERT OR IGNORE INTO favorites (user_id, photo_id, created_at)
+      SELECT ${userId}, id, ${Date.now()} FROM photos
+      WHERE id IN ${photoIds.slice(i, i + IDS_AT_ONCE)} AND status != 'pending' AND deleted_at IS NULL`);
+  }
+}
 
 /** The same for many photos at once. */
 export async function setFavorites(
@@ -496,22 +550,12 @@ export async function setFavorites(
   favorite: boolean,
 ): Promise<void> {
   const ids = [...new Set(photoIds)];
+  if (isDemo) return setGuestHearts(db, userId, ids, favorite);
+  if (favorite) return heart(db, userId, ids);
   for (let i = 0; i < ids.length; i += IDS_AT_ONCE) {
-    const some = ids.slice(i, i + IDS_AT_ONCE);
-    if (favorite) {
-      const list = sql.join(
-        some.map((id) => sql`${id}`),
-        sql`, `,
-      );
-      await db.run(sql`
-        INSERT OR IGNORE INTO favorites (user_id, photo_id, created_at)
-        SELECT ${userId}, id, ${Date.now()} FROM photos
-        WHERE id IN (${list}) AND status != 'pending' AND deleted_at IS NULL`);
-    } else {
-      await db
-        .delete(favorites)
-        .where(and(inArray(favorites.photoId, some), heartsFor(userId)));
-    }
+    await db
+      .delete(favorites)
+      .where(inArray(favorites.photoId, ids.slice(i, i + IDS_AT_ONCE)));
   }
 }
 
@@ -523,7 +567,7 @@ export async function favoritesTile(
   count: number;
   cover: { id: string; rotation: number } | null;
 }> {
-  const mine = and(...visibleByDateTaken(), amongFavorites(userId));
+  const mine = and(...visibleByDateTaken(userId), amongFavorites(userId));
   const [total, cover] = await Promise.all([
     db
       .select({ n: sql<number>`count(*)` })
@@ -586,7 +630,7 @@ export async function photosById(
     .where(
       and(
         inArray(photos.id, ids.slice(0, IDS_AT_ONCE)),
-        ...visibleByDateTaken(),
+        ...visibleByDateTaken(userId),
       ),
     )
     .all();
@@ -627,7 +671,7 @@ export async function slideshowPhotos(
         ...filterConditions(
           userId,
           filter,
-          onlyAroundToday ? visibleByDateTaken() : undefined,
+          onlyAroundToday ? visibleByDateTaken(userId) : undefined,
         ),
         eq(photos.hasPreview, true),
         year === undefined ? undefined : inYear(year),
@@ -656,7 +700,7 @@ export async function galleryPhoto(
     .select(photoColumns(userId))
     .from(photos)
     .leftJoin(users, eq(users.id, photos.uploadedBy))
-    .where(and(...visible(), eq(photos.id, id)))
+    .where(and(...visible(userId), eq(photos.id, id)))
     .get();
   return row ? toGalleryPhoto(row) : null;
 }
@@ -664,11 +708,12 @@ export async function galleryPhoto(
 /** Any one photo with a thumbnail, for "Say cheese". */
 export async function randomPhoto(
   db: Db,
+  viewerId: string,
 ): Promise<{ id: string; rotation: number } | null> {
   const row = await db
     .select({ id: photos.id, rotation: photos.rotation })
     .from(photos)
-    .where(and(...visible(), eq(photos.hasThumb, true)))
+    .where(and(...visible(viewerId), eq(photos.hasThumb, true)))
     .orderBy(sql`random()`)
     .limit(1)
     .get();

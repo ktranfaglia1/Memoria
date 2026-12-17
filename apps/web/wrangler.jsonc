@@ -115,10 +115,10 @@
       "secrets": {
         "required": ["BETTER_AUTH_SECRET"],
       },
-      // Hourly: photos a visitor deleted come back after an hour. 08:00 UTC
-      // (3–4 am New York) also resets everything visitors did.
+      // Nightly at 08:00 UTC (3–4 am New York): undoes everything visitors
+      // did. The same hour as DEMO_RESET_HOUR in src/lib/server/demo-rules.ts.
       "triggers": {
-        "crons": ["0 * * * *"],
+        "crons": ["0 8 * * *"],
       },
       "routes": [
         {

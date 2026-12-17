@@ -27,10 +27,11 @@ export default function RecentlyDeleted({
 }: {
   items: TrashedPhoto[];
   isAdmin: boolean;
-  /** The demo puts deleted photos back within the hour. */
+  /** The demo puts deleted photos back when it resets overnight. */
   demo?: boolean;
 }) {
-  const left = (photo: TrashedPhoto) => (demo ? "Back soon" : daysLeft(photo));
+  const left = (photo: TrashedPhoto) =>
+    demo ? "Back overnight" : daysLeft(photo);
   const [items, setItems] = useState(initialItems);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -109,7 +110,7 @@ export default function RecentlyDeleted({
         <p className="mt-4 font-serif text-xl">Nothing here.</p>
         <p className="mx-auto mt-2 max-w-xs text-sm text-fg-muted">
           {demo
-            ? "Deleted photos wait here, and in the demo they come back by themselves within the hour."
+            ? "Photos you delete wait here. Other guests still see them, and they come back when the demo resets overnight."
             : `Deleted photos wait here for ${TRASH_DAYS} days, in case you change your mind.`}
         </p>
       </div>
@@ -120,7 +121,7 @@ export default function RecentlyDeleted({
     <div ref={gridRef} className={selected.size > 0 ? "pb-20" : undefined}>
       <p className="mt-1 text-sm text-fg-muted">
         {demo
-          ? "In the demo, deleted photos come back by themselves within the hour."
+          ? "Only you see these as deleted. They come back by themselves when the demo resets overnight."
           : `Photos are permanently removed ${TRASH_DAYS} days after they're deleted.`}{" "}
         Tap photos to choose them, or drag across several.{" "}
         {selected.size === 0 && (
@@ -153,7 +154,7 @@ export default function RecentlyDeleted({
                 type="button"
                 onClick={(event) => toggle(photo.id, event)}
                 aria-pressed={isSelected}
-                aria-label={`${photo.originalName}, deleted${photo.deletedBy ? ` by ${photo.deletedBy}` : ""}, ${demo ? "back within the hour" : `${daysLeft(photo)} left`}`}
+                aria-label={`${photo.originalName}, deleted${photo.deletedBy ? ` by ${photo.deletedBy}` : ""}, ${demo ? "back overnight" : `${daysLeft(photo)} left`}`}
                 className={`relative block aspect-square w-full overflow-hidden rounded-[3px] bg-line transition-transform duration-150 ${
                   isSelected ? selectedPhoto : ""
                 }`}

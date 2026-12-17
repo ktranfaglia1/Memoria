@@ -274,6 +274,8 @@ export const Album = z.object({
   /** The cover's rotation, for its image URL. */
   coverRotation: z.int(),
   updatedAt: z.int(),
+  /** In the demo, one of the sample albums, which guests can't change. */
+  sample: z.boolean(),
 });
 export type Album = z.infer<typeof Album>;
 

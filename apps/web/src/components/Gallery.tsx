@@ -87,10 +87,12 @@ interface Props {
   /** Admins may delete anyone's photos; others only their own. */
   isAdmin?: boolean;
   /**
-   * The demo: visitors may delete any photo (it comes back within the hour)
-   * but not rotate one.
+   * The demo: visitors may delete or rotate any photo, for themselves only,
+   * until the demo resets overnight.
    */
   demo?: boolean;
+  /** One of the demo's sample albums: guests can't change it. */
+  fixedAlbum?: boolean;
   /** A photo linked to directly (?photo=<id>), opened on arrival. */
   openPhoto?: GalleryPhoto;
 }
@@ -112,6 +114,7 @@ export default function Gallery({
   years: initialYears = [],
   isAdmin = false,
   demo = false,
+  fixedAlbum = false,
   openPhoto,
 }: Props) {
   const [years, setYears] = useState(initialYears);
@@ -514,7 +517,9 @@ export default function Gallery({
     if (
       !(await confirmDialog({
         title: `Delete ${what}?`,
-        message: `${n === 1 ? "It" : "They"} can be restored from Recently deleted for 30 days.`,
+        message: demo
+          ? `Only for you: other guests still see ${n === 1 ? "it" : "them"}. Restore ${n === 1 ? "it" : "them"} from Recently deleted, or wait for the demo to reset overnight.`
+          : `${n === 1 ? "It" : "They"} can be restored from Recently deleted for 30 days.`,
         confirmLabel: "Delete",
         danger: true,
       }))
@@ -760,7 +765,7 @@ export default function Gallery({
       ),
       onClick: () => void favoriteSelected(),
     },
-    ...(albumId
+    ...(albumId && !fixedAlbum
       ? [
           ...(selected.size === 1
             ? [
@@ -832,7 +837,8 @@ export default function Gallery({
       <EmptyArt kind="favorites" />
       <p className="mt-4 font-serif text-xl">No favorites yet.</p>
       <p className="mx-auto mt-2 max-w-xs text-sm text-fg-muted">
-        Open a photo and tap the heart to keep it here, for everyone.
+        Open a photo and tap the heart to keep it here
+        {demo ? "." : ", for everyone."}
       </p>
     </div>
   ) : filtered ? (
@@ -845,9 +851,13 @@ export default function Gallery({
       <EmptyArt kind="photos" />
       {demo ? (
         <>
-          <p className="mt-4 font-serif text-xl">The samples are away.</p>
+          <p className="mt-4 font-serif text-xl">You cleared them all.</p>
           <p className="mt-2 text-sm text-fg-muted">
-            Deleted photos come back within the hour.
+            They're in{" "}
+            <a href="/trash" className="font-medium text-accent">
+              Recently deleted
+            </a>
+            , and come back when the demo resets overnight.
           </p>
         </>
       ) : (
@@ -1118,7 +1128,8 @@ export default function Gallery({
             void toggleFavorite(photo.id, favorite)
           }
           canDelete={canDelete}
-          canRotate={(photo) => !demo && canDelete(photo)}
+          canRotate={canDelete}
+          demo={demo}
           onDelete={async (photo) => {
             const deleted = await deletePhotos([photo]);
             if (!deleted) return;

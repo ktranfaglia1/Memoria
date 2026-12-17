@@ -4,7 +4,7 @@
 
 A private photo library for a small household. Phones upload photos to a cloud inbox that is always online, and a sync agent on a home PC pulls the originals onto a local drive whenever the PC is on. Nobody needs to know whether the PC is awake.
 
-**[Try the demo →](https://demo.memoria.kyletranfaglia.top)** No account needed: a copy of the app filled with sample photos, where you can favorite, comment, make albums and delete photos. Everything resets every night.
+**[Try the demo →](https://demo.memoria.kyletranfaglia.top)** No account needed: a copy of the app filled with sample photos, where you can favorite, comment, make albums, rotate and delete photos. Everything resets every night.
 
 > **Status:** Phase 2 (household MVP) in progress: gallery, viewer, albums, admin page and the home-screen app are built; backups to the WD drive are next.
 
@@ -35,12 +35,12 @@ Open the site in Safari, sign in, then tap **Share → Add to Home Screen**. Mem
 
 ## Repository layout
 
-| Path              | What it is                                                        |
-| ----------------- | ----------------------------------------------------------------- |
-| `apps/web`        | Astro site + API, deployed to Cloudflare Workers                  |
-| `apps/agent`      | Node.js sync agent for the home Windows PC                        |
-| `packages/shared` | Types and Zod schemas shared by the web app, API and agent        |
-| `apps/web/migrations` | D1 database migrations (SQL), applied on every deploy         |
+| Path                  | What it is                                                 |
+| --------------------- | ---------------------------------------------------------- |
+| `apps/web`            | Astro site + API, deployed to Cloudflare Workers           |
+| `apps/agent`          | Node.js sync agent for the home Windows PC                 |
+| `packages/shared`     | Types and Zod schemas shared by the web app, API and agent |
+| `apps/web/migrations` | D1 database migrations (SQL), applied on every deploy      |
 
 ## Tech stack
 
@@ -60,12 +60,12 @@ pnpm dev                                                 # http://localhost:4321
 
 Local development runs in Cloudflare's own runtime (workerd), with local copies of D1 and R2 stored in `apps/web/.wrangler/`. `GET /api/health` confirms that both are reachable.
 
-| Command        | What it does                                          |
-| -------------- | ----------------------------------------------------- |
-| `pnpm dev`     | Run the web app locally                               |
-| `pnpm verify`  | Type check, lint, format check, tests, build. Run before every commit. |
-| `pnpm test`    | Unit tests (Vitest)                                   |
-| `pnpm format`  | Apply Prettier                                        |
+| Command       | What it does                                                           |
+| ------------- | ---------------------------------------------------------------------- |
+| `pnpm dev`    | Run the web app locally                                                |
+| `pnpm verify` | Type check, lint, format check, tests, build. Run before every commit. |
+| `pnpm test`   | Unit tests (Vitest)                                                    |
+| `pnpm format` | Apply Prettier                                                         |
 
 ## Deployment
 
@@ -104,7 +104,7 @@ The home PC agent has its own setup steps: [apps/agent/README.md](apps/agent/REA
 
 ### The public demo
 
-The demo is the same code deployed as a second Worker, `memoria-demo` (the `demo` environment in `wrangler.jsonc`), at `demo.memoria.kyletranfaglia.top`. It has its own D1 database and R2 bucket and none of the family site's other bindings: no home PC, no email. Nothing in it can reach the family library or the PC. Visitors enter as anonymous guests (Better Auth's anonymous plugin, loaded only there). The demo can't upload, rotate or run anything admin, but shows those parts as a tour: the Upload page lets a guest pick photos and makes their thumbnails on the device, then stops before anything is sent ("Stranger danger!"); the Admin page and the home-PC pill show made-up sample data, built from the clock alone (`apps/web/src/lib/server/demo-sample.ts`), with every button switched off. A guest's albums and comments are hidden from other guests. Deleted photos come back after an hour, and at 08:00 UTC everything visitors did is undone.
+The demo is the same code deployed as a second Worker, `memoria-demo` (the `demo` environment in `wrangler.jsonc`), at `demo.memoria.kyletranfaglia.top`. It has its own D1 database and R2 bucket and none of the family site's other bindings: no home PC, no email. Nothing in it can reach the family library or the PC. Visitors enter as anonymous guests (Better Auth's anonymous plugin, loaded only there). The demo can't upload or run anything admin, but shows those parts as a tour: the Upload page lets a guest pick photos and makes their thumbnails on the device, then stops before anything is sent ("Stranger danger!"); the Admin page and the home-PC pill show made-up sample data, built from the clock alone (`apps/web/src/lib/server/demo-sample.ts`), with every button switched off. Guests don't affect each other: a guest's albums, favorites, comments and deletions are theirs alone (`guest_marks`), and a photo they rotate is only turned in their browser (`apps/web/src/lib/client/guest-turns.ts`), never in what's saved. At 08:00 UTC everything visitors did is undone.
 
 Astro builds the Wrangler config, so pick the environment when building (`CLOUDFLARE_ENV=demo`), not with `--env`:
 
@@ -117,7 +117,7 @@ pnpm run deploy:demo
 pnpm demo:seed ~/path/to/sample-photos --remote
 ```
 
-`demo:seed` re-encodes every image, which drops its location, camera and other metadata except the date it was taken. It renames each one `photo-001.jpg` and so on, and makes an album from each subfolder. Then it replaces everything in the demo. To add photos one at a time, from a phone, use Admin → Demo on the family site: it redraws each photo in the browser (so its location and camera details never leave the phone), and shows how many photos the demo has, a way to remove photos, and **View as a guest**, which opens the demo with a link back. For that page the family Worker also has the demo's database and bucket (`DEMO_DB`, `DEMO_BUCKET`). This access is one-way and admin-only: only `apps/web/src/lib/server/demo-library.ts` uses them, only from admin pages and routes, and the demo still has no binding to anything of the family's. To try the demo locally, run `pnpm demo:seed <folder> --local`, then `CLOUDFLARE_ENV=demo pnpm dev`, with `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL=http://localhost:4321` in `apps/web/.dev.vars.demo`.
+`demo:seed` re-encodes every image, which drops its location, camera and other metadata except the date it was taken. It renames each one `photo-001.jpg` and so on, and makes an album from each subfolder. Then it replaces everything in the demo. To add photos one at a time, from a phone, use Admin → Demo on the family site: it redraws each photo in the browser (so its location and camera details never leave the phone), and shows how many photos the demo has, a way to remove photos, **Add sample activity** (the made-up family makes albums, favorites and comments from the photos there), and **View as a guest**, which opens the demo with a link back. For that page the family Worker also has the demo's database and bucket (`DEMO_DB`, `DEMO_BUCKET`). This access is one-way and admin-only: only `apps/web/src/lib/server/demo-library.ts` uses them, only from admin pages and routes, and the demo still has no binding to anything of the family's. To try the demo locally, run `pnpm demo:seed <folder> --local`, then `CLOUDFLARE_ENV=demo pnpm dev`, with `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL=http://localhost:4321` in `apps/web/.dev.vars.demo`.
 
 Then, in the GitHub repo settings, create an environment named `production` with two secrets:
 
