@@ -33,7 +33,7 @@ describe("healthCards", () => {
     expect(card({}, "pc").value).toBe("On");
     expect(card({}, "backup")).toMatchObject({
       value: "2d ago",
-      detail: "3 photos waiting",
+      detail: "3 items waiting",
     });
     expect(card({}, "verify").detail).toBe("20 photos matched");
     // Recovered and stalled uploads fixed themselves.

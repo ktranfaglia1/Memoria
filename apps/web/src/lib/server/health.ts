@@ -119,7 +119,7 @@ function backupCard(
   const base = { key: "backup", label: "Backup", href: "#backups" } as const;
   const waiting =
     awaitingBackup > 0
-      ? `${plural(awaitingBackup, "photo")} waiting`
+      ? `${plural(awaitingBackup, "item")} waiting`
       : "Nothing waiting";
   if (!lastBackup) {
     return { ...base, tone: "warn", value: "Never", detail: waiting };
