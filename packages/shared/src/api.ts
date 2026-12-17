@@ -451,8 +451,36 @@ export const AgentRunReport = z.object({
   failures: z
     .array(z.object({ photoId: PhotoId, message: z.string().max(500) }))
     .max(50),
+  /** When the PC's newest copy of the database was made (an older agent doesn't say). */
+  databaseCopyAt: z.int().positive().nullish(),
 });
 export type AgentRunReport = z.infer<typeof AgentRunReport>;
+
+// ── A copy of the database (API → home PC) ──────────────────────────────
+
+/** What the database is made of, as its own CREATE statements. */
+export const DatabaseSchema = z.object({
+  tables: z.array(
+    z.object({
+      name: z.string().min(1),
+      sql: z.string().min(1),
+      /** False for tables whose rows stay out of the copy (sign-in sessions). */
+      copied: z.boolean(),
+    }),
+  ),
+  /** Indexes and the like, made after the rows are in. */
+  others: z.array(z.string().min(1)),
+});
+export type DatabaseSchema = z.infer<typeof DatabaseSchema>;
+
+/** Some of a table's rows; `next` asks for the ones after them. */
+export const DatabasePage = z.object({
+  rows: z.array(
+    z.record(z.string(), z.union([z.string(), z.number(), z.null()])),
+  ),
+  next: z.int().nullable(),
+});
+export type DatabasePage = z.infer<typeof DatabasePage>;
 
 // ── Backups (home PC → API) ──────────────────────────────────────────────
 

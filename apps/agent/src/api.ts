@@ -4,6 +4,8 @@ import {
   MultipartPart,
   MultipartStart,
   AgentRemovalsResponse,
+  DatabasePage,
+  DatabaseSchema,
   BackupCandidatesResponse,
   BackupReportResponse,
   type BackupCandidate,
@@ -13,6 +15,7 @@ import {
   type QueuedImport,
   type QueuedPhoto,
 } from "@memoria/shared";
+import type { DatabaseApi } from "./database.ts";
 import type { ImportApi } from "./imports.ts";
 import type { RestoreApi } from "./restore.ts";
 
@@ -35,7 +38,7 @@ export interface BackupApi {
 }
 
 export class HttpAgentApi
-  implements AgentApi, BackupApi, RestoreApi, ImportApi
+  implements AgentApi, BackupApi, RestoreApi, ImportApi, DatabaseApi
 {
   readonly #baseUrl: string;
   readonly #token: string;
@@ -118,6 +121,17 @@ export class HttpAgentApi
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ photoIds }),
     });
+  }
+
+  async databaseSchema(): Promise<DatabaseSchema> {
+    const response = await this.#fetch("/api/agent/database");
+    return DatabaseSchema.parse(await response.json());
+  }
+
+  async databasePage(table: string, after: number): Promise<DatabasePage> {
+    const query = new URLSearchParams({ table, after: String(after) });
+    const response = await this.#fetch(`/api/agent/database?${query}`);
+    return DatabasePage.parse(await response.json());
   }
 
   /** wss://.../api/agent/live, for the live connection. */

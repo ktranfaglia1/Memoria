@@ -12,6 +12,8 @@ const DAY = 24 * 60 * 60 * 1000;
 export const PC_STALE_DAYS = 3;
 /** Photos waiting this long for a backup: time to plug in the WD drive. */
 export const BACKUP_DUE_DAYS = 14;
+/** The PC copies the database weekly: this long without one needs a look. */
+export const DATABASE_COPY_DUE_DAYS = 15;
 /** A test restore should be repeated about every three months. */
 export const VERIFY_DUE_DAYS = 90;
 
@@ -236,6 +238,10 @@ function problemsCard({
     detail: parts.join(" · "),
   };
 }
+
+/** The weekly copy of the database: fine, overdue, or never made. */
+export const databaseCopyTone = (at: number | null, now = Date.now()): Tone =>
+  at !== null && now - at <= DATABASE_COPY_DUE_DAYS * DAY ? "ok" : "warn";
 
 export type AgentState = "active" | "stale" | "revoked" | "never";
 

@@ -13,7 +13,6 @@ import {
   PhotoStatuses,
   SelectableList,
   cursorBefore,
-  isVideoType,
   type GalleryPhoto,
   type Selectable,
   derivativeUrl,
@@ -21,55 +20,23 @@ import {
 import { changeAlbumPhotos, updateAlbum } from "../lib/client/albums.ts";
 import { setFavorite, setFavorites } from "../lib/client/favorites.ts";
 import { useDragSelect, withRange } from "../lib/client/drag-select.ts";
-import { formatDuration } from "../lib/client/duration.ts";
 import {
   byDateDesc,
   mergeLatest,
   withStatus,
 } from "../lib/client/gallery-list.ts";
+import { byMonth, tileLayout, type TileLayout } from "../lib/client/months.ts";
 import { refreshPcStatus } from "../lib/client/pc-status.ts";
 import { changeTrash } from "../lib/client/trash.ts";
 import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
 import EmptyArt from "./Doodle.tsx";
-import Heart from "./Heart.tsx";
-import SelectBar, {
-  SelectMark,
-  selectedFrame,
-  selectedPhoto,
-  type SelectAction,
-} from "./SelectBar.tsx";
+import GalleryMonth from "./GalleryMonth.tsx";
+import SelectBar, { type SelectAction } from "./SelectBar.tsx";
 import { ToolIcon, toolClass } from "./Tool.tsx";
 import YearScrubber from "./YearScrubber.tsx";
 import { tileGrid } from "../lib/client/layout.ts";
 import Viewer from "./Viewer.tsx";
-
-const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long" });
-
-/** Photos grouped under month headings, in the order given (newest first). */
-function byMonth(photos: GalleryPhoto[]) {
-  const groups: {
-    key: string;
-    month: string;
-    year: number;
-    items: { photo: GalleryPhoto; index: number }[];
-  }[] = [];
-  photos.forEach((photo, index) => {
-    const date = new Date(photo.date);
-    const key = `${date.getFullYear()}-${date.getMonth()}`;
-    const group = groups.at(-1);
-    if (group?.key === key) group.items.push({ photo, index });
-    else {
-      groups.push({
-        key,
-        month: monthFormat.format(date),
-        year: date.getFullYear(),
-        items: [{ photo, index }],
-      });
-    }
-  });
-  return groups;
-}
 
 interface Props {
   /** Show only this album's photos, with album actions instead of "Add to album". */
@@ -166,6 +133,23 @@ export default function Gallery({
   const sentinelRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  /** The grid's shape, so months off the screen keep their exact height. */
+  const rulerRef = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<TileLayout | null>(null);
+  useLayoutEffect(() => {
+    const ruler = rulerRef.current;
+    if (!ruler) return;
+    const measure = () => {
+      const next = tileLayout(getComputedStyle(ruler).gridTemplateColumns);
+      setLayout((old) =>
+        old?.columns === next?.columns && old?.size === next?.size ? old : next,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(ruler);
+    return () => observer.disconnect();
+  }, []);
 
   /** Asks the server something with this gallery's filter; null if signed out. */
   const ask = useCallback(
@@ -445,13 +429,13 @@ export default function Gallery({
 
   /** A month's heading: all of that month, or none of it. */
   async function selectMonth(
-    items: { photo: GalleryPhoto }[],
+    items: GalleryPhoto[],
     on: boolean,
     complete: boolean,
   ) {
-    let ids = items.map(({ photo }) => photo.id);
+    let ids = items.map((photo) => photo.id);
     if (on && !complete) {
-      const day = new Date(items[0]!.photo.date);
+      const day = new Date(items[0]!.date);
       const start = new Date(day.getFullYear(), day.getMonth(), 1);
       const end = new Date(day.getFullYear(), day.getMonth() + 1, 1);
       const found = await gather({
@@ -881,7 +865,24 @@ export default function Gallery({
   // gutter of its own (kept while selecting, when it hides, so nothing shifts).
   const scrubber = years.length >= 2;
 
-  const groups = byMonth(photos);
+  const groups = useMemo(() => byMonth(photos), [photos]);
+
+  // The same two functions on every render, so a month is only drawn again
+  // when something in it changed. They call the newest versions.
+  const latest = useRef({ toggle, openViewer, selectMonth, selecting, order });
+  useLayoutEffect(() => {
+    latest.current = { toggle, openViewer, selectMonth, selecting, order };
+  });
+  const onTile = useCallback((id: string, event: ReactMouseEvent) => {
+    const now = latest.current;
+    if (now.selecting) now.toggle(id, event);
+    else now.openViewer(now.order.indexOf(id));
+  }, []);
+  const onMonth = useCallback(
+    (photos: GalleryPhoto[], on: boolean, complete: boolean) =>
+      void latest.current.selectMonth(photos, on, complete),
+    [],
+  );
   return (
     <div
       className={`${scrubber ? "sm:pr-16" : ""} ${selecting ? "pb-20" : ""}`}
@@ -953,120 +954,23 @@ export default function Gallery({
             Loading newer photos…
           </p>
         )}
-        {groups.map((group, g) => {
-          const on = group.items.every(({ photo }) => selected.has(photo.id));
-          return (
-            <section
-              key={group.key}
-              data-year={group.year}
-              className="mt-4 scroll-mt-0 first:mt-0"
-            >
-              <h2 className="sticky top-0 z-10 bg-canvas/90 px-1 pt-3 pb-2 backdrop-blur">
-                <span className="font-serif text-lg font-medium">
-                  {group.month}
-                </span>{" "}
-                <span className="text-sm text-fg-muted">{group.year}</span>
-                {selecting && (
-                  <button
-                    type="button"
-                    disabled={gathering}
-                    onClick={() =>
-                      void selectMonth(
-                        group.items,
-                        !on,
-                        (g < groups.length - 1 || done) &&
-                          (g > 0 || newerCursor === null),
-                      )
-                    }
-                    aria-label={`${on ? "Clear" : "Select"} ${group.month} ${group.year}`}
-                    className="hit-area ml-3 text-sm font-medium text-accent"
-                  >
-                    {on ? "Clear" : "Select month"}
-                  </button>
-                )}
-              </h2>
-              <ul className={tileGrid}>
-                {group.items.map(({ photo, index }) => (
-                  <li
-                    key={photo.id}
-                    data-tile={photo.id}
-                    className={`relative rounded-[4px] transition-colors select-none [-webkit-touch-callout:none] ${
-                      selecting ? "touch-pan-y" : ""
-                    } ${selecting && selected.has(photo.id) ? selectedFrame : ""}`}
-                  >
-                    <button
-                      type="button"
-                      onClick={(event) =>
-                        selecting ? toggle(photo.id, event) : openViewer(index)
-                      }
-                      className={`block aspect-square w-full overflow-hidden rounded-[3px] bg-line transition-transform duration-150 ${
-                        selecting && selected.has(photo.id) ? selectedPhoto : ""
-                      }`}
-                      aria-label={
-                        selecting
-                          ? `Select ${photo.originalName}`
-                          : `Open ${photo.originalName}`
-                      }
-                      aria-pressed={
-                        selecting ? selected.has(photo.id) : undefined
-                      }
-                    >
-                      {photo.hasThumb ? (
-                        <img
-                          src={derivativeUrl("thumb", photo.id, photo.rotation)}
-                          data-develop=""
-                          alt=""
-                          draggable={false}
-                          loading="lazy"
-                          decoding="async"
-                          className="size-full object-cover"
-                        />
-                      ) : (
-                        <span
-                          className="flex size-full items-center justify-center text-fg-muted/60"
-                          title={photo.originalName}
-                        >
-                          <PhotoGlyph />
-                        </span>
-                      )}
-                    </button>
-                    {isVideoType(photo.contentType) && (
-                      <span
-                        aria-label={
-                          photo.durationMs === null
-                            ? "Video"
-                            : `Video, ${formatDuration(photo.durationMs)}`
-                        }
-                        className="pointer-events-none absolute right-1.5 bottom-1 flex items-center gap-0.5 text-[0.6875rem] font-semibold text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]"
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          className="size-3"
-                          fill="currentColor"
-                          aria-hidden="true"
-                        >
-                          <path d="M8 5.5v13l11-6.5-11-6.5Z" />
-                        </svg>
-                        {photo.durationMs !== null &&
-                          formatDuration(photo.durationMs)}
-                      </span>
-                    )}
-                    {photo.favorite && !selecting && (
-                      <span
-                        role="img"
-                        aria-label="Favorite"
-                        className="pointer-events-none absolute bottom-1 left-1.5 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)]"
-                      >
-                        <Heart filled className="size-4" />
-                      </span>
-                    )}
-                    {selecting && <SelectMark on={selected.has(photo.id)} />}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+        {/* Empty, and never skipped: what the months' heights are read from. */}
+        <div ref={rulerRef} aria-hidden="true" className={tileGrid} />
+        {groups.map((group, g) => (
+          <GalleryMonth
+            key={group.key}
+            group={group}
+            complete={
+              (g < groups.length - 1 || done) && (g > 0 || newerCursor === null)
+            }
+            layout={layout}
+            selecting={selecting}
+            selected={selected}
+            gathering={gathering}
+            onTile={onTile}
+            onMonth={onMonth}
+          />
+        ))}
       </div>
       <div ref={sentinelRef} className="h-px" />
       {scrubber && !selecting && (
@@ -1167,25 +1071,6 @@ export default function Gallery({
         />
       )}
     </div>
-  );
-}
-
-function PhotoGlyph() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="size-7"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
-      <path d="M3.5 16l4.5-4.5 4 4 2.5-2.5 6 6" />
-      <circle cx="15.5" cy="9.5" r="1.5" />
-    </svg>
   );
 }
 

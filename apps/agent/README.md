@@ -15,6 +15,8 @@ The PC only makes outgoing connections; nothing on it is exposed to the internet
 <libraryDir>/
   Photos/2026/2026-11-27_<id>.heic        the original, byte for byte
   Photos/2026/2026-11-27_<id>.heic.json   sidecar: hash, original name, dates
+  Photos/Memoria database/memoria-2026-12-20-0412.sql.gz
+                                          weekly copy of the site's database
   Removed from Memoria/Photos/...         originals of photos deleted in Memoria
                                           (after 30 days in Recently deleted)
   .memoria-tmp/                           in-progress downloads (safe to ignore)
@@ -69,6 +71,25 @@ One-time setup:
 Then back up weekly (the site shows how many photos are waiting), and run **Test restore** now and then: it restores a few random photos to a temporary folder, checks their SHA-256, and has restic re-read 5% of the backup's data. Results show on the admin page.
 
 To restore everything after losing the library drive: `restic -r E:\MemoriaBackup restore latest --target D:\` (it asks for the password).
+
+## Copies of the database
+
+Albums, comments, favorites, people and each photo's details live only in the site's database (Cloudflare D1). Once a week, after a sync, the agent copies it into `Photos/Memoria database`, and **Back up now** makes a fresh copy first if the newest is over a day old, so the WD drive has them too. A copy is kept only if it loads into an empty database with every row. Old copies are never removed. Admin → Backups shows when the last one was made.
+
+A copy holds the family's email addresses and comments, so keep it private. Sign-in sessions and Google's tokens are left out: after a restore, everyone signs in again. The previews and thumbnails are in R2, not in the copy.
+
+To make one now: `pnpm --filter @memoria/agent db:copy`.
+
+### Restoring the database
+
+For a mistake in the last 7 days (30 on the paid plan), Cloudflare's own Time Travel is quicker: `pnpm exec wrangler d1 time-travel restore memoria --timestamp=...` in `apps/web`. Otherwise, from a copy:
+
+1. Check and unpack it: `pnpm --filter @memoria/agent db:copy --unpack "D:\Memoria\Photos\Memoria database\memoria-2026-12-20-0412.sql.gz"`. This writes the `.sql` beside it; delete that when you're done.
+2. In `apps/web`, make an empty database: `pnpm exec wrangler d1 create memoria-restored`.
+3. Load the copy: `pnpm exec wrangler d1 execute memoria-restored --remote --file "<the .sql file>"`.
+4. Put the new database's name and id in `wrangler.jsonc` (the `DB` binding) and deploy. Don't apply migrations first: the copy has the tables and remembers which migrations it had.
+
+Then look at Photos and Albums before deleting the old database.
 
 ## Importing a Google Photos or iCloud export
 
