@@ -12,6 +12,7 @@ import {
   readConfigFile,
   type AgentConfig,
 } from "./config.ts";
+import { copyDatabaseIfDue, newestCopyAt } from "./database.ts";
 import { readTakenAt } from "./exif.ts";
 import { importOnce } from "./imports.ts";
 import { acquireLock } from "./lock.ts";
@@ -33,8 +34,9 @@ export function agentConfig(): AgentConfig {
 
 /**
  * One sync pass: saves waiting photos, copies imported ones from the import
- * folder, moves removed originals aside, and reports the run. Returns the exit code (1 if anything failed). Only one
- * pass runs at a time, across processes.
+ * folder, moves removed originals aside, copies the database if a week has
+ * passed, and reports the run. Returns the exit code (1 if anything failed).
+ * Only one pass runs at a time, across processes.
  */
 export async function runSync(
   config: AgentConfig,
@@ -95,6 +97,7 @@ export async function runSync(
             message: f.message.slice(0, 500),
           })),
         };
+        await copyDatabaseIfDue(api, config.libraryDir, log);
         return result.failed > 0 ? 1 : 0;
       } catch (error) {
         const delay = RETRY_DELAYS_MS[attempt];
@@ -111,7 +114,11 @@ export async function runSync(
       }
     }
   } finally {
-    await sendReport(api, { ...report, finishedAt: Date.now() });
+    await sendReport(api, {
+      ...report,
+      finishedAt: Date.now(),
+      databaseCopyAt: await newestCopyAt(config.libraryDir).catch(() => null),
+    });
     await release();
   }
 }

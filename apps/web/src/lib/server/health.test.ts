@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   agentState,
+  databaseCopyTone,
   explainFailure,
   foldQuietRuns,
   healthCards,
@@ -108,6 +109,14 @@ describe("healthCards", () => {
     expect(
       card({ lastRun: { error: "boom", failed: 0 } }, "problems").tone,
     ).toBe("danger");
+  });
+});
+
+describe("databaseCopyTone", () => {
+  it("wants a copy about every week", () => {
+    expect(databaseCopyTone(now - 8 * DAY, now)).toBe("ok");
+    expect(databaseCopyTone(now - 16 * DAY, now)).toBe("warn");
+    expect(databaseCopyTone(null, now)).toBe("warn");
   });
 });
 

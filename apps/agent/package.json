@@ -8,6 +8,7 @@
     "live": "node src/live.ts",
     "backup": "node src/backup-cli.ts",
     "backup:verify": "node src/backup-cli.ts --verify",
+    "db:copy": "node src/database-cli.ts",
     "token:new": "node src/new-token.ts",
     "check": "tsc --noEmit"
   },

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { HttpAgentApi } from "./api.ts";
 import { prepareRepository, runBackup, runVerify } from "./backup.ts";
 import { DEFAULT_CONFIG_PATH, loadConfig, readConfigFile } from "./config.ts";
+import { DAY_MS, copyDatabaseIfDue } from "./database.ts";
 import { acquireLock } from "./lock.ts";
 import { Restic, spawnRunner } from "./restic.ts";
 
@@ -62,6 +63,8 @@ async function main(): Promise<number> {
     if (process.argv.includes("--verify")) {
       return (await runVerify(options)).error ? 1 : 0;
     }
+    // So the backup holds today's albums and comments as well as the photos.
+    await copyDatabaseIfDue(api, config.libraryDir, log, { maxAge: DAY_MS });
     return (await runBackup(options)).report.error ? 1 : 0;
   } finally {
     await release();

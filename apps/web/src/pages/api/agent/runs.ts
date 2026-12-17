@@ -2,9 +2,16 @@ import type { APIRoute } from "astro";
 import { AgentRunReport } from "@memoria/shared";
 import { lt } from "drizzle-orm";
 import { requireAgent } from "../../../lib/server/agent-auth.ts";
+import { DATABASE_COPY_KEY } from "../../../lib/server/database-copy.ts";
 import { db } from "../../../lib/server/db.ts";
 import { json, readJson } from "../../../lib/server/http.ts";
-import { agentRuns } from "../../../lib/server/schema.ts";
+import { agentRuns, appMeta } from "../../../lib/server/schema.ts";
+
+const rememberMeta = (key: string, value: number) =>
+  db
+    .insert(appMeta)
+    .values({ key, value: String(value) })
+    .onConflictDoUpdate({ target: appMeta.key, set: { value: String(value) } });
 
 const RUN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
@@ -28,6 +35,9 @@ export const POST: APIRoute = async ({ request }) => {
       receivedAt: now,
     }),
     db.delete(agentRuns).where(lt(agentRuns.receivedAt, now - RUN_TTL_MS)),
+    ...(body.databaseCopyAt
+      ? [rememberMeta(DATABASE_COPY_KEY, Math.min(body.databaseCopyAt, now))]
+      : []),
   ]);
   return json({ ok: true });
 };

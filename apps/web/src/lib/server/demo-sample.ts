@@ -86,6 +86,7 @@ export function sampleOverview(now: number): AdminOverview {
         receivedAt: now - 9 * DAY,
       },
     ],
+    databaseCopyAt: now - 4 * DAY,
     agents: [
       {
         id: token,

@@ -1,9 +1,11 @@
 import { inboxKey } from "@memoria/shared";
 import { and, count, desc, eq, gt, sql } from "drizzle-orm";
+import { DATABASE_COPY_KEY } from "./database-copy.ts";
 import type { Db } from "./db.ts";
 import {
   agentRuns,
   agentTokens,
+  appMeta,
   backups,
   allowedEmails,
   clientEvents,
@@ -36,6 +38,7 @@ export async function adminOverview(db: Db, now = Date.now()) {
     pending,
     people,
     backupRuns,
+    databaseCopy,
   ] = await Promise.all([
     db
       .select({
@@ -118,6 +121,11 @@ export async function adminOverview(db: Db, now = Date.now()) {
       .orderBy(allowedEmails.createdAt)
       .all(),
     db.select().from(backups).orderBy(desc(backups.finishedAt)).limit(8).all(),
+    db
+      .select({ at: appMeta.value })
+      .from(appMeta)
+      .where(eq(appMeta.key, DATABASE_COPY_KEY))
+      .get(),
   ]);
 
   return {
@@ -133,6 +141,7 @@ export async function adminOverview(db: Db, now = Date.now()) {
       awaitingBackup: storage?.awaitingBackup ?? 0,
     },
     backups: backupRuns,
+    databaseCopyAt: databaseCopy ? Number(databaseCopy.at) : null,
     agents,
     runs: runs.map((run) => ({
       ...run,
