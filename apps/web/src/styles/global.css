@@ -71,9 +71,9 @@ html {
   --color-canvas: #f6f1e8;
   --color-surface: #fffcf7;
   --color-fg: #2b241c;
-  --color-fg-muted: #75695b;
+  --color-fg-muted: #695d50;
   --color-line: #e6dccd;
-  --color-accent: #a24e2a;
+  --color-accent: #9e4b28;
   /* A pale wash of the accent, for selected and highlighted things. */
   --color-accent-soft: #f0e0d2;
   /* Text on an accent-coloured button. */

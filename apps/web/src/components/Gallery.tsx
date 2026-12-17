@@ -1053,6 +1053,7 @@ export default function Gallery({
                     )}
                     {photo.favorite && !selecting && (
                       <span
+                        role="img"
                         aria-label="Favorite"
                         className="pointer-events-none absolute bottom-1 left-1.5 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)]"
                       >

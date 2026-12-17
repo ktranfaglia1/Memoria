@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Gallery from "../components/Gallery.tsx";
+import DemoTour from "../components/DemoTour.tsx";
 import InstallHint from "../components/InstallHint.tsx";
 import Milestone from "../components/Milestone.tsx";
 import ReviewCard from "../components/ReviewCard.astro";
@@ -65,11 +66,14 @@ const summary = summaryLine(
   { favorites: filter.favorites, byName },
   new Date().getUTCFullYear(),
 );
+// The demo's suggestions, until they're dismissed (DemoTour).
+const showTour =
+  isDemo && Astro.cookies.get("demo-tour")?.value !== "dismissed";
 ---
 
 <BaseLayout current="gallery">
   <main class="shell pb-6">
-    <InstallHint client:idle />
+    {!isDemo && <InstallHint client:idle />}
     <div class="mt-7">
       <h1 data-shuffle class="font-serif text-3xl font-medium select-none">
         Photos
@@ -79,7 +83,14 @@ const summary = summaryLine(
         {summary}
       </p>
     </div>
-    {review && review.photos + review.videos > 0 && (
+    {showTour && (
+      <DemoTour
+        client:load
+        year={review && review.photos + review.videos > 0 ? review.year : null}
+      />
+    )}
+    {/* One at a time, so the photos start on the first screen. */}
+    {!showTour && review && review.photos + review.videos > 0 && (
       <ReviewCard review={review} />
     )}
     <Gallery

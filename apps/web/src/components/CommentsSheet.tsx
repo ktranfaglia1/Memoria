@@ -6,6 +6,7 @@ import {
   removeComment,
 } from "../lib/client/comments.ts";
 import { whenWritten } from "../lib/client/when.ts";
+import { HttpError } from "../lib/client/upload.ts";
 import { confirmDialog } from "../lib/client/dialogs.ts";
 
 interface Props {
@@ -62,8 +63,12 @@ export default function CommentsSheet({ photoId, onClose, onCount }: Props) {
       setComments(next);
       onCount(next.length);
       setDraft("");
-    } catch {
-      setSendError("Couldn't post that. Check your connection and try again.");
+    } catch (error) {
+      setSendError(
+        error instanceof HttpError
+          ? error.message
+          : "Couldn't post that. Check your connection and try again.",
+      );
     } finally {
       setSending(false);
     }

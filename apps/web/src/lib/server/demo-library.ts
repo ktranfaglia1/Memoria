@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { derivativeKey, inboxKey, newPhotoId } from "@memoria/shared";
 import { count, desc, eq, inArray, notLike, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { BATCH_GAP_MS } from "./batches.ts";
 import { sampleActivity } from "./demo-activity.ts";
 import { DEMO_FAMILY, demoFamilyEmail } from "./demo-family.ts";
 import { readJpeg } from "./jpeg.ts";
@@ -118,7 +119,17 @@ export async function addDemoPhoto(
   if (existing) return { error: "That photo is already in the demo." };
 
   const family = await demoFamily(db, now);
-  const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(photos).all();
+  const n = await db.$count(photos);
+  // Photos added in one sitting are one person's; the next is someone else's.
+  const last = await db
+    .select({ by: photos.uploadedBy, at: photos.uploadedAt })
+    .from(photos)
+    .orderBy(desc(photos.uploadedAt))
+    .limit(1)
+    .get();
+  const turn = family.indexOf(last?.by ?? "");
+  const sameSitting = turn >= 0 && now - (last?.at ?? 0) <= BATCH_GAP_MS;
+  const uploadedBy = family[(sameSitting ? turn : turn + 1) % family.length]!;
   const id = newPhotoId();
   const jpeg = { httpMetadata: { contentType: "image/jpeg" } };
   // The files first: a row never points at a missing file.
@@ -138,7 +149,7 @@ export async function addDemoPhoto(
     size: upload.original.length,
     contentType: "image/jpeg",
     originalName: `photo-${String(n + 1).padStart(3, "0")}.jpg`,
-    uploadedBy: family[n % family.length]!,
+    uploadedBy,
     // As the seed script stores them: backed up, original in the bucket.
     status: "on_drive",
     originalInCloud: true,
@@ -179,9 +190,16 @@ async function demoFamily(db: DemoLibrary["db"], now: number) {
   return added.map((u) => u.id);
 }
 
+/** D1 takes at most 100 bound values in a statement. */
+const inFifties = (ids: string[]) =>
+  Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) =>
+    ids.slice(i * 50, (i + 1) * 50),
+  );
+
 /**
  * Gives the demo its made-up family's albums, hearts and comments, from the
- * photos it has now, in place of any they had. What guests made stays.
+ * photos it has now, in place of any they had, and shares out who added which
+ * photos. What guests made stays.
  */
 export async function fillDemo(
   { db }: DemoLibrary,
@@ -200,6 +218,14 @@ export async function fillDemo(
     db.delete(albums).where(inArray(albums.createdBy, family)),
     db.delete(favorites).where(inArray(favorites.userId, family)),
     db.delete(comments).where(inArray(comments.userId, family)),
+    ...made.uploads.flatMap(({ by, at, ids }) =>
+      inFifties(ids).map((some) =>
+        db
+          .update(photos)
+          .set({ uploadedBy: by, uploadedAt: at })
+          .where(inArray(photos.id, some)),
+      ),
+    ),
     // A statement each: D1 takes at most 100 bound values in one.
     ...made.albums.flatMap((album) => [
       db.insert(albums).values({

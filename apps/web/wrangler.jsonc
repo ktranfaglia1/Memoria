@@ -140,6 +140,20 @@
           "bucket_name": "memoria-demo",
         },
       ],
+      // How many changes a visitor may make in a minute, and how often they
+      // may enter, by IP address (src/lib/server/demo-limits.ts).
+      "ratelimits": [
+        {
+          "name": "DEMO_CHANGE_LIMIT",
+          "namespace_id": "4801",
+          "simple": { "limit": 90, "period": 60 },
+        },
+        {
+          "name": "DEMO_ENTER_LIMIT",
+          "namespace_id": "4802",
+          "simple": { "limit": 20, "period": 60 },
+        },
+      ],
       // No HomePc object here.
       "migrations": [],
     },
