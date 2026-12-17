@@ -4,9 +4,13 @@
  *
  *   node scripts/icons.ts
  *
- * - favicon.svg: the rounded tile (browser tabs, the header, sign-in).
- * - icon.svg, icon-192.png, icon-512.png, apple-touch-icon.png: full-bleed
- *   squares; iOS and Android round the corners themselves.
+ * - favicon.svg: the rounded tile (browser tabs), flat so it stays crisp at
+ *   small sizes.
+ * - icon.svg, icon-192.png, icon-512.png, apple-touch-icon.png: the installed
+ *   app's icon, full-bleed squares; iOS and Android round the corners
+ *   themselves. Lit from above with raised petals, to sit among iOS's glass
+ *   icons: a web app gets one flat, opaque picture there, so the light is
+ *   drawn in.
  * - icon-maskable-512.png: the flower kept inside the circle Android may crop
  *   to (the middle 80%).
  * - mark.svg, mark-light.svg: the flower without its tile, beside the
@@ -87,23 +91,24 @@ function mark(color: string, id: string, onDark?: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${style}<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><g transform="${place(scale)}">${petals("#fff", "#000")}${aperture("#000", "#fff", "#000")}</g></mask><rect class="f" width="512" height="512" fill="${color}" mask="url(#${id})"/><g transform="${place(scale)}">${aperture("none", "none")}</g></svg>\n`;
 }
 
-const svg = (background: string, scale: number) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${background}${flower(scale)}</svg>\n`;
+/** The installed app's icon: a glowing tile, and petals that cast shadows. */
+function litIcon(scale: number): string {
+  const petal = 78;
+  const lit = [0, 1, 2, 3, 4]
+    .map((k) => {
+      const [x, y] = at(104, -90 + 72 * k);
+      return `<circle cx="${x}" cy="${y}" r="${petal}" fill="url(#petal)" filter="url(#raised)"/><circle cx="${x}" cy="${y}" r="${petal - 1.5}" fill="none" stroke="url(#rim)" stroke-width="3"/>`;
+    })
+    .join("");
+  const defs = `<defs><linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff9a5c"/><stop offset="1" stop-color="#d9481c"/></linearGradient><radialGradient id="glow" cx=".5" cy=".1" r=".8"><stop stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><linearGradient id="petal" gradientUnits="userSpaceOnUse" x1="256" y1="70" x2="256" y2="440"><stop stop-color="#fff"/><stop offset="1" stop-color="#ffe9d6"/></linearGradient><linearGradient id="rim" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="#fff" stop-opacity=".95"/><stop offset=".5" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient><linearGradient id="heart" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e8622c"/><stop offset="1" stop-color="#c23f14"/></linearGradient><filter id="raised" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="7" stdDeviation="9" flood-color="#8a2a08" flood-opacity=".38"/></filter></defs>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${defs}<rect width="512" height="512" fill="url(#tile)"/><rect width="512" height="512" fill="url(#glow)"/><g transform="${place(scale)}">${lit}<circle cx="256" cy="256" r="58" fill="url(#heart)" filter="url(#raised)"/>${aperture("none", "#fffaf3", "#ffd45e")}</g></svg>\n`;
+}
 
-// The petals reach 186 of the 256 half-width at scale 1: 1.1 leaves about 9%
-// padding; 1.06 keeps the maskable icon inside its 205 safe radius.
-const tile = svg(
-  `<rect width="512" height="512" rx="112" fill="${TERRACOTTA}"/>`,
-  1.1,
-);
-const square = svg(
-  `<rect width="512" height="512" fill="${TERRACOTTA}"/>`,
-  1.1,
-);
-const maskable = svg(
-  `<rect width="512" height="512" fill="${TERRACOTTA}"/>`,
-  1.06,
-);
+const tile = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="${TERRACOTTA}"/>${flower(1.1)}</svg>\n`;
+// The lit petals reach 182 of the 256 half-width at scale 1: 1.14 leaves about
+// 9% padding; 1.06 keeps the maskable icon inside its 205 safe radius.
+const square = litIcon(1.14);
+const maskable = litIcon(1.06);
 
 writeFileSync(resolve(PUBLIC, "favicon.svg"), tile);
 writeFileSync(resolve(PUBLIC, "icon.svg"), square);

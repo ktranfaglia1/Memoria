@@ -58,7 +58,7 @@ export default function InstallHint() {
   return (
     <aside className="mt-4 flex items-start gap-3 rounded-xl border border-line bg-surface p-3 text-sm">
       <img
-        src="/apple-touch-icon.png?v=2"
+        src="/apple-touch-icon.png?v=3"
         alt=""
         className="size-10 shrink-0 rounded-lg"
       />

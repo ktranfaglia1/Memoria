@@ -5,6 +5,7 @@ import {
   type DerivativeKind,
 } from "@memoria/shared";
 import exifr from "exifr";
+import { stripJpegMetadata } from "./jpeg.ts";
 import { HttpError, withRetry } from "./upload.ts";
 
 /**
@@ -88,7 +89,9 @@ export function makeDerivatives(
 /**
  * A photo for the public demo (Admin → Demo): the derivatives plus an
  * original no larger than `originalEdge` on its long side. All three are
- * new JPEGs, so they carry no EXIF (no location, camera or names).
+ * new JPEGs, so they carry none of the photo's EXIF (no location, camera or
+ * names), and the block Safari writes itself is removed: the server refuses
+ * any.
  */
 export function makeDemoImages(
   file: Blob,
@@ -106,9 +109,20 @@ export function makeDemoImages(
       "preview",
       0.88,
     );
-    return { ...(await drawBoth(source, w, h)), original };
+    const both = await drawBoth(source, w, h);
+    return {
+      ...both,
+      original: await withoutMetadata(original),
+      preview: await withoutMetadata(both.preview),
+      thumb: await withoutMetadata(both.thumb),
+    };
   });
 }
+
+const withoutMetadata = async (jpeg: Blob) =>
+  new Blob([stripJpegMetadata(new Uint8Array(await jpeg.arrayBuffer()))], {
+    type: "image/jpeg",
+  });
 
 /** Decodes the photo (one at a time) and hands it to `draw`. */
 function withDecoded<T>(

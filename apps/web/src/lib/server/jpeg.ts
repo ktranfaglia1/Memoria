@@ -1,7 +1,9 @@
 /**
  * Reads a JPEG's header segments: its size, and whether it carries metadata
  * that can say where or by whom it was taken (EXIF or XMP in APP1, IPTC in
- * APP13, a comment). A browser's canvas writes none of those.
+ * APP13, a comment). Any such segment counts, whatever it holds: Safari's
+ * canvas writes a harmless EXIF block, which the browser removes before
+ * sending (lib/client/jpeg.ts).
  */
 export interface JpegInfo {
   width: number;
