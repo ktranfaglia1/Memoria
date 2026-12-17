@@ -43,7 +43,10 @@ export const POST: APIRoute = async ({ params, request }) => {
       .set({
         status: "on_drive",
         drivePath: body.drivePath,
-        takenAt: body.takenAt,
+        // A date corrected in Memoria meanwhile stays.
+        ...(photo.dateFixed
+          ? { fileTakenAt: body.takenAt }
+          : { takenAt: body.takenAt }),
         archivedAt: Date.now(),
         importPath: null,
       })

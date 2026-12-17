@@ -3,6 +3,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import Gallery from "../components/Gallery.tsx";
 import DemoTour from "../components/DemoTour.tsx";
 import InstallHint from "../components/InstallHint.tsx";
+import NewComments from "../components/NewComments.tsx";
 import Milestone from "../components/Milestone.tsx";
 import ReviewCard from "../components/ReviewCard.astro";
 import { newYorkNow } from "../lib/client/season.ts";
@@ -17,31 +18,44 @@ import { roleOf } from "../lib/server/admin.ts";
 import { db } from "../lib/server/db.ts";
 import {
   galleryPhoto,
+  hasVideos,
   libraryOverview,
   onThisDay,
   parseUserId,
   uploaders,
 } from "../lib/server/gallery.ts";
 import { MILESTONE_FRESH_MS, crossedSince } from "../lib/server/milestones.ts";
+import { newComments } from "../lib/server/new-comments.ts";
+import { MAX_SEARCH, parseSearch } from "../lib/server/search.ts";
 import { summaryLine } from "../lib/server/summary.ts";
 
 const user = Astro.locals.user!;
 const filter = {
   favorites: Astro.url.searchParams.get("show") === "favorites",
   by: parseUserId(Astro.url.searchParams.get("by")) ?? undefined,
+  videos: Astro.url.searchParams.get("show") === "videos",
+  search: parseSearch(Astro.url.searchParams.get("q")),
 };
 // A link straight to one photo (?photo=<id>) opens it in the viewer.
 const linked = PhotoId.safeParse(Astro.url.searchParams.get("photo"));
-const shown = { favorites: filter.favorites, uploadedBy: filter.by };
-const filtered = filter.favorites || filter.by !== undefined;
+const shown = {
+  favorites: filter.favorites,
+  uploadedBy: filter.by,
+  videos: filter.videos,
+  search: filter.search,
+};
+const filtered = Object.values(filter).some(Boolean);
 const now = Date.now();
-const [overview, memories, people, role, openPhoto] = await Promise.all([
-  libraryOverview(db, user.id, shown, now - MILESTONE_FRESH_MS),
-  onThisDay(db, user.id),
-  uploaders(db, user.id),
-  roleOf(db, user.email),
-  linked.success ? galleryPhoto(db, user.id, linked.data) : null,
-]);
+const [overview, memories, people, role, openPhoto, videos, unread] =
+  await Promise.all([
+    libraryOverview(db, user.id, shown, now - MILESTONE_FRESH_MS),
+    onThisDay(db, user.id),
+    uploaders(db, user.id),
+    roleOf(db, user.email),
+    linked.success ? galleryPhoto(db, user.id, linked.data) : null,
+    hasVideos(db, user.id),
+    filtered ? [] : newComments(db, user.id),
+  ]);
 const { span, years } = overview;
 // Celebrated on the whole library only: a filtered view's count isn't it.
 const milestone = filtered ? null : crossedSince(span.count, overview.before);
@@ -63,7 +77,7 @@ const review =
 
 const summary = summaryLine(
   span,
-  { favorites: filter.favorites, byName },
+  { favorites: filter.favorites, byName, search: filter.search },
   new Date().getUTCFullYear(),
 );
 // The demo's suggestions, until they're dismissed (DemoTour).
@@ -74,15 +88,30 @@ const showTour =
 <BaseLayout current="gallery">
   <main class="shell pb-6">
     {!isDemo && <InstallHint client:idle />}
-    <div class="mt-7">
+    <div class="mt-7 flex items-center justify-between gap-4">
       <h1 data-shuffle class="font-serif text-3xl font-medium select-none">
         Photos
       </h1>
-      {/* Gallery keeps this up to date as photos come and go. */}
-      <p data-summary class="text-fg-muted mt-1 text-sm empty:hidden">
-        {summary}
-      </p>
+      <form action="/" role="search" class="w-40 shrink-0 sm:w-64">
+        <input
+          type="search"
+          name="q"
+          value={filter.search}
+          maxlength={MAX_SEARCH}
+          placeholder="Search"
+          aria-label="Search by date, file name, person, album or comment"
+          title="By date, file name, person, album or comment"
+          enterkeyhint="search"
+          autocomplete="off"
+          class="border-line bg-surface w-full rounded-full border px-4 py-1.5 text-base sm:text-sm"
+        />
+      </form>
     </div>
+    {/* Gallery keeps this up to date as photos come and go. */}
+    <p data-summary class="text-fg-muted mt-1 text-sm empty:hidden">
+      {summary}
+    </p>
+    {unread.length > 0 && <NewComments client:load initial={unread} />}
     {showTour && (
       <DemoTour
         client:load
@@ -101,7 +130,9 @@ const showTour =
       years={years}
       isAdmin={role === "admin"}
       demo={isDemo}
+      hasVideos={videos}
       openPhoto={openPhoto ?? undefined}
+      openComments={Astro.url.searchParams.get("comments") === "1"}
     />
     {milestone && (
       <>

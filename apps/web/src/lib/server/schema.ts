@@ -27,6 +27,8 @@ export const users = sqliteTable("users", {
     .default(false),
   /** Light or dark, from the account menu; null follows the device. */
   theme: text("theme", { enum: ["light", "dark"] }),
+  /** When they last marked all comments as read (see new-comments.ts). */
+  commentsSeenAt: integer("comments_seen_at"),
 });
 
 export const sessions = sqliteTable(
@@ -131,6 +133,11 @@ export const photos = sqliteTable(
     importPath: text("import_path"),
     /** Turned clockwise in Memoria: 0, 90, 180 or 270 (thumbnail and preview stored turned). */
     rotation: integer("rotation").notNull().default(0),
+    /** taken_at was corrected in Memoria; file_taken_at is what the file said. */
+    dateFixed: integer("date_fixed", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    fileTakenAt: integer("file_taken_at"),
   },
   (t) => [
     index("photos_status_idx").on(t.status, t.uploadedAt),
@@ -285,7 +292,28 @@ export const comments = sqliteTable(
     body: text("body").notNull(),
     createdAt: integer("created_at").notNull(),
   },
-  (t) => [index("comments_photo_idx").on(t.photoId, t.createdAt)],
+  (t) => [
+    index("comments_photo_idx").on(t.photoId, t.createdAt),
+    index("comments_created_idx").on(t.createdAt),
+  ],
+);
+
+/** When someone last opened a photo's comments (see new-comments.ts). */
+export const commentReads = sqliteTable(
+  "comment_reads",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    photoId: text("photo_id")
+      .notNull()
+      .references(() => photos.id, { onDelete: "cascade" }),
+    readAt: integer("read_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.photoId] }),
+    index("comment_reads_photo_idx").on(t.photoId),
+  ],
 );
 
 /**

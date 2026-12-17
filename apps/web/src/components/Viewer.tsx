@@ -20,7 +20,7 @@ import { guestQuarters, turnForGuest } from "../lib/client/guest-turns.ts";
 import {
   originalFile,
   savesWithShareSheet,
-  shareFile,
+  shareFiles,
 } from "../lib/client/save-photo.ts";
 import { restoreOriginal } from "../lib/client/restore.ts";
 import { showToast } from "../lib/client/dialogs.ts";
@@ -44,6 +44,10 @@ interface Props {
   onCommentCount: (photo: GalleryPhoto, count: number) => void;
   canDelete: (photo: GalleryPhoto) => boolean;
   canRotate: (photo: GalleryPhoto) => boolean;
+  /** Opens the box that corrects its date; null if this person can't. */
+  onFixDate: ((photo: GalleryPhoto) => void) | null;
+  /** Open with its comments showing (from a new comment on Photos). */
+  withComments?: boolean;
   onDelete: (photo: GalleryPhoto) => void;
   /** The original came back from the home PC and is in the cloud again. */
   onRestored: (photo: GalleryPhoto) => void;
@@ -99,6 +103,8 @@ export default function Viewer({
   onCommentCount,
   canDelete,
   canRotate,
+  onFixDate,
+  withComments = false,
   onDelete,
   onRestored,
   onRotated,
@@ -138,7 +144,7 @@ export default function Viewer({
     const [a, b] = [...pointers.current.values()];
     return [a!, b!];
   }
-  const [commenting, setCommenting] = useState(false);
+  const [commenting, setCommenting] = useState(withComments);
   const [videoFailed, setVideoFailed] = useState(false);
   // Turned here: the same image stays, turned on screen by this many quarters
   // from how it was loaded, while (and after) the new one is saved.
@@ -194,9 +200,8 @@ export default function Viewer({
   const next = () => index < photos.length - 1 && onIndex(index + 1);
 
   useEffect(() => {
-    // Already there: opened from a /?photo= link, the server-rendered image
-    // can finish loading before onLoad is attached, which would leave it
-    // hidden behind the blurred thumbnail.
+    // Already there: a cached image can finish loading before onLoad is
+    // attached, which would leave it hidden behind the blurred thumbnail.
     const img = image.current;
     setLoaded(Boolean(img?.complete && img.naturalWidth > 0));
     setZoom(NO_ZOOM);
@@ -302,7 +307,7 @@ export default function Viewer({
         file = await originalFile(photo, controller.signal);
         if (controller.signal.aborted) return;
       }
-      const result = file ? await shareFile(file) : "failed";
+      const result = file ? await shareFiles([file]) : "failed";
       if (controller.signal.aborted) return;
       setSaving(result === "again" ? file : null);
       if (result === "failed") window.location.href = plain;
@@ -437,6 +442,8 @@ export default function Viewer({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Tab") return keepTabInside(event);
+      // A box over the photo has the keys.
+      if (document.querySelector("dialog[open]")) return;
       // With comments open, keys belong to the comment box; Esc closes it.
       if (commenting) {
         if (event.key === "Escape") closeComments();
@@ -698,7 +705,30 @@ export default function Viewer({
             onPointerUp={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
-              <p className="font-serif text-lg font-medium">{day}</p>
+              {onFixDate && canRotate(photo) ? (
+                <button
+                  type="button"
+                  onClick={() => onFixDate(photo)}
+                  title="Fix the date"
+                  aria-label={`${day}. Fix the date`}
+                  className="-my-1 flex items-center gap-2 py-1 text-left font-serif text-lg font-medium"
+                >
+                  {day}
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-4 shrink-0 text-white/70"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4.5 19.5l1-4L16 5a1.8 1.8 0 0 1 2.5 0l.5.5A1.8 1.8 0 0 1 19 8L8.5 18.5Z" />
+                  </svg>
+                </button>
+              ) : (
+                <p className="font-serif text-lg font-medium">{day}</p>
+              )}
               <div className="flex shrink-0 items-center gap-3">
                 <button
                   type="button"

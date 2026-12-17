@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { COMMENT_MAX_LENGTH, type PhotoComment } from "@memoria/shared";
 import {
+  COMMENTS_READ,
   fetchComments,
   postComment,
+  readHere,
   removeComment,
 } from "../lib/client/comments.ts";
 import { whenWritten } from "../lib/client/when.ts";
@@ -38,6 +40,8 @@ export default function CommentsSheet({ photoId, onClose, onCount }: Props) {
         if (cancelled) return;
         setComments(list);
         onCount(list.length);
+        readHere.add(photoId);
+        window.dispatchEvent(new Event(COMMENTS_READ));
       })
       .catch(() => !cancelled && setLoadError(true));
     return () => {

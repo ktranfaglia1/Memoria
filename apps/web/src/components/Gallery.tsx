@@ -23,13 +23,22 @@ import { useDragSelect, withRange } from "../lib/client/drag-select.ts";
 import {
   byDateDesc,
   mergeLatest,
+  replaced,
   withStatus,
 } from "../lib/client/gallery-list.ts";
 import { byMonth, tileLayout, type TileLayout } from "../lib/client/months.ts";
 import { refreshPcStatus } from "../lib/client/pc-status.ts";
 import { changeTrash } from "../lib/client/trash.ts";
 import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
+import {
+  changeDates,
+  freshPhotos,
+  type DateChange,
+} from "../lib/client/dates.ts";
+import { MAX_DOWNLOAD } from "../lib/client/save-many.ts";
 import AlbumPicker from "./AlbumPicker.tsx";
+import DateDialog from "./DateDialog.tsx";
+import DownloadDialog from "./DownloadDialog.tsx";
 import EmptyArt from "./Doodle.tsx";
 import GalleryMonth from "./GalleryMonth.tsx";
 import SelectBar, { type SelectAction } from "./SelectBar.tsx";
@@ -38,17 +47,27 @@ import YearScrubber from "./YearScrubber.tsx";
 import { tileGrid } from "../lib/client/layout.ts";
 import Viewer from "./Viewer.tsx";
 
+/** What the gallery is narrowed to, besides an album. */
+interface Filter {
+  favorites?: boolean;
+  by?: string;
+  videos?: boolean;
+  search?: string;
+}
+
 interface Props {
   /** Show only this album's photos, with album actions instead of "Add to album". */
   albumId?: string;
   /** Photos from around this date in earlier years, shown above the grid. */
   memories?: GalleryPhoto[];
   /** The main library's filter, from the page URL (`?show=favorites`, `?by=`). */
-  filter?: { favorites?: boolean; by?: string };
+  filter?: Filter;
   /** On the Favorites album's own page: no filter chips. */
   asAlbum?: boolean;
   /** People who have uploaded photos, for the "Added by" chips. */
   people?: { id: string; name: string }[];
+  /** There are videos, so the Videos chip is worth showing. */
+  hasVideos?: boolean;
   /** Years that have photos (newest first), for the year scrubber. */
   years?: number[];
   /** Admins may delete anyone's photos; others only their own. */
@@ -62,6 +81,8 @@ interface Props {
   fixedAlbum?: boolean;
   /** A photo linked to directly (?photo=<id>), opened on arrival. */
   openPhoto?: GalleryPhoto;
+  /** ...with its comments showing (&comments=1). */
+  openComments?: boolean;
 }
 
 /** Away this long, and the page looks for what changed meanwhile. */
@@ -83,6 +104,8 @@ export default function Gallery({
   demo = false,
   fixedAlbum = false,
   openPhoto,
+  openComments = false,
+  hasVideos = false,
 }: Props) {
   const [years, setYears] = useState(initialYears);
   const [memories, setMemories] = useState(initialMemories);
@@ -94,7 +117,9 @@ export default function Gallery({
     setMemories(update);
     setLinked(update);
   };
-  const filtered = Boolean(filter.favorites || filter.by);
+  const filtered = Boolean(
+    filter.favorites || filter.by || filter.videos || filter.search,
+  );
   const [selecting, setSelecting] = useState(false);
   // The album header's Select button.
   useEffect(() => {
@@ -112,6 +137,9 @@ export default function Gallery({
   /** For leaving the viewer with the Back button. */
   const dropUnheartedRef = useRef<() => void>(() => {});
   const [picking, setPicking] = useState(false);
+  /** Photos whose date is being corrected, and ones being downloaded. */
+  const [dating, setDating] = useState<Selectable[] | null>(null);
+  const [downloading, setDownloading] = useState<Selectable[] | null>(null);
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -120,7 +148,13 @@ export default function Gallery({
   const [open, setOpen] = useState<{
     list: "all" | "memories" | "linked";
     index: number;
-  } | null>(openPhoto ? { list: "linked", index: 0 } : null);
+  } | null>(null);
+  // A linked photo opens here rather than on the server, which doesn't know
+  // the viewer's time zone for its date.
+  useEffect(() => {
+    if (openPhoto) setOpen({ list: "linked", index: 0 });
+    // Only on arrival.
+  }, []);
   /** After jumping to a year: the newest photo shown, while newer ones exist. */
   const [newerCursor, setNewerCursor] = useState<string | null>(null);
   const [currentYear, setCurrentYear] = useState<number | null>(null);
@@ -158,6 +192,8 @@ export default function Gallery({
       if (albumId) query.set("album", albumId);
       if (filter.favorites) query.set("favorites", "1");
       if (filter.by) query.set("by", filter.by);
+      if (filter.videos) query.set("videos", "1");
+      if (filter.search) query.set("q", filter.search);
       const response = await fetch(`/api/photos${path}?${query}`);
       if (response.status === 401) {
         window.location.href = "/sign-in";
@@ -166,7 +202,7 @@ export default function Gallery({
       if (!response.ok) throw new Error(response.statusText);
       return (await response.json()) as unknown;
     },
-    [albumId, filter.favorites, filter.by],
+    [albumId, filter.favorites, filter.by, filter.videos, filter.search],
   );
 
   /** One page of photos; null if signed out. */
@@ -203,7 +239,11 @@ export default function Gallery({
     try {
       const page = await fetchPage(cursor ? { cursor } : {});
       if (!page || generation !== generationRef.current) return;
-      setPhotos((all) => [...all, ...page.photos]);
+      // One whose date was just corrected may be here already.
+      setPhotos((all) => {
+        const here = new Set(all.map((p) => p.id));
+        return [...all, ...page.photos.filter((p) => !here.has(p.id))];
+      });
       setCursor(page.nextCursor);
       setDone(page.nextCursor === null);
     } catch {
@@ -223,7 +263,10 @@ export default function Gallery({
       const page = await fetchPage({ newer: newerCursor });
       if (!page || generation !== generationRef.current) return;
       heightBeforePrependRef.current = document.documentElement.scrollHeight;
-      setPhotos((all) => [...page.photos, ...all]);
+      setPhotos((all) => {
+        const here = new Set(all.map((p) => p.id));
+        return [...page.photos.filter((p) => !here.has(p.id)), ...all];
+      });
       setNewerCursor(page.nextCursor);
     } catch {
       // Scrolling up again retries.
@@ -364,6 +407,7 @@ export default function Gallery({
     const url = new URL(window.location.href);
     if (url.searchParams.has("photo")) {
       url.searchParams.delete("photo");
+      url.searchParams.delete("comments");
       history.replaceState(history.state, "", url);
     }
   }
@@ -461,7 +505,7 @@ export default function Gallery({
     selectAllRef.current = selectAll;
   });
   useEffect(() => {
-    if (!selecting || picking) return;
+    if (!selecting || picking || dating || downloading) return;
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
       if (event.key === "Escape") stopSelecting();
@@ -472,7 +516,7 @@ export default function Gallery({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selecting, picking, allSelected, stopSelecting]);
+  }, [selecting, picking, dating, downloading, allSelected, stopSelecting]);
 
   const flash = (
     message: string,
@@ -575,6 +619,62 @@ export default function Gallery({
     } catch {
       fail("Couldn't remove the photos. Try again.");
     }
+  }
+
+  /** Saves a corrected date, and puts the photos where they now belong. */
+  async function saveDates(change: DateChange): Promise<boolean> {
+    const ids = dating!.map((p) => p.id);
+    let changed: number;
+    let fresh: GalleryPhoto[];
+    // Only some of them are on the page: simplest to start it afresh.
+    const reload = ids.some((id) => !onPage.has(id) && id !== viewedId);
+    try {
+      changed = await changeDates(ids, change);
+      fresh = reload ? [] : await freshPhotos(ids);
+    } catch {
+      return false;
+    }
+    if (reload) {
+      window.location.reload();
+      return true;
+    }
+    const byId = new Map(fresh.map((p) => [p.id, p]));
+    const next = replaced(photos, byId, done ? null : cursor, newerCursor);
+    setPhotos(next);
+    updateOthers((list) => list.map((p) => byId.get(p.id) ?? p));
+    if (open?.list === "all" && viewedId) {
+      const index = next.findIndex((p) => p.id === viewedId);
+      // Gone to a part that isn't loaded: it stays open, by itself.
+      const alone = byId.get(viewedId);
+      if (index < 0 && alone) setLinked([alone]);
+      setOpen(
+        index >= 0 ? { list: "all", index } : { list: "linked", index: 0 },
+      );
+    }
+    setDating(null);
+    stopSelecting();
+    void refreshCounts();
+    flash(
+      changed === 1
+        ? "Date fixed."
+        : changed === 0
+          ? "Nothing to change."
+          : `${changed.toLocaleString("en-US")} dates fixed.`,
+    );
+    return true;
+  }
+
+  function fixDates() {
+    const theirs = selectedPhotos.filter(canDelete);
+    if (theirs.length === 0) {
+      flash("Only the person who added these, or an admin, can change dates.");
+    } else setDating(theirs);
+  }
+
+  function downloadSelected() {
+    if (selectedPhotos.length > MAX_DOWNLOAD) {
+      flash(`Choose up to ${MAX_DOWNLOAD} photos to download at a time.`);
+    } else setDownloading(selectedPhotos);
   }
 
   const onPage = useMemo(
@@ -791,6 +891,31 @@ export default function Gallery({
             onClick: () => setPicking(true),
           },
         ]),
+    // An album's bar is full enough on a phone: dates are fixed in Photos. A
+    // demo guest's change would reach the other guests.
+    ...(albumId || demo
+      ? []
+      : [
+          {
+            label: "Fix date",
+            short: "Date",
+            icon: (
+              <>
+                <rect x="4.5" y="6" width="15" height="13.5" rx="2" />
+                <path d="M4.5 10.5h15M8.5 4v3.5M15.5 4v3.5" />
+              </>
+            ),
+            onClick: fixDates,
+          },
+        ]),
+    {
+      label: "Download",
+      short: "Save",
+      icon: (
+        <path d="M12 4.5v10M7.5 10 12 14.5l4.5-4.5M5 17.5v1a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-1" />
+      ),
+      onClick: downloadSelected,
+    },
     {
       label: "Delete",
       icon: (
@@ -828,7 +953,17 @@ export default function Gallery({
   ) : filtered ? (
     <div className="mt-12 text-center">
       <EmptyArt kind="filtered" />
-      <p className="mt-4 font-serif text-xl">No photos here.</p>
+      <p className="mt-4 font-serif text-xl">
+        {filter.search
+          ? `Nothing found for “${filter.search}”.`
+          : "No photos here."}
+      </p>
+      {filter.search && (
+        <p className="mx-auto mt-2 max-w-sm text-sm text-fg-muted">
+          Search looks at dates (“december 2024”), file names, people, albums
+          and comments, not at what's in the picture.
+        </p>
+      )}
     </div>
   ) : (
     <div className="mt-12 text-center">
@@ -903,7 +1038,11 @@ export default function Gallery({
           !asAlbum &&
           !selecting &&
           (photos.length > 0 || filtered) && (
-            <FilterChips filter={filter} people={people} />
+            <FilterChips
+              filter={filter}
+              people={people}
+              hasVideos={hasVideos}
+            />
           )}
         {selecting ? (
           <p className="mr-auto text-fg-muted">
@@ -920,6 +1059,7 @@ export default function Gallery({
             <>
               <a
                 href={slideshowHref(albumId, filter, asAlbum)}
+                hidden={Boolean(filter.videos || filter.search)}
                 className={toolClass}
                 title="Slideshow"
               >
@@ -1007,6 +1147,27 @@ export default function Gallery({
         />
       )}
 
+      {dating && (
+        <DateDialog
+          photos={dating}
+          fixed={dating.some(
+            (p) => ("dateFixed" in p ? p.dateFixed : false) === true,
+          )}
+          onSave={saveDates}
+          onClose={() => setDating(null)}
+        />
+      )}
+
+      {downloading && (
+        <DownloadDialog
+          photos={downloading}
+          onClose={(saved) => {
+            setDownloading(null);
+            if (saved) stopSelecting();
+          }}
+        />
+      )}
+
       {picking && (
         <AlbumPicker
           photoIds={[...selected]}
@@ -1034,6 +1195,8 @@ export default function Gallery({
           }
           canDelete={canDelete}
           canRotate={canDelete}
+          onFixDate={demo ? null : (photo) => setDating([photo])}
+          withComments={openComments && open.list === "linked"}
           demo={demo}
           onDelete={async (photo) => {
             const deleted = await deletePhotos([photo]);
@@ -1149,7 +1312,7 @@ function Memories({
 /** The slideshow of what the gallery shows: an album, or the library's filter. */
 function slideshowHref(
   albumId: string | undefined,
-  filter: { favorites?: boolean; by?: string },
+  filter: Filter,
   asAlbum: boolean,
 ): string {
   if (albumId) return `/slideshow?album=${albumId}`;
@@ -1159,22 +1322,33 @@ function slideshowHref(
   return "/slideshow";
 }
 
-/** All · Favorites · one chip per person who has added photos. */
+/** All · Favorites · Videos · one chip per person who has added photos. */
 function FilterChips({
   filter,
   people,
+  hasVideos,
 }: {
-  filter: { favorites?: boolean; by?: string };
+  filter: Filter;
   people: { id: string; name: string }[];
+  hasVideos: boolean;
 }) {
   const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
   const chips = [
-    { href: "/", label: "All", active: !filter.favorites && !filter.by },
+    { href: "/", label: "All", active: !Object.values(filter).some(Boolean) },
     {
       href: "/?show=favorites",
       label: "Favorites",
       active: Boolean(filter.favorites),
     },
+    ...(hasVideos
+      ? [
+          {
+            href: "/?show=videos",
+            label: "Videos",
+            active: Boolean(filter.videos),
+          },
+        ]
+      : []),
     // Only worth offering once more than one person adds photos.
     ...(people.length > 1
       ? people.map((person) => ({

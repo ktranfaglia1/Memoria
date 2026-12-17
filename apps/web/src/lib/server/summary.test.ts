@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { summaryLine } from "./summary.ts";
 
 describe("summaryLine", () => {
+  it("says what was searched for", () => {
+    expect(
+      summaryLine(
+        { count: 3, videos: 1, since: 2026 },
+        { search: "beach" },
+        2026,
+      ),
+    ).toBe("2 photos and 1 video matching “beach”");
+  });
+
   const year = 2026;
   it("describes the whole library", () => {
     expect(summaryLine({ count: 61, videos: 2, since: 2017 }, {}, year)).toBe(

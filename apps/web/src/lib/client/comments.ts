@@ -25,6 +25,21 @@ export async function postComment(
   return PhotoComment.parse(await response.json());
 }
 
+/** Photos whose comments have been on screen since this page loaded. */
+export const readHere = new Set<string>();
+/** Sent on the window when that list grows. */
+export const COMMENTS_READ = "memoria:comments-read";
+
+/** "Mark all as read", up to the newest comment shown. */
+export async function markAllSeen(upTo: number): Promise<void> {
+  const response = await fetch("/api/comments/seen", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ upTo }),
+  });
+  if (!response.ok) throw new Error(`seen: ${response.status}`);
+}
+
 export async function removeComment(id: string): Promise<void> {
   const response = await fetch(`/api/comments/${id}`, { method: "DELETE" });
   if (!response.ok) throw new Error(`delete comment: ${response.status}`);
