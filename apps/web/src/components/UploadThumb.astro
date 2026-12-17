@@ -1,0 +1,23 @@
+---
+// A small square of an uploaded photo, for the upload lists.
+import { derivativeUrl } from "@memoria/shared";
+
+interface Props {
+  photo: { id: string; hasThumb: boolean; rotation: number };
+}
+const { photo } = Astro.props;
+---
+
+{photo.hasThumb ? (
+  <img
+    src={derivativeUrl("thumb", photo.id, photo.rotation)}
+    alt=""
+    width="44"
+    height="44"
+    loading="lazy"
+    decoding="async"
+    class="size-11 shrink-0 rounded-md object-cover"
+  />
+) : (
+  <span class="block size-11 shrink-0 rounded-md bg-accent-soft"></span>
+)}

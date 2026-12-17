@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, whenWritten } from "./when.ts";
+import { ago, sessionTime, whenWritten } from "./when.ts";
 
 describe("whenWritten", () => {
   const now = new Date(2026, 11, 5, 15, 0).getTime();
@@ -40,5 +40,20 @@ describe("ago", () => {
   it("gives a date after a week, with the year when it differs", () => {
     expect(ago(Date.UTC(2026, 10, 27, 17), now)).toBe("Nov 27");
     expect(ago(Date.UTC(2025, 10, 27, 17), now)).toBe("Nov 27, 2025");
+  });
+});
+
+describe("sessionTime", () => {
+  // 10 pm on Dec 16 in New York, already the 17th in UTC.
+  const now = Date.parse("2026-12-17T03:00:00Z");
+  const at = (iso: string) =>
+    sessionTime(Date.parse(iso), now).replace(/\u202f/g, " ");
+  it("goes by the day in New York", () => {
+    expect(at("2026-12-16T19:14:00Z")).toBe("Today, 2:14 PM");
+    expect(at("2026-12-16T04:30:00Z")).toBe("Yesterday, 11:30 PM");
+  });
+  it("then gives the date, with the year once it's another one", () => {
+    expect(at("2026-12-07T23:30:00Z")).toBe("Mon, Dec 7, 6:30 PM");
+    expect(at("2025-07-04T16:00:00Z")).toBe("Fri, Jul 4, 2025, 12:00 PM");
   });
 });
