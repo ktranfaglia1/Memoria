@@ -10,6 +10,7 @@ import {
   DEMO_ORIGINAL_EDGE,
   demoPhotoCount,
   demoLibrary,
+  fillDemo,
   listDemoPhotos,
   removeDemoPhoto,
 } from "../../lib/server/demo-library.ts";
@@ -20,12 +21,16 @@ if (!demo || (await roleOf(db, user.email)) !== "admin") {
   return Astro.rewrite("/404");
 }
 
-// Remove posts back here, then redirects (so a reload doesn't resubmit).
+// Remove and Add sample activity post back here, then redirects (so a reload doesn't resubmit).
 if (Astro.request.method === "POST") {
   if (Astro.request.headers.get("origin") !== Astro.url.origin) {
     return new Response("Forbidden", { status: 403 });
   }
   const form = await Astro.request.formData();
+  if (form.get("action") === "fill") {
+    await fillDemo(demo);
+    return Astro.redirect("/admin/demo?filled=1", 303);
+  }
   const id = PhotoId.safeParse(form.get("photoId"));
   const removed =
     form.get("action") === "remove" && id.success
@@ -39,6 +44,7 @@ const [total, list] = await Promise.all([
   listDemoPhotos(demo),
 ]);
 const removed = Astro.url.searchParams.has("removed");
+const filled = Astro.url.searchParams.has("filled");
 const day = (ms: number | null) =>
   ms == null
     ? ""
@@ -79,6 +85,39 @@ const day = (ms: number | null) =>
       <Alert tone="success" className="mt-4">
         Removed from the demo.
       </Alert>
+    )}
+
+    {filled && (
+      <Alert tone="success" className="mt-4">
+        The sample family has new albums, favorites and comments.
+      </Alert>
+    )}
+
+    {list.length > 0 && (
+      <section class="border-line bg-surface mt-6 rounded-xl border p-4">
+        <h2 class="font-serif text-lg font-medium">Make it look lived in</h2>
+        <p class="text-fg-muted mt-1 text-sm">
+          Has the sample family make a few albums and leave favorites and
+          comments on the photos below. Do it again after adding photos: it
+          starts over each time.
+        </p>
+        <form
+          method="post"
+          class="mt-3"
+          data-confirm="Add albums, favorites and comments?"
+          data-confirm-detail="Any the sample family has now are replaced. What guests made stays."
+          data-confirm-label="Add them"
+          data-confirm-safe
+        >
+          <input type="hidden" name="action" value="fill" />
+          <button
+            type="submit"
+            class="border-line hover:bg-canvas min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold"
+          >
+            Add sample activity
+          </button>
+        </form>
+      </section>
     )}
 
     {list.length === 0 ? (
@@ -128,7 +167,7 @@ const day = (ms: number | null) =>
         title: form.dataset.confirm ?? "Are you sure?",
         message: form.dataset.confirmDetail,
         confirmLabel: form.dataset.confirmLabel ?? "OK",
-        danger: true,
+        danger: form.dataset.confirmSafe === undefined,
       }).then((ok) => {
         if (!ok) return;
         confirmed = true;

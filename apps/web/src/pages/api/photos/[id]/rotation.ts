@@ -20,7 +20,7 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   const photo = await db
     .select({ uploadedBy: photos.uploadedBy })
     .from(photos)
-    .where(and(eq(photos.id, id.data), ...visible()))
+    .where(and(eq(photos.id, id.data), ...visible(locals.user!.id)))
     .get();
   if (!photo) return jsonError(404, "Unknown photo.");
   const user = locals.user!;

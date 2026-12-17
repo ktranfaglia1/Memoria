@@ -3,17 +3,12 @@
  * (wrangler.jsonc "triggers") tidy up daily (originals brought back from the
  * home PC a day ago, photos 30 days in Recently deleted) and send the Sunday
  * backup reminder. HomePc is the Durable Object for the PC's live connection.
- * The demo deployment's hourly trigger only undoes what visitors did.
+ * The demo deployment's nightly trigger only undoes what visitors did.
  */
 import { handle } from "@astrojs/cloudflare/handler";
 import { EmailMessage } from "cloudflare:email";
 import { db } from "./lib/server/db.ts";
-import {
-  DEMO_RESET_HOUR,
-  isDemo,
-  resetDemo,
-  restoreDemoPhotos,
-} from "./lib/server/demo.ts";
+import { isDemo, resetDemo } from "./lib/server/demo.ts";
 import { isReminderTime, sendReminder } from "./lib/server/reminder.ts";
 import { expireRestored } from "./lib/server/restores.ts";
 import { purgeExpired } from "./lib/server/trash.ts";
@@ -24,14 +19,7 @@ export default {
   fetch: handle,
   async scheduled(controller, env, ctx) {
     if (isDemo) {
-      const now = controller.scheduledTime;
-      ctx.waitUntil(
-        new Date(now).getUTCHours() === DEMO_RESET_HOUR
-          ? resetDemo(db).then(() => console.log("demo: reset"))
-          : restoreDemoPhotos(db, now).then((n) =>
-              console.log(`demo: ${n} deleted photos put back`),
-            ),
-      );
+      ctx.waitUntil(resetDemo(db).then(() => console.log("demo: reset")));
       return;
     }
     // Every trigger runs these; a repeat finds nothing left to do.

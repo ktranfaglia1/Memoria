@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { SlideshowResponse, derivativeUrl, type Slide } from "@memoria/shared";
+import { guestQuarters } from "../lib/client/guest-turns.ts";
 import {
   DEFAULT_SETTINGS,
   SPEEDS,
@@ -736,9 +737,26 @@ function SlideView({
   }, [paused, plays]);
 
   const className = "absolute inset-0 size-full object-contain";
+  // Turned by this demo guest: on its side, the image's box swaps the stage's
+  // width and height, so the photo still fits once it's turned.
+  const quarters = guestQuarters(slide.id);
+  const turned = {
+    rotate: `${quarters * 90}deg`,
+    ...(quarters % 2 === 0
+      ? {}
+      : {
+          inset: "auto",
+          top: "50%",
+          left: "50%",
+          width: "100cqh",
+          height: "100cqw",
+          maxWidth: "none",
+          translate: "-50% -50%",
+        }),
+  };
   return (
     <div
-      className={`absolute inset-0 overflow-hidden bg-black ${
+      className={`@container-size absolute inset-0 overflow-hidden bg-black ${
         appear && transition !== "cut"
           ? "animate-[slide-in_1.2s_ease-in-out]"
           : ""
@@ -750,6 +768,7 @@ function SlideView({
           alt=""
           onError={(event) => (event.currentTarget.hidden = true)}
           className="absolute inset-0 size-full scale-110 object-cover opacity-45 blur-2xl"
+          style={quarters ? { rotate: "none" } : undefined}
         />
       )}
       {plays ? (
@@ -777,14 +796,15 @@ function SlideView({
           draggable={false}
           // Reduce Motion: no zoom at all, not a jump to its end.
           className={`${className} motion-reduce:animate-none!`}
-          style={
-            transition === "zoom"
+          style={{
+            ...(quarters ? turned : {}),
+            ...(transition === "zoom"
               ? {
                   animation: `slide-zoom ${seconds + 1.5}s linear both`,
                   animationPlayState: paused ? "paused" : "running",
                 }
-              : undefined
-          }
+              : {}),
+          }}
           decoding="async"
         />
       )}

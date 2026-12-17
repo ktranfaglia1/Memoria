@@ -16,7 +16,7 @@ export async function listComments(
   viewer: Viewer,
   photoId: string,
 ): Promise<PhotoComment[] | null> {
-  if (!(await photoExists(db, photoId))) return null;
+  if (!(await photoExists(db, viewer.id, photoId))) return null;
   const rows = await db
     .select({
       id: comments.id,
@@ -46,7 +46,7 @@ export async function addComment(
   photoId: string,
   body: string,
 ): Promise<PhotoComment | null> {
-  if (!(await photoExists(db, photoId))) return null;
+  if (!(await photoExists(db, viewer.id, photoId))) return null;
   const row = {
     id: newPhotoId(),
     photoId,
@@ -107,11 +107,15 @@ function toComment(
   };
 }
 
-async function photoExists(db: Db, photoId: string): Promise<boolean> {
+async function photoExists(
+  db: Db,
+  viewerId: string,
+  photoId: string,
+): Promise<boolean> {
   const photo = await db
     .select({ id: photos.id })
     .from(photos)
-    .where(and(eq(photos.id, photoId), ...visible()))
+    .where(and(eq(photos.id, photoId), ...visible(viewerId)))
     .get();
   return Boolean(photo);
 }

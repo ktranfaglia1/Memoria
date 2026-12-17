@@ -8,7 +8,7 @@ import { recentlyAdded } from "../lib/server/gallery.ts";
 import { isDemo } from "../lib/server/demo.ts";
 
 // The home PC's state is in the header pill, so this page leaves it out.
-const recent = await recentlyAdded(db);
+const recent = await recentlyAdded(db, Astro.locals.user!.id);
 const batches = groupBatches(recent.photos, { complete: recent.complete });
 const now = Date.now();
 ---

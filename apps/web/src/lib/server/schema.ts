@@ -288,6 +288,28 @@ export const comments = sqliteTable(
   (t) => [index("comments_photo_idx").on(t.photoId, t.createdAt)],
 );
 
+/**
+ * What a demo guest did to a sample photo, for that guest alone (see demo.ts):
+ * deleted it, or took the sample family's heart off. Empty on the family site.
+ */
+export const guestMarks = sqliteTable(
+  "guest_marks",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    photoId: text("photo_id")
+      .notNull()
+      .references(() => photos.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["deleted", "unhearted"] }).notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.photoId, t.kind] }),
+    index("guest_marks_photo_idx").on(t.photoId),
+  ],
+);
+
 /** Home-drive originals of photos removed for good, for the agent to move aside. */
 export const removals = sqliteTable("removals", {
   photoId: text("photo_id").primaryKey(),

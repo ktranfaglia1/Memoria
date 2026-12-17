@@ -30,6 +30,10 @@ import { familyUrl } from "../lib/server/demo.ts";
 </p>
 
 <script>
+  import { showGuestTurns } from "../lib/client/guest-turns.ts";
+
+  showGuestTurns();
+
   // An admin who chose "View as a guest" on the family site arrives with
   // ?from=family: remember that in this tab, and show them the way back.
   const KEY = "memoria:from-family";

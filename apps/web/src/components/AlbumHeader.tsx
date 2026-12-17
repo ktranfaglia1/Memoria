@@ -108,51 +108,53 @@ export default function AlbumHeader({ album }: { album: Album }) {
               </button>
             </>
           )}
-          <div ref={menuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((open) => !open)}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-label="Album options"
-              className={`${toolClass} text-fg-muted`}
-            >
-              <ToolIcon>
-                <circle cx="6" cy="12" r="1.2" fill="currentColor" />
-                <circle cx="12" cy="12" r="1.2" fill="currentColor" />
-                <circle cx="18" cy="12" r="1.2" fill="currentColor" />
-              </ToolIcon>
-            </button>
-            {menuOpen && (
-              <div
-                role="menu"
-                className="absolute top-full right-0 z-40 mt-2 w-48 rounded-xl border border-line bg-surface py-1 text-sm shadow-lg"
+          {!album.sample && (
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label="Album options"
+                className={`${toolClass} text-fg-muted`}
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setRenaming(true);
-                  }}
-                  className="w-full px-4 py-2.5 text-left hover:bg-canvas"
+                <ToolIcon>
+                  <circle cx="6" cy="12" r="1.2" fill="currentColor" />
+                  <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+                  <circle cx="18" cy="12" r="1.2" fill="currentColor" />
+                </ToolIcon>
+              </button>
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="absolute top-full right-0 z-40 mt-2 w-48 rounded-xl border border-line bg-surface py-1 text-sm shadow-lg"
                 >
-                  Rename
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    void remove();
-                  }}
-                  className="w-full border-t border-line px-4 py-2.5 text-left text-danger hover:bg-canvas"
-                >
-                  Delete album
-                </button>
-              </div>
-            )}
-          </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setRenaming(true);
+                    }}
+                    className="w-full px-4 py-2.5 text-left hover:bg-canvas"
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void remove();
+                    }}
+                    className="w-full border-t border-line px-4 py-2.5 text-left text-danger hover:bg-canvas"
+                  >
+                    Delete album
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
       {renaming && (

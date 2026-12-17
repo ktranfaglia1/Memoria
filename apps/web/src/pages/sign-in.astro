@@ -142,11 +142,13 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
 
 <script>
   import { authClient } from "../lib/client/auth.ts";
+  import { forgetGuestTurns } from "../lib/client/guest-turns.ts";
 
   // The demo: enter as a guest (Better Auth's anonymous sign-in).
   const guest = document.querySelector<HTMLButtonElement>("[data-guest]");
   guest?.addEventListener("click", async () => {
     guest.disabled = true;
+    forgetGuestTurns();
     const response = await fetch("/api/auth/sign-in/anonymous", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -11,7 +11,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const filter = galleryFilter(url.searchParams);
   const [{ span, years }, people] = await Promise.all([
     libraryOverview(db, locals.user!.id, filter),
-    filter.uploadedBy ? uploaders(db) : [],
+    filter.uploadedBy ? uploaders(db, locals.user!.id) : [],
   ]);
   const body: GallerySummary = {
     summary: summaryLine(

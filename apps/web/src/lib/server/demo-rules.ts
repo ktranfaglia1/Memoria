@@ -4,6 +4,12 @@
  * Worker's env, so it can be tested on its own.
  */
 
+/**
+ * The hour (UTC) the demo is put back the way it started: the cron trigger in
+ * wrangler.jsonc.
+ */
+export const DEMO_RESET_HOUR = 8;
+
 /** Requests that change things and that a demo visitor may make. */
 const DEMO_WRITES: { method: string; path: RegExp }[] = [
   { method: "POST", path: /^\/api\/auth\/(sign-in\/anonymous|sign-out)$/ },

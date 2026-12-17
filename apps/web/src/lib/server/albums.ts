@@ -1,7 +1,7 @@
 import { newPhotoId, type Album } from "@memoria/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
-import { isDemo, mineOrSample } from "./demo.ts";
+import { isDemo, mineOrSample, notDeletedBy } from "./demo.ts";
 import { visible } from "./gallery.ts";
 import { albumPhotos, albums, photos } from "./schema.ts";
 
@@ -20,22 +20,27 @@ export async function listAlbums(
     id ? sql`a.id = ${id}` : undefined,
     mineOrSample(sql`a.created_by`, viewerId),
   ].filter((c) => c !== undefined);
+  const shown = and(
+    sql`p.deleted_at IS NULL`,
+    notDeletedBy(viewerId, sql`p.id`),
+  )!;
   const rows = await db.all<{
     id: string;
     name: string;
+    created_by: string | null;
     photo_count: number;
     cover_photo_id: string | null;
     cover_rotation: number | null;
     updated_at: number;
   }>(sql`
     SELECT x.*, (SELECT rotation FROM photos WHERE id = x.cover_photo_id) AS cover_rotation
-    FROM (SELECT a.id, a.name, a.updated_at,
+    FROM (SELECT a.id, a.name, a.created_by, a.updated_at,
       (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
-        WHERE ap.album_id = a.id AND p.deleted_at IS NULL) AS photo_count,
+        WHERE ap.album_id = a.id AND ${shown}) AS photo_count,
       coalesce(
-        (SELECT p.id FROM photos p WHERE p.id = a.cover_photo_id AND p.has_thumb = 1 AND p.deleted_at IS NULL),
+        (SELECT p.id FROM photos p WHERE p.id = a.cover_photo_id AND p.has_thumb = 1 AND ${shown}),
         (SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
-          WHERE ap.album_id = a.id AND p.has_thumb = 1 AND p.deleted_at IS NULL
+          WHERE ap.album_id = a.id AND p.has_thumb = 1 AND ${shown}
           ORDER BY ${sortDate} DESC, p.id DESC LIMIT 1)
       ) AS cover_photo_id
     FROM albums a
@@ -49,6 +54,8 @@ export async function listAlbums(
     coverPhotoId: row.cover_photo_id,
     coverRotation: row.cover_rotation ?? 0,
     updatedAt: row.updated_at,
+    // The demo's own: guests can look, but not change them.
+    sample: isDemo && row.created_by !== viewerId,
   }));
 }
 
@@ -92,6 +99,7 @@ export async function createAlbum(
     coverPhotoId: null,
     coverRotation: 0,
     updatedAt: now,
+    sample: false,
   };
 }
 
@@ -151,7 +159,7 @@ export async function changeAlbumPhotos(
       const existing = await db
         .select({ id: photos.id })
         .from(photos)
-        .where(and(inArray(photos.id, chunk), ...visible()))
+        .where(and(inArray(photos.id, chunk), ...visible(userId)))
         .all();
       if (existing.length === 0) continue;
       const result = await db

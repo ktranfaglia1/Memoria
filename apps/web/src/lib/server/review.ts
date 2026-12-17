@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "./db.ts";
 import { mineOrSample } from "./demo.ts";
 import { inYear as dated, isFavorite, sortDate, visible } from "./gallery.ts";
-import { comments, favorites, photos, users } from "./schema.ts";
+import { comments, photos, users } from "./schema.ts";
 
 /** The first two weeks of January look back on the year just ended. */
 export const REVIEW_DAYS = 14;
@@ -11,12 +11,18 @@ export const REVIEW_DAYS = 14;
  * The demo shows a year in review all year round: the latest year before
  * `year` with photos, or `year` itself if there are none before it.
  */
-export async function latestReviewYear(db: Db, year: number): Promise<number> {
+export async function latestReviewYear(
+  db: Db,
+  viewerId: string,
+  year: number,
+): Promise<number> {
   // The newest photo dated before `year`, found in photos_sort_idx.
   const row = await db
     .select({ date: sortDate })
     .from(photos)
-    .where(and(...visible(), sql`${sortDate} < ${Date.UTC(year, 0, 1)}`))
+    .where(
+      and(...visible(viewerId), sql`${sortDate} < ${Date.UTC(year, 0, 1)}`),
+    )
     .orderBy(desc(sortDate))
     .limit(1)
     .get();
@@ -59,15 +65,11 @@ export async function yearReview(
   userId: string,
   year: number,
 ): Promise<YearReview> {
-  const inYear = (y: number) => and(...visible(), dated(y));
+  const inYear = (y: number) => and(...visible(userId), dated(y));
   const isVideo = sql<number>`${photos.contentType} LIKE 'video/%'`;
   const month = sql<number>`cast(strftime('%m', ${sortDate} / 1000, 'unixepoch') as integer)`;
 
-  // In the demo, the sample family's hearts and comments count with the guest's.
-  const hearted = sql`exists (SELECT 1 FROM ${favorites} WHERE ${and(
-    eq(favorites.photoId, photos.id),
-    mineOrSample(favorites.userId, userId),
-  )})`;
+  // In the demo, the sample family's comments count with the guest's.
   const commentCount = sql<number>`(SELECT count(*) FROM ${comments} WHERE ${and(
     eq(comments.photoId, photos.id),
     mineOrSample(comments.userId, userId),
@@ -103,7 +105,7 @@ export async function yearReview(
       .select({ id: photos.id, rotation: photos.rotation })
       .from(photos)
       .where(and(inYear(year), eq(photos.hasPreview, true)))
-      .orderBy(desc(isFavorite(userId)), desc(hearted), sql`random()`)
+      .orderBy(desc(isFavorite(userId)), sql`random()`)
       .limit(12)
       .all(),
     db
@@ -113,7 +115,7 @@ export async function yearReview(
         comments: commentCount,
       })
       .from(photos)
-      .where(and(inYear(year), eq(photos.hasPreview, true), hearted))
+      .where(and(inYear(year), eq(photos.hasPreview, true), isFavorite(userId)))
       .orderBy(desc(commentCount), desc(sortDate))
       .limit(1)
       .all(),
