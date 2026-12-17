@@ -1,0 +1,496 @@
+---
+// Upload history as a table to search, filter and sort: one person's own
+// (/uploads) or, for admins, everyone's (/admin/uploads). The whole search
+// lives in the address, so Back and links work. On small screens each row becomes
+// two lines, with the sort order in a drop-down.
+import Badge from "./Badge.tsx";
+import UploadThumb from "./UploadThumb.astro";
+import { dayKey, newYorkNow } from "../lib/client/season.ts";
+import {
+  formatSize,
+  LOG_KINDS,
+  LOG_PAGE,
+  LOG_SORTS,
+  logHref,
+  typeLabel,
+  UPLOAD_STATUS,
+  uploadHref,
+  type LogPage,
+  type LogQuery,
+  type LogSort,
+  type UploadLog,
+  type UploadStatus,
+} from "../lib/server/upload-log.ts";
+
+interface Props {
+  page: LogPage;
+  query: LogQuery;
+  log: UploadLog;
+  /** Everyone's log: who to filter by. */
+  people?: { id: string; name: string }[];
+}
+const { page, query, log, people } = Astro.props;
+
+const to = (change: Partial<LogQuery>) =>
+  logHref({ ...query, page: 1, ...change }, page);
+const filtered = Boolean(
+  query.q ||
+  query.kind ||
+  query.person ||
+  query.status ||
+  query.from ||
+  query.to,
+);
+/** On a phone these stay folded away until used. */
+const extra = Boolean(query.person || query.kind || query.from || query.to);
+const csv = logHref(query, "/api/uploads/log");
+const csvHref = people
+  ? `${csv}${csv.includes("?") ? "&" : "?"}everyone=1`
+  : csv;
+
+const zone = { timeZone: "America/New_York" } as const;
+const uploadedFormat = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  ...zone,
+});
+const dayFormat = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  ...zone,
+});
+const num = (n: number) => n.toLocaleString("en-US");
+
+// Every status the rest of the search finds, plus the chosen one.
+const statuses = (Object.keys(UPLOAD_STATUS) as UploadStatus[]).filter(
+  (s) => log.counts[s] || s === query.status,
+);
+const everyStatus = Object.values(log.counts).reduce((sum, n) => sum + n, 0);
+
+const today = newYorkNow();
+const day = (back: number) => {
+  const date = new Date(
+    Date.UTC(today.year, today.month - 1, today.day - back),
+  );
+  return date.toISOString().slice(0, 10);
+};
+const ranges = [
+  { label: "Any time", from: null, to: null },
+  { label: "Today", from: dayKey(today), to: null },
+  { label: "Last 7 days", from: day(6), to: null },
+  { label: "Last 30 days", from: day(29), to: null },
+  { label: "This year", from: `${today.year}-01-01`, to: null },
+];
+
+const headings: { sort: LogSort; label: string; right?: boolean }[] = [
+  { sort: "name", label: "File" },
+  ...(people ? [{ sort: "person", label: "Person" } as const] : []),
+  { sort: "uploaded", label: "Uploaded" },
+  { sort: "taken", label: "Taken" },
+  { sort: "size", label: "Size", right: true },
+  { sort: "type", label: "Type" },
+  { sort: "status", label: "Status" },
+];
+/** The same search, sorted by `sort`: the other way if it already is. */
+const sortHref = (sort: LogSort) =>
+  to({
+    sort,
+    dir:
+      query.sort === sort
+        ? query.dir === "asc"
+          ? "desc"
+          : "asc"
+        : LOG_SORTS[sort],
+  });
+/** The small screen's drop-down. */
+const orders: { label: string; sort: LogSort; dir: "asc" | "desc" }[] = [
+  { label: "Newest upload", sort: "uploaded", dir: "desc" },
+  { label: "Oldest upload", sort: "uploaded", dir: "asc" },
+  { label: "Newest photo", sort: "taken", dir: "desc" },
+  { label: "Oldest photo", sort: "taken", dir: "asc" },
+  { label: "Largest file", sort: "size", dir: "desc" },
+  { label: "Smallest file", sort: "size", dir: "asc" },
+  { label: "File name, A to Z", sort: "name", dir: "asc" },
+  { label: "File name, Z to A", sort: "name", dir: "desc" },
+  ...(people ? [{ label: "Person", sort: "person", dir: "asc" } as const] : []),
+  { label: "Type", sort: "type", dir: "asc" },
+  { label: "Status", sort: "status", dir: "asc" },
+];
+const first = (log.page - 1) * LOG_PAGE + 1;
+const pager = [
+  { label: "First", page: 1, off: log.page === 1 },
+  { label: "‹ Previous", page: log.page - 1, off: log.page === 1 },
+  { label: "Next ›", page: log.page + 1, off: log.page === log.pages },
+  { label: "Last", page: log.pages, off: log.page === log.pages },
+];
+
+const field = "w-full rounded-lg border border-line bg-canvas px-3 py-2";
+const labelText = "mb-1 block text-xs font-medium text-fg-muted";
+const chip = (on: boolean) =>
+  `shrink-0 rounded-full border px-3 py-1 whitespace-nowrap ${
+    on
+      ? "border-transparent bg-accent-soft font-medium text-fg"
+      : "border-line text-fg-muted hover:text-fg"
+  }`;
+const wide = "hidden px-3 py-1.5 xl:table-cell";
+---
+
+<div
+  class="mt-5 overflow-hidden rounded-xl border border-line bg-surface text-sm"
+  data-upload-log
+>
+  <form action={page} role="search" class="p-4" data-log-form>
+    <div class="grid grid-cols-[1fr_auto] items-end gap-3 lg:flex">
+      <label class="min-w-0 lg:flex-1">
+        <span class={labelText}>File name</span>
+        <input
+          type="search"
+          name="q"
+          value={query.q}
+          maxlength="100"
+          placeholder="Part of a name"
+          class={field}
+        />
+      </label>
+      <button
+        type="submit"
+        class="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent lg:order-last"
+      >
+        Search
+      </button>
+      <div
+        id="log-filters"
+        data-log-filters
+        class:list={[
+          "col-span-2 grid grid-cols-2 gap-3 lg:flex",
+          !extra && "max-lg:hidden",
+        ]}
+      >
+        {people && (
+          <label class="min-w-0 lg:w-36">
+            <span class={labelText}>Person</span>
+            <select name="person" class={field} data-apply>
+              <option value="">Everyone</option>
+              {people.map((person) => (
+                <option value={person.id} selected={person.id === query.person}>
+                  {person.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label class:list={["min-w-0 lg:w-36", !people && "max-lg:col-span-2"]}>
+          <span class={labelText}>Type</span>
+          <select name="kind" class={field} data-apply>
+            <option value="">All types</option>
+            {Object.entries(LOG_KINDS).map(([value, label]) => (
+              <option value={value} selected={value === query.kind}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label class="min-w-0">
+          <span class={labelText}>Uploaded from</span>
+          <input type="date" name="from" value={query.from} class={field} />
+        </label>
+        <label class="min-w-0">
+          <span class={labelText}>Uploaded until</span>
+          <input type="date" name="to" value={query.to} class={field} />
+        </label>
+      </div>
+      <input type="hidden" name="status" value={query.status} />
+      {(query.sort !== "uploaded" || query.dir !== "desc") && (
+        <>
+          <input type="hidden" name="sort" value={query.sort} />
+          <input type="hidden" name="dir" value={query.dir} />
+        </>
+      )}
+    </div>
+    <nav
+      class="mt-3 flex gap-1.5 max-lg:overflow-x-auto"
+      aria-label="When uploaded"
+    >
+      <button
+        type="button"
+        data-log-more
+        aria-controls="log-filters"
+        aria-expanded={extra ? "true" : "false"}
+        class:list={[chip(false), "font-medium lg:hidden"]}
+      >
+        More filters
+      </button>
+      {ranges.map((range) => {
+        const on = range.from === query.from && range.to === query.to;
+        return (
+          <a
+            href={to({ from: range.from, to: range.to })}
+            class={chip(on)}
+            aria-current={on ? "true" : undefined}
+          >
+            {range.label}
+          </a>
+        );
+      })}
+    </nav>
+  </form>
+
+  <div class="border-t border-line px-4 py-3">
+    <nav
+      class="flex gap-1.5 max-lg:overflow-x-auto lg:flex-wrap"
+      aria-label="Status"
+    >
+      <a
+        href={to({ status: null })}
+        class={chip(!query.status)}
+        aria-current={query.status ? undefined : "true"}
+      >
+        All <span class="tabular-nums">{num(everyStatus)}</span>
+      </a>
+      {statuses.map((s) => (
+        <a
+          href={to({ status: s })}
+          class={chip(query.status === s)}
+          title={UPLOAD_STATUS[s].meaning}
+          aria-current={query.status === s ? "true" : undefined}
+        >
+          {UPLOAD_STATUS[s].label}{" "}
+          <span class="tabular-nums">{num(log.counts[s] ?? 0)}</span>
+        </a>
+      ))}
+    </nav>
+    <details class="mt-2 text-fg-muted">
+      <summary class="cursor-pointer">What each status means</summary>
+      <dl class="mt-2 space-y-1.5">
+        {Object.values(UPLOAD_STATUS).map(({ label, tone, meaning }) => (
+          <div class="sm:grid sm:grid-cols-[11rem_1fr]">
+            <dt>
+              <Badge tone={tone}>{label}</Badge>
+            </dt>
+            <dd class="mt-0.5 sm:mt-0">{meaning}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line bg-canvas/60 px-4 py-2.5">
+    <p>
+      {log.total === 0 ? (
+        "No uploads match."
+      ) : (
+        <>
+          <span class="font-medium">
+            {num(log.total)} {log.total === 1 ? "upload" : "uploads"}
+          </span>
+          <span class="text-fg-muted">
+            {" "}
+            · {formatSize(log.bytes)}
+            {log.pages > 1 &&
+              ` · showing ${num(first)}–${num(first + log.rows.length - 1)}`}
+          </span>
+        </>
+      )}
+    </p>
+    <div class="flex items-center gap-4 font-medium">
+      {filtered && (
+        <a
+          href={logHref(
+            {
+              q: "",
+              kind: null,
+              person: null,
+              status: null,
+              from: null,
+              to: null,
+              sort: query.sort,
+              dir: query.dir,
+              page: 1,
+            },
+            page,
+          )}
+          class="hit-area text-accent"
+        >
+          Clear filters
+        </a>
+      )}
+      {log.total > 0 && (
+        <a href={csvHref} class="hit-area text-accent" download>
+          Download spreadsheet
+        </a>
+      )}
+    </div>
+  </div>
+
+  {log.rows.length > 0 && (
+    <>
+      <label class="flex items-center gap-3 border-t border-line px-4 py-2.5 xl:hidden">
+        <span class="shrink-0 text-fg-muted">Sort by</span>
+        <select class={field} data-log-order>
+          {orders.map(({ label, sort, dir }) => (
+            <option
+              value={to({ sort, dir })}
+              selected={sort === query.sort && dir === query.dir}
+            >
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div
+        class="border-t border-line xl:overflow-x-auto"
+        role="region"
+        aria-label="Uploads"
+      >
+        <table class="block w-full text-left xl:table">
+          <thead class="hidden xl:table-header-group">
+            <tr class="border-b border-line">
+              {headings.map(({ sort, label, right }) => (
+                <th
+                  scope="col"
+                  class:list={[
+                    "font-medium first:pl-1 last:pr-1",
+                    right && "text-right",
+                  ]}
+                  aria-sort={
+                    query.sort === sort
+                      ? query.dir === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : undefined
+                  }
+                >
+                  <a
+                    href={sortHref(sort)}
+                    class:list={[
+                      "block px-3 py-2.5 whitespace-nowrap hover:text-fg",
+                      query.sort === sort ? "text-fg" : "text-fg-muted",
+                    ]}
+                  >
+                    {label}
+                    <span aria-hidden="true" class="ml-1 inline-block w-3">
+                      {query.sort === sort && (query.dir === "asc" ? "↑" : "↓")}
+                    </span>
+                  </a>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody class="block divide-y divide-line xl:table-row-group">
+            {log.rows.map((row) => {
+              const { label, tone, meaning } = UPLOAD_STATUS[row.status];
+              return (
+                <tr class="flex items-center gap-2 pr-3 hover:bg-canvas xl:table-row">
+                  <td class="min-w-0 flex-1 py-1.5 pl-4 xl:pr-3">
+                    <a href={uploadHref(row)} class="flex items-center gap-3">
+                      <UploadThumb photo={row} />
+                      <span class="min-w-0">
+                        <span
+                          class="block truncate xl:max-w-64"
+                          title={row.name}
+                        >
+                          {row.name}
+                        </span>
+                        <span class="block text-xs text-fg-muted xl:hidden">
+                          {people && `${row.uploaderName ?? "Someone"} · `}
+                          {dayFormat.format(row.addedAt)} ·{" "}
+                          {formatSize(row.size)}
+                        </span>
+                      </span>
+                    </a>
+                  </td>
+                  {people && (
+                    <td class={`${wide} whitespace-nowrap`}>
+                      {row.uploaderId ? (
+                        <a
+                          href={to({ person: row.uploaderId })}
+                          class="underline-offset-2 hover:underline"
+                          title={`Only ${row.uploaderName ?? "this person"}'s uploads`}
+                        >
+                          {row.uploaderName ?? "Someone"}
+                        </a>
+                      ) : (
+                        "Someone"
+                      )}
+                    </td>
+                  )}
+                  <td class={`${wide} whitespace-nowrap`}>
+                    {uploadedFormat.format(row.addedAt)}
+                  </td>
+                  <td class={`${wide} whitespace-nowrap text-fg-muted`}>
+                    {row.takenAt === null ? (
+                      <span title="The file has no date taken">Unknown</span>
+                    ) : (
+                      dayFormat.format(row.takenAt)
+                    )}
+                  </td>
+                  <td
+                    class={`${wide} pr-7 text-right whitespace-nowrap tabular-nums`}
+                  >
+                    {formatSize(row.size)}
+                  </td>
+                  <td class={wide}>{typeLabel(row.contentType)}</td>
+                  <td class="shrink-0 py-1.5 xl:px-3" title={meaning}>
+                    <Badge tone={tone}>{label}</Badge>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )}
+
+  {log.pages > 1 && (
+    <nav
+      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line px-4 py-3"
+      aria-label="Pages"
+    >
+      <span class="text-fg-muted">
+        Page {num(log.page)} of {num(log.pages)}
+      </span>
+      <span class="flex gap-5 font-medium">
+        {pager.map((link) =>
+          link.off ? (
+            <span class="text-fg-muted/50" aria-hidden="true">
+              {link.label}
+            </span>
+          ) : (
+            <a
+              href={to({ page: link.page })}
+              class="hit-area text-accent"
+              aria-label={`${link.label.replace(/[‹› ]/g, "")} page`}
+            >
+              {link.label}
+            </a>
+          ),
+        )}
+      </span>
+    </nav>
+  )}
+</div>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>("[data-log-form]");
+  // A drop-down applies as soon as it's changed; names and dates wait for
+  // Enter or Search, so they can be typed in peace.
+  for (const select of form?.querySelectorAll("[data-apply]") ?? [])
+    select.addEventListener("change", () => form!.requestSubmit());
+  const more = document.querySelector("[data-log-more]");
+  more?.addEventListener("click", () => {
+    const hidden = document
+      .querySelector("[data-log-filters]")!
+      .classList.toggle("max-lg:hidden");
+    more.setAttribute("aria-expanded", String(!hidden));
+  });
+  // Empty fields stay out of the address.
+  form?.addEventListener("formdata", (event) => {
+    const { formData } = event;
+    for (const [name, value] of [...formData])
+      if (value === "") formData.delete(name);
+  });
+  const order = document.querySelector("[data-log-order]");
+  order?.addEventListener("change", () => {
+    window.location.href = (order as unknown as { value: string }).value;
+  });
+</script>

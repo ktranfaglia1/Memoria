@@ -7,6 +7,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import AdminPreviews from "../components/AdminPreviews.tsx";
 import Alert from "../components/Alert.tsx";
 import Badge, { type BadgeTone } from "../components/Badge.tsx";
+import AdminSection from "../components/AdminSection.astro";
 import EasterEggs from "../components/EasterEggs.astro";
 import Icon, { type IconName } from "../components/Icon.astro";
 import StatusDot from "../components/StatusDot.tsx";
@@ -261,30 +262,25 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
     </ul>
 
     <!-- Wide screens read in columns; the order (and phones) stay the same. -->
-    <div class="mt-10 gap-x-8 lg:columns-2 2xl:columns-3">
-      <section
-        class="mb-10 break-inside-avoid scroll-mt-4"
+    <div class="mt-5 gap-x-5 lg:columns-2 2xl:columns-3">
+      <AdminSection
         id="pc"
-        aria-labelledby="pc-title"
+        title="Home PC"
+        icon="home"
+        description="The computer that keeps the originals, and its latest syncs."
+        class="mb-5 break-inside-avoid"
       >
-        <h2
-          id="pc-title"
-          class="flex items-center gap-2 font-serif text-xl font-medium"
-        >
-          <Icon name="home" class="size-5 text-fg-muted" />
-          Home PC
-        </h2>
         <!-- Its state is in the header pill and the card above; here, each key
            it has used to check in. -->
-        <div class="mt-3 rounded-xl border border-line bg-surface text-sm">
+        <div>
           {o.agents.length === 0 ? (
-            <p class="px-3 py-2 text-fg-muted">No agent registered.</p>
+            <p class="px-4 py-2.5 text-fg-muted">No agent registered.</p>
           ) : (
             <ul class="divide-y divide-line">
               {o.agents.map((agent) => {
                 const state = AGENT_BADGE[agentState(agent, now)];
                 return (
-                  <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+                  <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5">
                     <span class="min-w-0">
                       <span class="font-medium">{agent.name}</span>
                       {(nameCount.get(agent.name) ?? 0) > 1 && (
@@ -312,18 +308,20 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
           )}
         </div>
 
-        <h3 class="mt-6 text-sm font-medium">Recent syncs</h3>
+        <h3 class="bg-canvas/60 px-4 py-1.5 text-xs font-medium text-fg-muted">
+          Recent syncs
+        </h3>
         {runItems.length > 0 ? (
-          <ul class="mt-2 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
+          <ul class="divide-y divide-line">
             {runItems.map((item) =>
               item.kind === "quiet" ? (
-                <li class="px-3 py-2 text-fg-muted">
+                <li class="px-4 py-2.5 text-fg-muted">
                   {item.count === 1
                     ? `1 sync with nothing to save, ${ago(item.last)}`
                     : `${item.count} syncs with nothing to save, ${ago(item.first)} to ${ago(item.last)}`}
                 </li>
               ) : (
-                <li class="px-3 py-2">
+                <li class="px-4 py-2.5">
                   <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                     <span title={when(item.run.finishedAt)}>
                       {ago(item.run.finishedAt)}
@@ -369,32 +367,35 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             )}
           </ul>
         ) : (
-          <p class="mt-2 text-sm text-fg-muted">
+          <p class="px-4 py-3 text-fg-muted">
             No sync runs reported yet. They appear after the PC agent's next
             run.
           </p>
         )}
         {lastRun && (lastRun.error || lastRun.failed > 0) && (
-          <Alert tone="warning" className="mt-3">
-            The last sync had problems; the PC's log has the full story:{" "}
-            <code class="break-all">%LOCALAPPDATA%\Memoria\agent.log</code>
-          </Alert>
+          <div class="px-4 py-3">
+            <Alert tone="warning">
+              The last sync had problems; the PC's log has the full story:{" "}
+              <code>
+                %LOCALAPPDATA%
+                <wbr />
+                \Memoria
+                <wbr />
+                \agent.log
+              </code>
+            </Alert>
+          </div>
         )}
-      </section>
+      </AdminSection>
 
-      <section
-        class="mb-10 break-inside-avoid scroll-mt-4"
+      <AdminSection
         id="backups"
-        aria-labelledby="backups-title"
+        title="Backups"
+        icon="drive"
+        description="Copies of the library on the WD drive."
+        class="mb-5 break-inside-avoid"
       >
-        <h2
-          id="backups-title"
-          class="flex items-center gap-2 font-serif text-xl font-medium"
-        >
-          <Icon name="drive" class="size-5 text-fg-muted" />
-          Backups
-        </h2>
-        <div class="mt-2 flex flex-wrap gap-1.5">
+        <div class="flex flex-wrap gap-1.5 px-4 py-3">
           <Badge tone="ok">
             {o.storage.backedUp.toLocaleString("en-US")} backed up to the WD
             drive
@@ -406,8 +407,8 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             </Badge>
           )}
         </div>
-        <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
-          <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+        <ul class="divide-y divide-line">
+          <li class="flex items-center justify-between gap-3 px-4 py-2.5">
             <span>
               <span class="font-medium">Last backup</span>
               <span class="block text-xs text-fg-muted">
@@ -430,7 +431,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
               <Badge tone="warn">Never</Badge>
             )}
           </li>
-          <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+          <li class="flex items-center justify-between gap-3 px-4 py-2.5">
             <span>
               <span class="font-medium">Last test restore</span>
               <span class="block text-xs text-fg-muted">
@@ -454,68 +455,57 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             )}
           </li>
         </ul>
-        <p class="mt-2 text-xs text-fg-muted">
-          Cloud originals are deleted only after a backup confirms it holds
-          them. A reminder email goes to admins on Sundays at 6 pm when photos
-          are waiting.
-        </p>
-        <form method="post" class="mt-2">
-          <input type="hidden" name="action" value="test-email" />
-          <button
-            type="submit"
-            class="hit-area flex items-center gap-1.5 text-sm font-medium text-accent"
-          >
-            <Icon name="mail" class="size-4.5" />
-            Send test email
-          </button>
-        </form>
-      </section>
+        <div class="px-4 py-3">
+          <p class="text-xs text-fg-muted">
+            Cloud originals are deleted only after a backup confirms it holds
+            them. A reminder email goes to admins on Sundays at 6 pm when photos
+            are waiting.
+          </p>
+          <form method="post" class="mt-2">
+            <input type="hidden" name="action" value="test-email" />
+            <button
+              type="submit"
+              class="hit-area flex items-center gap-1.5 text-sm font-medium text-accent"
+            >
+              <Icon name="mail" class="size-4.5" />
+              Send test email
+            </button>
+          </form>
+        </div>
+      </AdminSection>
 
-      <section
-        class="mb-10 break-inside-avoid scroll-mt-4"
+      <AdminSection
         id="storage"
-        aria-labelledby="storage-title"
+        title="Storage"
+        icon="cloud"
+        description="What's in the cloud and what's at home."
+        class="mb-5 break-inside-avoid"
       >
-        <h2
-          id="storage-title"
-          class="flex items-center gap-2 font-serif text-xl font-medium"
-        >
-          <Icon name="cloud" class="size-5 text-fg-muted" />
-          Storage
-        </h2>
-        <dl class="mt-3 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-line bg-line text-sm sm:grid-cols-3 lg:grid-cols-1">
-          <div class="bg-surface p-3 lg:grid lg:grid-cols-[9rem_1fr] lg:items-baseline">
-            <dt class="text-xs text-fg-muted uppercase lg:row-span-2">
-              Cloud inbox
-            </dt>
-            <dd class="mt-1 lg:mt-0">
+        <dl class="divide-y divide-line">
+          <div class="grid grid-cols-[7.5rem_1fr] gap-x-3 px-4 py-2.5">
+            <dt class="row-span-2 text-fg-muted">Cloud inbox</dt>
+            <dd>
               {size(o.storage.inCloudBytes)} of 9 GB ({o.storage.inCloud}{" "}
               originals)
             </dd>
-            <dd class="mt-2 lg:col-start-2 h-1.5 overflow-hidden rounded bg-line">
+            <dd class="col-start-2 mt-2 h-1.5 overflow-hidden rounded bg-line">
               <div
                 class={`h-full ${inboxTone === "danger" ? "bg-danger" : inboxTone === "warn" ? "bg-warn" : "bg-ok"}`}
                 style={`width: ${percent}%`}
               ></div>
             </dd>
           </div>
-          <div class="bg-surface p-3 lg:grid lg:grid-cols-[9rem_1fr] lg:items-baseline">
-            <dt class="text-xs text-fg-muted uppercase lg:row-span-2">
-              On the home drive
-            </dt>
-            <dd class="mt-1 lg:mt-0">
+          <div class="grid grid-cols-[7.5rem_1fr] gap-x-3 px-4 py-2.5">
+            <dt class="row-span-2 text-fg-muted">Home drive</dt>
+            <dd>
               {o.storage.onDrive} photos · {size(o.storage.onDriveBytes)}
             </dd>
           </div>
-          <div class="bg-surface p-3 lg:grid lg:grid-cols-[9rem_1fr] lg:items-baseline">
-            <dt class="text-xs text-fg-muted uppercase lg:row-span-2">
-              Previews
-            </dt>
-            <dd class="mt-1 lg:mt-0">
-              {o.storage.withPreview} photos have a preview
-            </dd>
+          <div class="grid grid-cols-[7.5rem_1fr] gap-x-3 px-4 py-2.5">
+            <dt class="row-span-2 text-fg-muted">Previews</dt>
+            <dd>{o.storage.withPreview} photos have a preview</dd>
             {o.storage.missingPreview > 0 && (
-              <dd class="mt-2 lg:col-start-2">
+              <dd class="col-start-2 mt-2">
                 <AdminPreviews
                   client:visible
                   missing={o.storage.missingPreview}
@@ -525,28 +515,22 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
           </div>
         </dl>
         {!isDemo && (
-          <p class="mt-3 text-sm">
-            <a href="/admin/import" class="font-medium text-accent">
-              Import a Google Photos or iCloud export →
+          <p class="px-4 py-3">
+            <a href="/admin/import" class="hit-area font-medium text-accent">
+              Import a Google Photos or iCloud export ›
             </a>
           </p>
         )}
-      </section>
+      </AdminSection>
 
-      <section
-        class="mb-10 break-inside-avoid scroll-mt-4"
+      <AdminSection
         id="problems"
-        aria-labelledby="problems-title"
+        title="Upload problems"
+        icon="warning"
+        description="Uploads that had trouble in the last 30 days."
+        class="mb-5 break-inside-avoid"
       >
-        <h2
-          id="problems-title"
-          class="flex items-center gap-2 font-serif text-xl font-medium"
-        >
-          <Icon name="warning" class="size-5 text-fg-muted" />
-          Upload problems
-        </h2>
-        <p class="mt-1 text-sm text-fg-muted">In the last 30 days:</p>
-        <div class="mt-2 flex flex-wrap gap-1.5">
+        <div class="flex flex-wrap gap-1.5 px-4 py-3">
           {Object.keys(KIND_LABEL).map((kind) => {
             const n = o.problemCounts[kind] ?? 0;
             return (
@@ -559,9 +543,9 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
           })}
         </div>
         {o.problems.length === 0 ? (
-          <p class="mt-3 text-sm">No problems reported.</p>
+          <p class="px-4 py-3 text-fg-muted">No problems reported.</p>
         ) : (
-          <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
+          <ul class="divide-y divide-line">
             {o.problems.map((p, i) => {
               const d = p.detail as {
                 attempt?: number;
@@ -584,7 +568,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
                 .filter(Boolean)
                 .join(" · ");
               return (
-                <li class="px-3 py-2" hidden={i >= PROBLEMS_SHOWN}>
+                <li class="px-4 py-2.5" hidden={i >= PROBLEMS_SHOWN}>
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <Badge tone={KIND_TONE[p.kind] ?? "neutral"}>
                       {KIND_LABEL[p.kind] ?? p.kind}
@@ -608,38 +592,31 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
           <button
             type="button"
             data-show-problems
-            class="hit-area mt-2 text-sm font-medium text-accent"
+            class="block w-full px-4 py-2.5 text-left font-medium text-accent hover:bg-canvas"
           >
             Show {o.problems.length - PROBLEMS_SHOWN} more
           </button>
         )}
-      </section>
+      </AdminSection>
 
-      <section
-        class="mb-10 break-inside-avoid scroll-mt-4"
+      <AdminSection
         id="stuck"
-        aria-labelledby="stuck-title"
+        title="Stuck uploads"
+        icon="clock"
+        description="Started but never finished. They clear themselves after 24 hours."
+        class="mb-5 break-inside-avoid"
       >
-        <h2
-          id="stuck-title"
-          class="flex items-center gap-2 font-serif text-xl font-medium"
-        >
-          <Icon name="clock" class="size-5 text-fg-muted" />
-          Stuck uploads
-          {o.pending.length > 0 && (
-            <Badge tone="warn">{o.pending.length}</Badge>
-          )}
-        </h2>
-        <p class="mt-1 text-sm text-fg-muted">
-          Uploads that were started but never received their photo. They clear
-          themselves after 24 hours.
-        </p>
+        {o.pending.length > 0 && (
+          <Badge slot="badge" tone="warn">
+            {o.pending.length}
+          </Badge>
+        )}
         {o.pending.length === 0 ? (
-          <p class="mt-2 text-sm">None.</p>
+          <p class="px-4 py-3 text-fg-muted">None right now.</p>
         ) : (
-          <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
+          <ul class="divide-y divide-line">
             {o.pending.map((p) => (
-              <li class="flex items-center justify-between gap-3 px-3 py-2">
+              <li class="flex items-center justify-between gap-3 px-4 py-2.5">
                 <span class="min-w-0">
                   <span class="block truncate">{p.originalName}</span>
                   <span class="text-xs text-fg-muted" title={when(p.createdAt)}>
@@ -658,26 +635,18 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             ))}
           </ul>
         )}
-      </section>
+      </AdminSection>
 
-      <section
-        class="mb-10 break-inside-avoid scroll-mt-4"
+      <AdminSection
         id="people"
-        aria-labelledby="people-title"
+        title="People"
+        icon="people"
+        description="Google accounts that can sign in."
+        class="mb-5 break-inside-avoid"
       >
-        <h2
-          id="people-title"
-          class="flex items-center gap-2 font-serif text-xl font-medium"
-        >
-          <Icon name="people" class="size-5 text-fg-muted" />
-          People
-        </h2>
-        <p class="mt-1 text-sm text-fg-muted">
-          Google accounts that can sign in.
-        </p>
-        <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
+        <ul class="divide-y divide-line">
           {o.people.map((p) => (
-            <li class="flex items-center justify-between gap-3 px-3 py-2">
+            <li class="flex items-center justify-between gap-3 px-4 py-2.5">
               <span class="min-w-0">
                 <span class="block truncate">{p.email}</span>
                 <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
@@ -710,7 +679,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             </li>
           ))}
         </ul>
-        <form method="post" class="mt-3 flex flex-wrap gap-2 text-sm">
+        <form method="post" class="flex flex-wrap gap-2 px-4 py-3">
           <input type="hidden" name="action" value="allow" />
           <label class="sr-only" for="new-email">
             Email
@@ -721,7 +690,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             type="email"
             required
             placeholder="name@gmail.com"
-            class="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2"
+            class="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 py-2"
           />
           <label class="sr-only" for="new-role">
             Role
@@ -729,7 +698,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
           <select
             id="new-role"
             name="role"
-            class="rounded-lg border border-line bg-surface px-3 py-2"
+            class="rounded-lg border border-line bg-canvas px-3 py-2"
           >
             <option value="member">Member</option>
             <option value="admin">Admin</option>
@@ -742,30 +711,21 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             Add
           </button>
         </form>
-      </section>
+      </AdminSection>
 
       {demo && (
-        <section
-          class="mb-10 break-inside-avoid scroll-mt-4"
+        <AdminSection
           id="demo"
-          aria-labelledby="demo-title"
+          title="Demo"
+          icon="globe"
+          description="The public demo's sample photos, separate from the family library."
+          class="mb-5 break-inside-avoid"
         >
-          <h2
-            id="demo-title"
-            class="flex items-center gap-2 font-serif text-xl font-medium"
-          >
-            <Icon name="globe" class="size-5 text-fg-muted" />
-            Demo
-          </h2>
-          <p class="mt-1 text-sm text-fg-muted">
-            The public demo's sample library. Nothing from the family library is
-            in it.
-          </p>
-          <p class="mt-3 text-sm">
-            <span class="text-lg font-medium">{demoPhotos ?? "?"}</span>{" "}
+          <p class="px-4 py-2.5">
+            <span class="font-medium">{demoPhotos ?? "?"}</span>{" "}
             {demoPhotos === 1 ? "photo" : "photos"} in the demo
           </p>
-          <div class="mt-3 flex flex-wrap gap-3 text-sm">
+          <div class="flex flex-wrap gap-2 px-4 py-3">
             <a
               href="/admin/demo"
               class="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent"
@@ -782,11 +742,11 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
               </a>
             )}
           </div>
-        </section>
+        </AdminSection>
       )}
     </div>
 
-    <EasterEggs class="mt-10" />
+    <EasterEggs class="mt-5" />
   </main>
 </BaseLayout>
 

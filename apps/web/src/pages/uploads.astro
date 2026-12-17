@@ -1,66 +1,31 @@
 ---
-// Your uploads: everything the signed-in person has added, by session, and
-// how far each file has got. Only ever their own.
+// Your uploads: everything the signed-in person has added and how far each
+// file has got. The same table as the admin's log, but only ever their own.
 import BaseLayout from "../layouts/BaseLayout.astro";
-import Badge from "../components/Badge.tsx";
-import UploadThumb from "../components/UploadThumb.astro";
-import { sessionTime } from "../lib/client/when.ts";
+import UploadLog from "../components/UploadLog.astro";
 import { roleOf } from "../lib/server/admin.ts";
-import {
-  BATCH_GAP_MS,
-  describeBatch,
-  groupBatches,
-} from "../lib/server/batches.ts";
 import { db } from "../lib/server/db.ts";
 import { isDemo } from "../lib/server/demo.ts";
-import { parseCursor } from "../lib/server/gallery.ts";
-import {
-  formatSize,
-  myUploadCounts,
-  myUploads,
-  parseSearch,
-  UPLOAD_STATUS,
-  uploadHref,
-} from "../lib/server/upload-log.ts";
+import { logHref, parseLogQuery, uploadLog } from "../lib/server/upload-log.ts";
 
 const user = Astro.locals.user!;
-const q = parseSearch(Astro.url.searchParams.get("q"));
-const cursor = Astro.url.searchParams.get("before");
-const after = parseCursor(cursor);
-const [{ rows, next }, counts, role] = await Promise.all([
-  myUploads(db, user.id, { q, cursor }),
-  myUploadCounts(db, user.id),
+const asked = parseLogQuery(Astro.url.searchParams);
+const query = {
+  ...asked,
+  // Everyone here is the same person.
+  person: null,
+  sort: asked.sort === "person" ? ("uploaded" as const) : asked.sort,
+};
+const [log, role] = await Promise.all([
+  uploadLog(db, query, user.id),
   roleOf(db, user.email),
 ]);
-const now = Date.now();
-const sessions = groupBatches(rows, {
-  shown: Infinity,
-  limit: Infinity,
-  complete: next === null,
-});
-const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
-const num = (n: number) => n.toLocaleString("en-US");
-const steps = [
-  { n: counts.backed_up ?? 0, label: "backed up" },
-  { n: counts.home ?? 0, label: "saved at home" },
-  {
-    n: (counts.cloud ?? 0) + (counts.importing ?? 0),
-    label: "waiting for the home PC",
-  },
-  { n: counts.deleted ?? 0, label: "recently deleted" },
-].filter((step) => step.n > 0);
-
-const href = (before: string | null) => {
-  const params = new URLSearchParams();
-  if (q) params.set("q", q);
-  if (before) params.set("before", before);
-  const search = params.toString();
-  return `/uploads${search && `?${search}`}`;
-};
+const plain = logHref({ ...query, sort: "uploaded", dir: "desc", page: 1 });
+const nothingYet = log.total === 0 && !plain.includes("?");
 ---
 
 <BaseLayout title="Your uploads · Memoria" current="upload">
-  <main class="shell pb-8 [--shell-max:47rem]">
+  <main class="shell pb-8 [--shell-max:80rem]">
     <p class="mt-7 flex justify-between gap-4 text-sm">
       <a href="/upload" class="hit-area text-fg-muted hover:text-fg">
         ‹ Upload
@@ -73,7 +38,7 @@ const href = (before: string | null) => {
     </p>
     <h1 class="mt-2 font-serif text-3xl font-medium">Your uploads</h1>
 
-    {total === 0 ? (
+    {nothingYet ? (
       <p class="mt-3 text-fg-muted">
         {isDemo
           ? "In the real Memoria, everything you've added is listed here. Guests can't add photos."
@@ -82,97 +47,10 @@ const href = (before: string | null) => {
     ) : (
       <>
         <p class="mt-1 text-sm text-fg-muted">
-          {num(total)} {total === 1 ? "file" : "files"} added:{" "}
-          {steps.map((step) => `${num(step.n)} ${step.label}`).join(" · ")}
+          Every file you've added. Anything listed here arrived safely;
+          permanently removed photos aren't listed.
         </p>
-        <p class="mt-1 text-sm text-fg-muted">
-          Anything listed here arrived safely. The home PC then saves it, and a
-          backup copies it to a second drive.
-        </p>
-        <form action="/uploads" class="mt-5 flex gap-2 text-sm" role="search">
-          <label class="sr-only" for="upload-search">
-            Search your uploads by file name
-          </label>
-          <input
-            id="upload-search"
-            type="search"
-            name="q"
-            value={q}
-            maxlength="100"
-            placeholder="File name"
-            class="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2"
-          />
-          <button
-            type="submit"
-            class="rounded-lg border border-line bg-surface px-4 py-2 font-semibold"
-          >
-            Search
-          </button>
-        </form>
-        {(q || after) && (
-          <p class="mt-3 text-sm">
-            {q && rows.length === 0 && <>No files named like “{q}”. </>}
-            <a href="/uploads" class="hit-area font-medium text-accent">
-              {q ? "Clear search" : "‹ Newest uploads"}
-            </a>
-          </p>
-        )}
-
-        {sessions.map((session, i) => {
-          const continued =
-            i === 0 &&
-            !q &&
-            after !== null &&
-            after.date - session.addedAt <= BATCH_GAP_MS;
-          return (
-            <section class="mt-7">
-              <h2 class="text-sm">
-                <span class="font-semibold">
-                  {sessionTime(session.addedAt, now)}
-                </span>
-                <span class="text-fg-muted">
-                  {" "}
-                  · {describeBatch(session)}
-                  {continued && ", continued"}
-                </span>
-              </h2>
-              <ul class="mt-2 divide-y divide-line rounded-xl border border-line bg-surface">
-                {session.shown.map((photo) => {
-                  const { label, tone } = UPLOAD_STATUS[photo.status];
-                  return (
-                    <li>
-                      <a
-                        href={uploadHref(photo)}
-                        class="flex items-center gap-3 px-3 py-2 hover:bg-canvas"
-                      >
-                        <UploadThumb photo={photo} />
-                        <span class="min-w-0 flex-1">
-                          <span class="block truncate text-sm">
-                            {photo.name}
-                          </span>
-                          <span class="block text-xs text-fg-muted">
-                            {formatSize(photo.size)}
-                          </span>
-                        </span>
-                        <Badge tone={tone} className="shrink-0">
-                          {label}
-                        </Badge>
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })}
-
-        {next && (
-          <p class="mt-6 text-center text-sm">
-            <a href={href(next)} class="hit-area font-medium text-accent">
-              Older uploads ›
-            </a>
-          </p>
-        )}
+        <UploadLog page="/uploads" query={query} log={log} />
       </>
     )}
   </main>
