@@ -819,7 +819,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             type="email"
             required
             placeholder="name@gmail.com"
-            class="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 py-2"
+            class="min-w-0 basis-full rounded-lg border border-line bg-canvas px-3 py-2 sm:flex-1 sm:basis-0"
           />
           <label class="sr-only" for="new-role">
             Role
@@ -827,7 +827,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
           <select
             id="new-role"
             name="role"
-            class="rounded-lg border border-line bg-canvas px-3 py-2"
+            class="flex-1 rounded-lg border border-line bg-canvas px-3 py-2 sm:flex-none"
           >
             <option value="member">Member</option>
             <option value="admin">Admin</option>
