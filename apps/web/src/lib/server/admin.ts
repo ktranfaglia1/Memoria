@@ -1,14 +1,17 @@
 import { inboxKey } from "@memoria/shared";
-import { and, count, desc, eq, gt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { DATABASE_COPY_KEY } from "./database-copy.ts";
 import type { Db } from "./db.ts";
 import {
   agentRuns,
   agentTokens,
+  albums,
   appMeta,
   backups,
   allowedEmails,
   clientEvents,
+  comments,
+  favorites,
   photos,
   sessions,
   users,
@@ -46,6 +49,7 @@ export async function adminOverview(db: Db, now = Date.now()) {
     people,
     backupRuns,
     databaseCopy,
+    library,
   ] = await Promise.all([
     db
       .select({
@@ -127,6 +131,11 @@ export async function adminOverview(db: Db, now = Date.now()) {
         role: allowedEmails.role,
         name: users.name,
         joinedAt: users.createdAt,
+        // Sessions are refreshed at most once a day, so this is to the day.
+        lastSeenAt: sql<
+          number | null
+        >`(select max(${sessions.updatedAt}) from ${sessions} where ${sessions.userId} = ${users.id})`,
+        uploads: sql<number>`(select count(*) from ${photos} where ${photos.uploadedBy} = ${users.id} and ${photos.status} != 'pending' and ${photos.deletedAt} is null)`,
       })
       .from(allowedEmails)
       .leftJoin(
@@ -141,6 +150,18 @@ export async function adminOverview(db: Db, now = Date.now()) {
       .from(appMeta)
       .where(eq(appMeta.key, DATABASE_COPY_KEY))
       .get(),
+    // The library in numbers: what's in it, not counting deleted photos.
+    db
+      .select({
+        photos: sql<number>`count(*) filter (where ${photos.contentType} not like 'video/%')`,
+        videos: sql<number>`count(*) filter (where ${photos.contentType} like 'video/%')`,
+        albums: sql<number>`(select count(*) from ${albums})`,
+        favorites: sql<number>`(select count(distinct ${favorites.photoId}) from ${favorites} join ${photos} p on p.id = ${favorites.photoId} where p.deleted_at is null)`,
+        comments: sql<number>`(select count(*) from ${comments} join ${photos} p on p.id = ${comments.photoId} where p.deleted_at is null)`,
+      })
+      .from(photos)
+      .where(and(sql`${photos.status} != 'pending'`, isNull(photos.deletedAt)))
+      .get(),
   ]);
 
   return {
@@ -154,6 +175,13 @@ export async function adminOverview(db: Db, now = Date.now()) {
       missingPreview: storage?.missingPreview ?? 0,
       backedUp: storage?.backedUp ?? 0,
       awaitingBackup: storage?.awaitingBackup ?? 0,
+    },
+    library: {
+      photos: library?.photos ?? 0,
+      videos: library?.videos ?? 0,
+      albums: library?.albums ?? 0,
+      favorites: library?.favorites ?? 0,
+      comments: library?.comments ?? 0,
     },
     backups: backupRuns,
     databaseCopyAt: databaseCopy ? Number(databaseCopy.at) : null,
@@ -174,7 +202,7 @@ export async function adminOverview(db: Db, now = Date.now()) {
       detail: parseJson<Record<string, unknown>>(row.detail, {}),
     })),
     pending,
-    people,
+    people: people.map((p) => ({ ...p, uploads: p.uploads ?? 0 })),
   };
 }
 
@@ -245,4 +273,37 @@ export async function revokeEmail(
     ...(user ? [db.delete(sessions).where(eq(sessions.userId, user.id))] : []),
   ]);
   return null;
+}
+
+/** Makes someone an admin or a member. Refuses to leave no admin. */
+export async function setRole(
+  db: Db,
+  email: string,
+  role: Role,
+): Promise<string | null> {
+  const normalized = email.trim().toLowerCase();
+  const current = await roleOf(db, normalized);
+  if (!current) return "That person isn't on the list any more.";
+  if (current === role) return null;
+  if (current === "admin") {
+    const admins = await db
+      .select({ n: count() })
+      .from(allowedEmails)
+      .where(eq(allowedEmails.role, "admin"))
+      .get();
+    if ((admins?.n ?? 0) <= 1) return "Memoria needs at least one admin.";
+  }
+  await db
+    .update(allowedEmails)
+    .set({ role })
+    .where(eq(allowedEmails.email, normalized));
+  return null;
+}
+
+/** Stops a home PC key from working. The PC needs a new key to sync again. */
+export async function revokeAgentKey(db: Db, id: string, now = Date.now()) {
+  await db
+    .update(agentTokens)
+    .set({ revokedAt: now })
+    .where(and(eq(agentTokens.id, id), isNull(agentTokens.revokedAt)));
 }
