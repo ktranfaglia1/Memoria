@@ -542,7 +542,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
         id="problems"
         title="Upload problems"
         icon="warning"
-        description="Uploads that had trouble in the last 30 days."
+        description="Uploads that had trouble in the last 30 days. Fixed ones aren't counted."
         class="mb-5 break-inside-avoid"
       >
         <div class="flex flex-wrap gap-1.5 px-4 py-3">
@@ -585,9 +585,14 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
               return (
                 <li class="px-4 py-2.5" hidden={i >= PROBLEMS_SHOWN}>
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <Badge tone={KIND_TONE[p.kind] ?? "neutral"}>
+                    <Badge
+                      tone={
+                        p.fixed ? "neutral" : (KIND_TONE[p.kind] ?? "neutral")
+                      }
+                    >
                       {KIND_LABEL[p.kind] ?? p.kind}
                     </Badge>
+                    {p.fixed && <Badge tone="ok">Fixed</Badge>}
                     <span>{p.person ?? "Someone"}</span>
                     <span class="text-fg-muted" title={when(p.occurredAt)}>
                       · {ago(p.occurredAt)}
