@@ -7,6 +7,7 @@ import {
   type LiveCommand,
   type PcConnection,
 } from "@memoria/shared";
+import { syncAt } from "./sync-soon.ts";
 
 /**
  * The site's end of the home PC's live connection. One instance ("home")
@@ -33,6 +34,21 @@ export function homePc(namespace: DurableObjectNamespace<HomePc> | undefined) {
   // Only the demo deployment lacks the binding, and it never routes here.
   if (!namespace) throw new Error("This deployment has no home PC.");
   return namespace.get(namespace.idFromName("home"));
+}
+
+/**
+ * Tells the home PC an upload finished, so it saves the batch by itself. Never
+ * fails the upload: at worst the photos wait for the next sync, as before.
+ */
+export async function noteUpload(
+  namespace: DurableObjectNamespace<HomePc> | undefined,
+): Promise<void> {
+  if (!namespace) return;
+  try {
+    await homePc(namespace).uploaded();
+  } catch (error) {
+    console.error("home pc: couldn't note an upload", error);
+  }
 }
 
 export class HomePc extends DurableObject<Env> {
@@ -92,6 +108,25 @@ export class HomePc extends DurableObject<Env> {
   /** Asks the PC to sync now. False if it isn't connected. */
   async syncNow(): Promise<boolean> {
     return this.#send({ type: "sync" });
+  }
+
+  /**
+   * An upload finished: ask the PC to sync once the batch is done (see
+   * sync-soon.ts). Each upload moves the ask later, up to a limit.
+   */
+  async uploaded(): Promise<void> {
+    const now = Date.now();
+    const first = (await this.ctx.storage.get<number>("batchStart")) ?? now;
+    await this.ctx.storage.put("batchStart", first);
+    await this.ctx.storage.setAlarm(syncAt(first, now));
+  }
+
+  /** The batch is done. A PC that's off syncs when it next connects anyway. */
+  override async alarm(): Promise<void> {
+    await this.ctx.storage.delete("batchStart");
+    if (this.#send({ type: "sync" })) {
+      console.log("home pc: asked to save new uploads");
+    }
   }
 
   /**
