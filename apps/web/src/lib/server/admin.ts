@@ -27,6 +27,13 @@ export async function roleOf(db: Db, email: string): Promise<Role | null> {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * A "No preview" problem is fixed once its photo has its preview pictures (an
+ * admin remade them) or is no longer in the library. Needs photos left-joined
+ * on the event's photo.
+ */
+const fixedSince = sql<number>`(${clientEvents.kind} = 'preview_failed' and ${clientEvents.photoId} is not null and (${photos.id} is null or ${photos.deletedAt} is not null or (${photos.hasPreview} = 1 and ${photos.hasThumb} = 1)))`;
+
 /** Everything the admin page shows, in one round of queries. */
 export async function adminOverview(db: Db, now = Date.now()) {
   const [
@@ -73,7 +80,13 @@ export async function adminOverview(db: Db, now = Date.now()) {
     db
       .select({ kind: clientEvents.kind, n: count() })
       .from(clientEvents)
-      .where(gt(clientEvents.receivedAt, now - 30 * DAY_MS))
+      .leftJoin(photos, eq(photos.id, clientEvents.photoId))
+      .where(
+        and(
+          gt(clientEvents.receivedAt, now - 30 * DAY_MS),
+          sql`not ${fixedSince}`,
+        ),
+      )
       .groupBy(clientEvents.kind)
       .all(),
     db
@@ -86,9 +99,11 @@ export async function adminOverview(db: Db, now = Date.now()) {
         userAgent: clientEvents.userAgent,
         occurredAt: clientEvents.occurredAt,
         person: users.name,
+        fixed: fixedSince,
       })
       .from(clientEvents)
       .leftJoin(users, eq(users.id, clientEvents.userId))
+      .leftJoin(photos, eq(photos.id, clientEvents.photoId))
       .orderBy(desc(clientEvents.occurredAt))
       .limit(25)
       .all(),
@@ -155,6 +170,7 @@ export async function adminOverview(db: Db, now = Date.now()) {
     ) as Record<string, number>,
     problems: problems.map((row) => ({
       ...row,
+      fixed: Boolean(row.fixed),
       detail: parseJson<Record<string, unknown>>(row.detail, {}),
     })),
     pending,
