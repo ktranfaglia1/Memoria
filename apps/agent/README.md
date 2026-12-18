@@ -4,7 +4,7 @@ Runs on the home Windows PC. A sync pass asks the API for photos waiting in the 
 
 It runs in two ways:
 
-- **Live mode** (`pnpm --filter @memoria/agent live`, the usual way): stays running and keeps one outgoing WebSocket open to the site. The site then shows the home computer as on, its **Save them now** button starts a sync, and people can bring back an original (or play a video) that is only on the drive. It syncs each time it connects, so starting up and waking from sleep are covered. It sends a small ping every 30 seconds; there's no polling for work.
+- **Live mode** (`pnpm --filter @memoria/agent live`, the usual way): stays running and keeps one outgoing WebSocket open to the site. The site then shows the home computer as on, its **Save them now** button starts a sync, and people can bring back an original (or play a video) that is only on the drive. It syncs each time it connects, so starting up and waking from sleep are covered, and the site asks it to sync 15 minutes after the last of a batch of uploads (at most two hours after the first; `src/lib/server/sync-soon.ts` in the web app). It sends a small ping every 30 seconds; there's no polling for work.
 - **One pass** (`pnpm --filter @memoria/agent sync`): syncs once and exits. Handy for testing, and as a fallback.
 
 The PC only makes outgoing connections; nothing on it is exposed to the internet.

@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 import { MultipartComplete, PhotoId } from "@memoria/shared";
 import { db } from "../../../../lib/server/db.ts";
+import { noteUpload } from "../../../../lib/server/home-pc.ts";
 import { json, jsonError, readJson } from "../../../../lib/server/http.ts";
 import { completeMultipart } from "../../../../lib/server/multipart.ts";
 
@@ -20,6 +21,7 @@ export const POST: APIRoute = async ({ params, request }) => {
     if (result === "bad_size") {
       return jsonError(422, "The video didn't arrive whole. Try again.");
     }
+    await noteUpload(env.HOME_PC);
     return json({ ok: true });
   } catch {
     return jsonError(422, "Couldn't finish the upload. Try again.");

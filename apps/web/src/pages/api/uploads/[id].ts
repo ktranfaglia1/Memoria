@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { PhotoId, inboxKey, needsParts } from "@memoria/shared";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../../lib/server/db.ts";
+import { noteUpload } from "../../../lib/server/home-pc.ts";
 import { json, jsonError } from "../../../lib/server/http.ts";
 import { photos } from "../../../lib/server/schema.ts";
 
@@ -49,5 +50,6 @@ export const PUT: APIRoute = async ({ params, request }) => {
     .update(photos)
     .set({ status: "in_cloud", originalInCloud: true, uploadedAt: Date.now() })
     .where(and(eq(photos.id, photo.id), eq(photos.status, "pending")));
+  await noteUpload(env.HOME_PC);
   return json({ ok: true });
 };
