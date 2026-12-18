@@ -86,6 +86,13 @@ export function sampleOverview(now: number): AdminOverview {
         receivedAt: now - 9 * DAY,
       },
     ],
+    library: {
+      photos: 1812,
+      videos: 44,
+      albums: 9,
+      favorites: 63,
+      comments: 118,
+    },
     databaseCopyAt: now - 4 * DAY,
     agents: [
       {
@@ -165,15 +172,17 @@ export function sampleOverview(now: number): AdminOverview {
     ],
     pending: [],
     people: [
-      { name: maya, role: "admin", days: 120 },
-      { name: daniel, role: "admin", days: 118 },
-      { name: nana, role: "member", days: 96 },
-      { name: leo, role: "member", days: 41 },
+      { name: maya, role: "admin", days: 120, seen: 0, uploads: 824 },
+      { name: daniel, role: "admin", days: 118, seen: 2, uploads: 391 },
+      { name: nana, role: "member", days: 96, seen: 0, uploads: 507 },
+      { name: leo, role: "member", days: 41, seen: 6, uploads: 134 },
     ].map((p) => ({
       email: demoFamilyEmail(p.name),
       role: p.role as "admin" | "member",
       name: p.name,
       joinedAt: new Date(now - p.days * DAY),
+      lastSeenAt: now - p.seen * DAY - 3 * HOUR,
+      uploads: p.uploads,
     })),
   };
 }

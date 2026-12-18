@@ -27,8 +27,10 @@ import {
   adminOverview,
   allowEmail,
   clearPending,
+  revokeAgentKey,
   revokeEmail,
   roleOf,
+  setRole,
 } from "../lib/server/admin.ts";
 import { demoLibrary, demoPhotoCount } from "../lib/server/demo-library.ts";
 import { demoUrl, isDemo } from "../lib/server/demo.ts";
@@ -63,6 +65,18 @@ if (Astro.request.method === "POST") {
       email.toLowerCase() === user.email.toLowerCase()
         ? "You can't remove yourself."
         : await revokeEmail(db, email);
+  } else if (action === "role") {
+    const role = form.get("role") === "admin" ? "admin" : "member";
+    error =
+      email.toLowerCase() === user.email.toLowerCase()
+        ? "You can't change your own role."
+        : await setRole(db, email, role);
+  } else if (action === "revoke-key") {
+    const id = String(form.get("keyId") ?? "");
+    if (id) {
+      await revokeAgentKey(db, id);
+      notice = "Key revoked.";
+    }
   } else if (action === "test-email") {
     try {
       const sent = await sendReminder(
@@ -113,6 +127,15 @@ const size = (bytes: number) =>
   bytes >= 1024 ** 3
     ? `${(bytes / 1024 ** 3).toFixed(2)} GB`
     : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+const count = (n: number, word: string) =>
+  `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
+// Sessions are refreshed at most once a day, so visits are told to the day.
+const seen = (ms: number | null) =>
+  ms === null
+    ? null
+    : pageTime - ms < 24 * 60 * 60 * 1000
+      ? "seen in the last day"
+      : `last seen ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }).format(ms)}`;
 const percent = Math.min(100, (o.storage.inCloudBytes / INBOX_CAP_BYTES) * 100);
 
 const KIND_LABEL: Record<string, string> = {
@@ -184,9 +207,12 @@ const failureGroups = (failures: { photoId: string; message: string }[]) => {
   return [...groups].map(([reason, raw]) => ({ reason, raw }));
 };
 
+// Revoked keys can't do anything, so only a count of them shows.
+const liveAgents = o.agents.filter((a) => a.revokedAt === null);
+const revokedAgents = o.agents.length - liveAgents.length;
 // Agents sharing a name get a short id to tell them apart.
 const nameCount = new Map<string, number>();
-for (const a of o.agents)
+for (const a of liveAgents)
   nameCount.set(a.name, (nameCount.get(a.name) ?? 0) + 1);
 const AGENT_BADGE = {
   active: { tone: "ok", label: "Active" },
@@ -274,11 +300,11 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
         <!-- Its state is in the header pill and the card above; here, each key
            it has used to check in. -->
         <div>
-          {o.agents.length === 0 ? (
+          {liveAgents.length === 0 ? (
             <p class="px-4 py-2.5 text-fg-muted">No agent registered.</p>
           ) : (
             <ul class="divide-y divide-line">
-              {o.agents.map((agent) => {
+              {liveAgents.map((agent) => {
                 const state = AGENT_BADGE[agentState(agent, now)];
                 return (
                   <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5">
@@ -301,11 +327,39 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
                           : "Hasn't checked in"}
                       </span>
                     </span>
-                    <Badge tone={state.tone}>{state.label}</Badge>
+                    <span class="flex items-center gap-3">
+                      <Badge tone={state.tone}>{state.label}</Badge>
+                      <form
+                        method="post"
+                        data-confirm={`Revoke ${agent.name}'s key?`}
+                        data-confirm-detail={
+                          state.label === "Active"
+                            ? "This PC is using it: it stops syncing until it's given a new key."
+                            : "A PC using it can't sync until it's given a new key."
+                        }
+                        data-confirm-label="Revoke"
+                      >
+                        <input type="hidden" name="action" value="revoke-key" />
+                        <input type="hidden" name="keyId" value={agent.id} />
+                        <button
+                          type="submit"
+                          class="hit-area font-medium text-danger"
+                          aria-label={`Revoke ${agent.name}'s key`}
+                        >
+                          Revoke
+                        </button>
+                      </form>
+                    </span>
                   </li>
                 );
               })}
             </ul>
+          )}
+          {revokedAgents > 0 && (
+            <p class="border-t border-line px-4 py-2 text-xs text-fg-muted">
+              {revokedAgents} revoked {revokedAgents === 1 ? "key" : "keys"} not
+              shown.
+            </p>
           )}
         </div>
 
@@ -498,6 +552,18 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
       >
         <dl class="divide-y divide-line">
           <div class="grid grid-cols-[7.5rem_1fr] gap-x-3 px-4 py-2.5">
+            <dt class="text-fg-muted">Library</dt>
+            <dd>
+              {[
+                count(o.library.photos, "photo"),
+                count(o.library.videos, "video"),
+                count(o.library.albums, "album"),
+                count(o.library.favorites, "favorite"),
+                count(o.library.comments, "comment"),
+              ].join(" · ")}
+            </dd>
+          </div>
+          <div class="grid grid-cols-[7.5rem_1fr] gap-x-3 px-4 py-2.5">
             <dt class="row-span-2 text-fg-muted">Cloud inbox</dt>
             <dd>
               {size(o.storage.inCloudBytes)} of 9 GB ({o.storage.inCloud}{" "}
@@ -681,20 +747,63 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
                     <Badge tone="warn">Hasn't signed in yet</Badge>
                   )}
                 </span>
+                {p.name && (
+                  <span class="mt-0.5 block text-xs text-fg-muted">
+                    {[count(p.uploads, "item") + " added", seen(p.lastSeenAt)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                )}
               </span>
               {p.email.toLowerCase() !== user.email.toLowerCase() && (
-                <form
-                  method="post"
-                  data-confirm={`Remove ${p.email}?`}
-                  data-confirm-detail="They will be signed out and can't sign in again unless they're added back."
-                  data-confirm-label="Remove"
-                >
-                  <input type="hidden" name="action" value="revoke" />
-                  <input type="hidden" name="email" value={p.email} />
-                  <button type="submit" class="font-medium text-danger">
-                    Remove
-                  </button>
-                </form>
+                <span class="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-4">
+                  <form
+                    method="post"
+                    data-confirm={
+                      p.role === "admin"
+                        ? `Make ${p.name ?? p.email} a member?`
+                        : `Make ${p.name ?? p.email} an admin?`
+                    }
+                    data-confirm-detail={
+                      p.role === "admin"
+                        ? "They keep their photos and access, but can't open Admin."
+                        : "They'll be able to open Admin: add and remove people, and see every upload."
+                    }
+                    data-confirm-label={
+                      p.role === "admin" ? "Make member" : "Make admin"
+                    }
+                    data-confirm-safe
+                  >
+                    <input type="hidden" name="action" value="role" />
+                    <input type="hidden" name="email" value={p.email} />
+                    <input
+                      type="hidden"
+                      name="role"
+                      value={p.role === "admin" ? "member" : "admin"}
+                    />
+                    <button
+                      type="submit"
+                      class="hit-area font-medium text-accent"
+                    >
+                      {p.role === "admin" ? "Make member" : "Make admin"}
+                    </button>
+                  </form>
+                  <form
+                    method="post"
+                    data-confirm={`Remove ${p.email}?`}
+                    data-confirm-detail="They will be signed out and can't sign in again unless they're added back."
+                    data-confirm-label="Remove"
+                  >
+                    <input type="hidden" name="action" value="revoke" />
+                    <input type="hidden" name="email" value={p.email} />
+                    <button
+                      type="submit"
+                      class="hit-area font-medium text-danger"
+                    >
+                      Remove
+                    </button>
+                  </form>
+                </span>
               )}
             </li>
           ))}
@@ -805,7 +914,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
         title: form.dataset.confirm ?? "Are you sure?",
         message: form.dataset.confirmDetail,
         confirmLabel: form.dataset.confirmLabel ?? "OK",
-        danger: true,
+        danger: form.dataset.confirmSafe === undefined,
       }).then((ok) => {
         if (!ok) return;
         confirmed = true;
