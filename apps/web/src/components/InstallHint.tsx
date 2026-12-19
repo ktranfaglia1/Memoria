@@ -1,18 +1,8 @@
 import { useEffect, useState } from "react";
 import { isIos } from "../lib/client/ios.ts";
+import { isInstalled, type InstallPromptEvent } from "../lib/client/install.ts";
 
 const DISMISSED_KEY = "memoria.installHintDismissed";
-
-interface InstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-}
-
-function isInstalled(): boolean {
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (navigator as { standalone?: boolean }).standalone === true
-  );
-}
 
 /**
  * Suggests adding Memoria to the home screen. iPhone Safari has no install

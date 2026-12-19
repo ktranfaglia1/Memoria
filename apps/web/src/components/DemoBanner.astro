@@ -33,14 +33,12 @@ import { familyUrl } from "../lib/server/demo.ts";
 
 <script>
   import { showGuestTurns } from "../lib/client/guest-turns.ts";
+  import { keepInstallOffer } from "../lib/client/install.ts";
 
   showGuestTurns();
 
-  // No offer to install: it's a visit, not an app to keep. (The browser's own
-  // menu still can, as "Memoria Demo".)
-  window.addEventListener("beforeinstallprompt", (event) =>
-    event.preventDefault(),
-  );
+  // No pop-up offer to install; the tour's Install stop uses it instead.
+  keepInstallOffer();
 
   // An admin who chose "View as a guest" on the family site arrives with
   // ?from=family: remember that in this tab, and show them the way back.
@@ -55,9 +53,18 @@ import { familyUrl } from "../lib/server/demo.ts";
       url.pathname + url.search + url.hash,
     );
   }
-  if (sessionStorage.getItem(KEY)) {
-    document
-      .querySelector<HTMLElement>("[data-family-back]")
-      ?.removeAttribute("hidden");
+  const back = document.querySelector<HTMLAnchorElement>("[data-family-back]");
+  if (back && sessionStorage.getItem(KEY)) {
+    back.hidden = false;
+    // Opened from Admin in a tab of its own: close it, back to the family
+    // app underneath. Browsers that won't let it close (a phone's in-app
+    // sheet, a tab the person opened) follow the link instead.
+    back.addEventListener("click", (event) => {
+      event.preventDefault();
+      window.close();
+      window.setTimeout(() => {
+        location.href = back.href;
+      }, 250);
+    });
   }
 </script>

@@ -921,6 +921,7 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
             {demoUrl && (
               <a
                 href={`${demoUrl}/sign-in?from=family`}
+                data-guest-view
                 class="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 font-semibold"
               >
                 <Icon name="eye" class="size-4.5" />
@@ -938,6 +939,9 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
 
 <script>
   import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
+  import { openGuestViewsInTabs } from "../lib/client/guest-view.ts";
+
+  openGuestViewsInTabs();
 
   // A link to a folded section (/admin#easter-eggs) opens it.
   const openLinked = () => {
