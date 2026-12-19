@@ -7,7 +7,7 @@ const SHOW_MS = 6000;
 const SCENES: Scene[] = ["sun", "sea", "tree", "heart"];
 
 /**
- * The library just passed 1,000 (or 5,000, 10,000…) photos: a shower of
+ * The library just passed another hundred photos: a shower of
  * little prints and a banner, once on each device.
  */
 export default function Milestone({ mark }: { mark: number }) {

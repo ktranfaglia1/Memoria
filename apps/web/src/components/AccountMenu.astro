@@ -4,13 +4,6 @@
 // with a made-up address.
 import Icon from "./Icon.astro";
 import { isDemo } from "../lib/server/demo.ts";
-import { SEASON_NAMES, SEASONS } from "../lib/client/season.ts";
-
-interface Props {
-  /** Admins (and demo visitors) may preview any season's show. */
-  canPreview?: boolean;
-}
-const { canPreview = false } = Astro.props;
 
 const user = Astro.locals.user!;
 const name = user.name.trim() || user.email;
@@ -95,20 +88,6 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
           ></span>
         </span>
       </button>
-      {canPreview && (
-        <label class="mt-1 flex items-center justify-between gap-3 py-1">
-          <span>Preview</span>
-          <select
-            data-season-pick
-            class="min-w-0 max-w-36 rounded-md border border-line bg-canvas px-2 py-1 text-xs disabled:opacity-50"
-          >
-            <option value="">Choose…</option>
-            {SEASONS.map((season) => (
-              <option value={season}>{SEASON_NAMES[season]}</option>
-            ))}
-          </select>
-        </label>
-      )}
       <label class="mt-1 grid cursor-pointer grid-cols-[1fr_auto] items-center gap-x-3 py-1">
         <span>Every day</span>
         <input
@@ -139,6 +118,7 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
   import { authClient } from "../lib/client/auth.ts";
   import { showToast } from "../lib/client/dialogs.ts";
   import { chooseTheme, currentTheme } from "../lib/client/theme.ts";
+  import { DARKROOM_EVENT, lightsFlicked } from "../lib/client/fun.ts";
   import {
     newYorkNow,
     seasonFor,
@@ -159,9 +139,30 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
       button.setAttribute("aria-label", label);
     }
   };
+  // Flicking the lights (Darkroom): quick switches, landing on dark. Photos
+  // plays it and says so by cancelling the event; then the menu gets out of
+  // the way.
+  let flicks: number[] = [];
+  const flick = (landedOn: "light" | "dark") => {
+    const now = Date.now();
+    flicks = [...flicks, now].slice(-8);
+    if (!lightsFlicked(flicks, landedOn, now)) return;
+    flicks = [];
+    const played = !window.dispatchEvent(
+      new CustomEvent(DARKROOM_EVENT, { cancelable: true }),
+    );
+    if (!played) return;
+    for (const menu of document.querySelectorAll<HTMLDetailsElement>(
+      "[data-account-menu]",
+    ))
+      menu.open = false;
+  };
   for (const button of themeButtons) {
     button.addEventListener("click", async () => {
-      if (!(await chooseTheme(otherTheme()))) {
+      const theme = otherTheme();
+      const saved = chooseTheme(theme);
+      flick(theme);
+      if (!(await saved)) {
         showToast("Couldn't save that to your account. Try again.", {
           tone: "error",
         });
@@ -172,13 +173,11 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
   showTheme();
 
   // The seasonal show's controls, in both copies of the menu. The setting is
-  // per device, like the show's once-a-day memory.
+  // per device, like the show's once-a-day memory. Admins preview every
+  // season from Admin → Easter eggs.
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const today = SEASON_NAMES[seasonFor(newYorkNow()).season];
-  const play = (season?: string) =>
-    window.dispatchEvent(
-      new CustomEvent(SEASON_PLAY_EVENT, { detail: season }),
-    );
+  const play = () => window.dispatchEvent(new CustomEvent(SEASON_PLAY_EVENT));
   const dailyOn = () => {
     try {
       return localStorage.getItem(SEASON_OFF_KEY) !== "1";
@@ -233,18 +232,6 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
       menu.open = false;
       play();
     });
-    const picker = menu.querySelector(
-      "[data-season-pick]",
-    ) as HTMLSelectElement | null;
-    if (picker) {
-      picker.disabled = still;
-      picker.addEventListener("change", () => {
-        if (!picker.value) return;
-        menu.open = false;
-        play(picker.value);
-        picker.value = "";
-      });
-    }
 
     menu
       .querySelector("[data-sign-out]")!

@@ -80,16 +80,10 @@ export default function Seasonal() {
       ];
     };
 
-    // The account menu's Play button: today's show, or the season it names.
-    const onPlay = (event: Event) => {
+    // The account menu's Play button: today's show.
+    const onPlay = () => {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const asked = (event as CustomEvent<Season | undefined>).detail;
-      const now = newYorkNow();
-      play(
-        asked && (SEASONS as string[]).includes(asked)
-          ? previewDay(asked, now.year)
-          : seasonFor(now),
-      );
+      play(seasonFor(newYorkNow()));
     };
     window.addEventListener(SEASON_PLAY_EVENT, onPlay);
 

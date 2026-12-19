@@ -61,6 +61,7 @@ export function sampleOverview(now: number): AdminOverview {
       missingPreview: 0,
       backedUp: 1830,
       awaitingBackup: 12,
+      pending: 0,
     },
     backups: [
       {
@@ -125,6 +126,7 @@ export function sampleOverview(now: number): AdminOverview {
         kind: "upload_recovered",
         photoId: null,
         fixed: false,
+        photoState: null,
         message: "Finished after a retry",
         detail: { attempt: 2, fileSize: 48 * MB },
         userAgent: iPhone,
@@ -136,6 +138,7 @@ export function sampleOverview(now: number): AdminOverview {
         kind: "upload_stalled",
         photoId: null,
         fixed: false,
+        photoState: null,
         message: "No progress for 60 seconds",
         detail: {
           attempt: 1,
@@ -152,6 +155,7 @@ export function sampleOverview(now: number): AdminOverview {
         kind: "upload_recovered",
         photoId: null,
         fixed: false,
+        photoState: null,
         message: "Finished after a retry",
         detail: { attempt: 2, fileSize: 6 * MB },
         userAgent: android,
@@ -163,6 +167,7 @@ export function sampleOverview(now: number): AdminOverview {
         kind: "upload_stalled",
         photoId: null,
         fixed: false,
+        photoState: null,
         message: "No progress for 60 seconds",
         detail: { attempt: 1, bytesSent: 2 * MB, fileSize: 6 * MB },
         userAgent: android,

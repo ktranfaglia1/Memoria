@@ -2,36 +2,35 @@ import { describe, expect, it } from "vitest";
 import { crossedSince, milestoneFor } from "./milestones.ts";
 
 describe("milestoneFor", () => {
-  it("is nothing below 1,000", () => {
+  it("is nothing below 100", () => {
     expect(milestoneFor(0)).toBeNull();
-    expect(milestoneFor(999)).toBeNull();
+    expect(milestoneFor(99)).toBeNull();
   });
 
-  it("is the biggest one reached", () => {
-    expect(milestoneFor(1_000)).toBe(1_000);
-    expect(milestoneFor(4_999)).toBe(1_000);
-    expect(milestoneFor(5_000)).toBe(5_000);
-    expect(milestoneFor(12_345)).toBe(10_000);
-    expect(milestoneFor(250_000)).toBe(100_000);
+  it("is the biggest hundred reached", () => {
+    expect(milestoneFor(100)).toBe(100);
+    expect(milestoneFor(199)).toBe(100);
+    expect(milestoneFor(200)).toBe(200);
+    expect(milestoneFor(12_345)).toBe(12_300);
   });
 });
 
 describe("crossedSince", () => {
   it("celebrates a mark passed in the window", () => {
-    expect(crossedSince(1_003, 995)).toBe(1_000);
+    expect(crossedSince(303, 295)).toBe(300);
     expect(crossedSince(1_000, 999)).toBe(1_000);
   });
 
   it("stays quiet for a mark passed before it", () => {
-    expect(crossedSince(1_200, 1_000)).toBeNull();
-    expect(crossedSince(1_200, 1_150)).toBeNull();
+    expect(crossedSince(1_250, 1_200)).toBeNull();
+    expect(crossedSince(1_299, 1_210)).toBeNull();
   });
 
   it("stays quiet below the first mark", () => {
-    expect(crossedSince(400, 0)).toBeNull();
+    expect(crossedSince(40, 0)).toBeNull();
   });
 
   it("names the biggest mark when a big import passes several", () => {
-    expect(crossedSince(5_400, 900)).toBe(5_000);
+    expect(crossedSince(5_420, 900)).toBe(5_400);
   });
 });

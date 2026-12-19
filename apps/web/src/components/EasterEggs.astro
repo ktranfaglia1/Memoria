@@ -3,7 +3,7 @@
 // Add a row here when adding one.
 import AdminSection from "./AdminSection.astro";
 import { SEASON_NAMES, newYorkNow, type Season } from "../lib/client/season.ts";
-import { MILESTONES } from "../lib/server/milestones.ts";
+import { MILESTONE_STEP } from "../lib/server/milestones.ts";
 
 interface Props {
   class?: string;
@@ -32,6 +32,20 @@ const eggs: {
     link: "Open Photos",
   },
   {
+    name: "Gravity",
+    what: "The photos on screen fall to the bottom of the window, bounce, then float back into place.",
+    how: "On Photos, tap the line of totals under the heading 3 times quickly, or type “gravity” on a computer.",
+    href: "/",
+    link: "Open Photos",
+  },
+  {
+    name: "Darkroom",
+    what: "A red safelight comes on, the photos go blank, then develop one by one like prints in a tray.",
+    how: "On Photos, flick the lights: switch between light and dark in the account menu 3 or more times within a few seconds, ending on dark. Or type “darkroom” on a computer.",
+    href: "/",
+    link: "Open Photos",
+  },
+  {
     name: "Heart pop",
     what: "A big heart pops where you tapped, and the photo joins the favorites.",
     how: "Open a photo and double-tap it.",
@@ -50,7 +64,7 @@ const eggs: {
   },
   {
     name: "Milestones",
-    what: `A celebration when the library reaches ${new Intl.ListFormat("en-US").format(MILESTONES.map((n) => n.toLocaleString("en-US")))} photos.`,
+    what: `A celebration every ${MILESTONE_STEP} photos: ${MILESTONE_STEP}, ${MILESTONE_STEP * 2}, ${MILESTONE_STEP * 3} and on.`,
     how: "Plays once on each device, on the first visit to Photos within 14 days of reaching it.",
   },
   {
@@ -134,8 +148,9 @@ const strip = "bg-canvas/60 px-4 py-1.5 text-xs font-medium text-fg-muted";
     <div>
       <h3 class={strip}>Seasonal shows</h3>
       <p class="border-t border-line px-4 py-2.5 text-fg-muted">
-        A few seconds over the page on each device's first visit of the day. The
-        account menu can also play one, or turn them off.
+        A few seconds over the page on each device's first visit of the day.
+        Play any of them here; the account menu can play today's, or turn them
+        off.
       </p>
       <ul class="sm:grid sm:grid-cols-2">
         {shows.map(({ season, when, extra }) => (
