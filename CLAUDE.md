@@ -13,6 +13,7 @@ Private household photo library. Public repo: never commit secrets, real photos,
 - `pnpm verify`: check + lint + format check + tests + build. Run before every commit.
 - `pnpm dev`: local dev in workerd with local D1/R2 in `apps/web/.wrangler/`. Needs `apps/web/.dev.vars` (from `.dev.vars.example`) and `pnpm exec wrangler d1 migrations apply memoria --local` in `apps/web` after each new migration.
 - `pnpm run deploy`, never `pnpm deploy` (a built-in pnpm command). Production deploys normally go through GitHub Actions on push to `main`.
+- Versions are `MAJOR.MINOR.N`: the deploy workflow works out `N` (pushes to `main` since the root `package.json` version line changed, `apps/web/scripts/version.ts`) and the account menu shows it. Never bump it per release; edit that line only to raise MAJOR or MINOR.
 - After changing `wrangler.jsonc`, rerun `pnpm --filter @memoria/web cf-typegen` (`check` and `dev` do this too).
 
 ## Rules
