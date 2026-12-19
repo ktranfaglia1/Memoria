@@ -1,4 +1,8 @@
 import { newPhotoId } from "@memoria/shared";
+import { DEMO_FAMILY } from "./demo-family.ts";
+
+/** The grandmother, whose picks make an album. */
+const MNEMOSYNE = DEMO_FAMILY[2];
 
 /**
  * Makes the demo look lived in: a few albums, hearts and comments from its
@@ -119,7 +123,7 @@ export function sampleActivity(
   if (list.length > PICKS) {
     albums.push({
       id: newPhotoId(),
-      name: "Nana's picks",
+      name: `${MNEMOSYNE}'s picks`,
       by: who(2),
       at: before(list[0]!.date + 2 * HOUR),
       ids: spread(list, PICKS).map((photo) => photo.id),

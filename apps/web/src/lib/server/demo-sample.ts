@@ -44,7 +44,7 @@ export function sampleOverview(now: number): AdminOverview {
     failures,
     receivedAt: now - ago,
   });
-  const [maya, daniel, nana, leo] = DEMO_FAMILY;
+  const [clio, apollo, mnemosyne, thalia] = DEMO_FAMILY;
   const iPhone =
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1";
   const android =
@@ -61,6 +61,7 @@ export function sampleOverview(now: number): AdminOverview {
       missingPreview: 0,
       backedUp: 1830,
       awaitingBackup: 12,
+      pending: 0,
     },
     backups: [
       {
@@ -125,17 +126,19 @@ export function sampleOverview(now: number): AdminOverview {
         kind: "upload_recovered",
         photoId: null,
         fixed: false,
+        photoState: null,
         message: "Finished after a retry",
         detail: { attempt: 2, fileSize: 48 * MB },
         userAgent: iPhone,
         occurredAt: now - 3 * DAY,
-        person: nana,
+        person: mnemosyne,
       },
       {
         id: 3,
         kind: "upload_stalled",
         photoId: null,
         fixed: false,
+        photoState: null,
         message: "No progress for 60 seconds",
         detail: {
           attempt: 1,
@@ -145,37 +148,39 @@ export function sampleOverview(now: number): AdminOverview {
         },
         userAgent: iPhone,
         occurredAt: now - 3 * DAY - 2 * MIN,
-        person: nana,
+        person: mnemosyne,
       },
       {
         id: 2,
         kind: "upload_recovered",
         photoId: null,
         fixed: false,
+        photoState: null,
         message: "Finished after a retry",
         detail: { attempt: 2, fileSize: 6 * MB },
         userAgent: android,
         occurredAt: now - 11 * DAY,
-        person: leo,
+        person: thalia,
       },
       {
         id: 1,
         kind: "upload_stalled",
         photoId: null,
         fixed: false,
+        photoState: null,
         message: "No progress for 60 seconds",
         detail: { attempt: 1, bytesSent: 2 * MB, fileSize: 6 * MB },
         userAgent: android,
         occurredAt: now - 11 * DAY - MIN,
-        person: leo,
+        person: thalia,
       },
     ],
     pending: [],
     people: [
-      { name: maya, role: "admin", days: 120, seen: 0, uploads: 824 },
-      { name: daniel, role: "admin", days: 118, seen: 2, uploads: 391 },
-      { name: nana, role: "member", days: 96, seen: 0, uploads: 507 },
-      { name: leo, role: "member", days: 41, seen: 6, uploads: 134 },
+      { name: clio, role: "admin", days: 120, seen: 0, uploads: 824 },
+      { name: apollo, role: "admin", days: 118, seen: 2, uploads: 391 },
+      { name: mnemosyne, role: "member", days: 96, seen: 0, uploads: 507 },
+      { name: thalia, role: "member", days: 41, seen: 6, uploads: 134 },
     ].map((p) => ({
       email: demoFamilyEmail(p.name),
       role: p.role as "admin" | "member",

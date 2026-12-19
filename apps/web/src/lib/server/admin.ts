@@ -37,6 +37,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 const fixedSince = sql<number>`(${clientEvents.kind} = 'preview_failed' and ${clientEvents.photoId} is not null and (${photos.id} is null or ${photos.deletedAt} is not null or (${photos.hasPreview} = 1 and ${photos.hasThumb} = 1)))`;
 
+/** The most upload problems and stuck uploads the admin page lists; their
+ * counts cover all of them. */
+export const PROBLEMS_LISTED = 25;
+export const PENDING_LISTED = 50;
+
 /** Everything the admin page shows, in one round of queries. */
 export async function adminOverview(db: Db, now = Date.now()) {
   const [
@@ -62,6 +67,8 @@ export async function adminOverview(db: Db, now = Date.now()) {
         backedUp: sql<number>`count(*) filter (where ${photos.backedUpAt} is not null)`,
         awaitingBackup: sql<number>`count(*) filter (where ${photos.status} = 'on_drive' and ${photos.backedUpAt} is null)`,
         missingPreview: sql<number>`count(*) filter (where ${photos.status} != 'pending' and ${photos.deletedAt} is null and (${photos.hasPreview} = 0 or ${photos.hasThumb} = 0))`,
+        // All of them: the list below stops at PENDING_SHOWN.
+        pending: sql<number>`count(*) filter (where ${photos.status} = 'pending')`,
       })
       .from(photos)
       .get(),
@@ -104,12 +111,19 @@ export async function adminOverview(db: Db, now = Date.now()) {
         occurredAt: clientEvents.occurredAt,
         person: users.name,
         fixed: fixedSince,
+        // Whether the photo can be opened: never finished uploading (or gone
+        // for good), in Recently deleted, or in the library.
+        photoState: sql<
+          "live" | "deleted" | null
+        >`case when ${photos.id} is null or ${photos.status} = 'pending' then null when ${photos.deletedAt} is not null then 'deleted' else 'live' end`,
       })
       .from(clientEvents)
       .leftJoin(users, eq(users.id, clientEvents.userId))
       .leftJoin(photos, eq(photos.id, clientEvents.photoId))
+      // The same 30 days as the counts above.
+      .where(gt(clientEvents.receivedAt, now - 30 * DAY_MS))
       .orderBy(desc(clientEvents.occurredAt))
-      .limit(25)
+      .limit(PROBLEMS_LISTED)
       .all(),
     db
       .select({
@@ -123,7 +137,7 @@ export async function adminOverview(db: Db, now = Date.now()) {
       .leftJoin(users, eq(users.id, photos.uploadedBy))
       .where(eq(photos.status, "pending"))
       .orderBy(desc(photos.createdAt))
-      .limit(50)
+      .limit(PENDING_LISTED)
       .all(),
     db
       .select({
@@ -175,6 +189,7 @@ export async function adminOverview(db: Db, now = Date.now()) {
       missingPreview: storage?.missingPreview ?? 0,
       backedUp: storage?.backedUp ?? 0,
       awaitingBackup: storage?.awaitingBackup ?? 0,
+      pending: storage?.pending ?? 0,
     },
     library: {
       photos: library?.photos ?? 0,

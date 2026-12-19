@@ -24,8 +24,13 @@ import {
   parseUserId,
   uploaders,
 } from "../lib/server/gallery.ts";
-import { MILESTONE_FRESH_MS, crossedSince } from "../lib/server/milestones.ts";
+import {
+  MILESTONE_FRESH_MS,
+  crossedSince,
+  previewMilestone,
+} from "../lib/server/milestones.ts";
 import { newComments } from "../lib/server/new-comments.ts";
+import Icon from "../components/Icon.astro";
 import { MAX_SEARCH, parseSearch } from "../lib/server/search.ts";
 import { summaryLine } from "../lib/server/summary.ts";
 
@@ -59,6 +64,10 @@ const [overview, memories, people, role, openPhoto, videos, unread] =
 const { span, years } = overview;
 // Celebrated on the whole library only: a filtered view's count isn't it.
 const milestone = filtered ? null : crossedSince(span.count, overview.before);
+// ?milestone (Admin → Easter eggs) plays one, whatever this device has seen.
+const milestonePreview = Astro.url.searchParams.has("milestone")
+  ? previewMilestone(span.count)
+  : null;
 
 const byName = filter.by
   ? people.find((person) => person.id === filter.by)?.name
@@ -92,7 +101,11 @@ const showTour =
       <h1 data-shuffle class="font-serif text-3xl font-medium select-none">
         Photos
       </h1>
-      <form action="/" role="search" class="w-40 shrink-0 sm:w-64">
+      <form action="/" role="search" class="relative w-40 shrink-0 sm:w-64">
+        <Icon
+          name="search"
+          class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
+        />
         <input
           type="search"
           name="q"
@@ -103,12 +116,12 @@ const showTour =
           title="By date, file name, person, album or comment"
           enterkeyhint="search"
           autocomplete="off"
-          class="border-line bg-surface w-full rounded-full border px-4 py-1.5 text-base sm:text-sm"
+          class="border-line bg-surface w-full rounded-full border py-1.5 pr-3 pl-8.5 text-base sm:text-sm"
         />
       </form>
     </div>
     {/* Gallery keeps this up to date as photos come and go. */}
-    <p data-summary class="text-fg-muted mt-1 text-sm empty:hidden">
+    <p data-summary class="text-fg-muted mt-1 text-sm select-none empty:hidden">
       {summary}
     </p>
     {unread.length > 0 && <NewComments client:load initial={unread} />}
@@ -134,18 +147,32 @@ const showTour =
       openPhoto={openPhoto ?? undefined}
       openComments={Astro.url.searchParams.get("comments") === "1"}
     />
-    {milestone && (
+    {milestonePreview ? (
       <>
         {/* Tells the seasonal show to wait its turn. */}
-        <div data-milestone={milestone} hidden />
-        <Milestone client:only="react" mark={milestone} />
+        <div data-milestone={milestonePreview} data-preview hidden />
+        <Milestone client:only="react" mark={milestonePreview} preview />
       </>
+    ) : (
+      milestone && (
+        <>
+          <div data-milestone={milestone} hidden />
+          <Milestone client:only="react" mark={milestone} />
+        </>
+      )
     )}
   </main>
 </BaseLayout>
 
 <script>
-  import { shuffleDeck, tapCounter } from "../lib/client/fun.ts";
+  import {
+    DARKROOM_EVENT,
+    darkroom,
+    dropEverything,
+    shuffleDeck,
+    tapCounter,
+    typedWords,
+  } from "../lib/client/fun.ts";
 
   // Tap the heading three times: the photos shuffle like a deck of cards.
   const heading = document.querySelector("[data-shuffle]");
@@ -153,4 +180,19 @@ const showTour =
     "click",
     tapCounter(3, 600, () => shuffleDeck()),
   );
+
+  // Tap the line of totals under it three times: everything falls down.
+  document.querySelector("[data-summary]")?.addEventListener(
+    "click",
+    tapCounter(3, 600, () => dropEverything()),
+  );
+
+  // Flick the lights (switch light and dark quickly, ending on dark), or
+  // type "darkroom": the photos develop in a darkroom. Cancelling the event
+  // tells the account menu it played, so it closes.
+  window.addEventListener(DARKROOM_EVENT, (event) => {
+    if (darkroom()) event.preventDefault();
+  });
+
+  typedWords({ gravity: dropEverything, darkroom: () => darkroom() });
 </script>

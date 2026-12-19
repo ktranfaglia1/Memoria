@@ -1,6 +1,6 @@
 /**
  * What someone typed in Search, taken apart. Every word has to match, each
- * in any way it can: "leo december 2024" is Leo's photos of that month.
+ * in any way it can: "thalia december 2024" is Thalia's photos of that month.
  */
 const MAX_TERMS = 5;
 export const MAX_SEARCH = 80;

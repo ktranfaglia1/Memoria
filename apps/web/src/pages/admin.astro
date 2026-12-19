@@ -26,6 +26,8 @@ import { INBOX_CAP_BYTES } from "@memoria/shared";
 import {
   adminOverview,
   allowEmail,
+  PENDING_LISTED,
+  PROBLEMS_LISTED,
   clearPending,
   revokeAgentKey,
   revokeEmail,
@@ -170,7 +172,7 @@ const cards = healthCards(
     inboxCapBytes: INBOX_CAP_BYTES,
     lastRun: lastRun ?? null,
     problemCounts: o.problemCounts,
-    stuckUploads: o.pending.length,
+    stuckUploads: o.storage.pending,
   },
   ago,
   now,
@@ -229,6 +231,9 @@ const KIND_TONE: Record<string, BadgeTone> = {
   upload_recovered: "ok",
 };
 const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
+/** Long error text and failure lists scroll in place instead of stretching
+ * their section. */
+const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
 ---
 
 <BaseLayout title="Admin · Memoria" current="admin">
@@ -280,9 +285,11 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             </span>
             <span class="mt-1 flex items-center gap-1.5 font-medium">
               <StatusDot tone={card.tone} />
-              {card.value}
+              <span class="min-w-0 [overflow-wrap:anywhere]">{card.value}</span>
             </span>
-            <span class="mt-0.5 text-xs text-fg-muted">{card.detail}</span>
+            <span class="mt-0.5 text-xs [overflow-wrap:anywhere] text-fg-muted">
+              {card.detail}
+            </span>
           </a>
         </li>
       ))}
@@ -398,7 +405,9 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
                       <summary class="cursor-pointer">
                         {explainFailure(item.run.error)}
                       </summary>
-                      <p class="mt-1 font-mono text-xs break-all">
+                      <p
+                        class={`mt-1 font-mono text-xs break-all ${scrollBox}`}
+                      >
                         {item.run.error}
                       </p>
                     </details>
@@ -410,7 +419,9 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
                           ? group.reason
                           : `${group.raw.length} photos: ${group.reason}`}
                       </summary>
-                      <ul class="mt-1 space-y-0.5 font-mono text-xs break-all">
+                      <ul
+                        class={`mt-1 space-y-0.5 font-mono text-xs break-all ${scrollBox}`}
+                      >
                         {group.raw.map((line) => (
                           <li>{line}</li>
                         ))}
@@ -466,7 +477,10 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
           <li class="flex items-center justify-between gap-3 px-4 py-2.5">
             <span>
               <span class="font-medium">Last backup</span>
-              <span class="block text-xs text-fg-muted">
+              <span
+                class="line-clamp-3 text-xs break-words text-fg-muted"
+                title={lastBackup?.error ?? undefined}
+              >
                 {lastBackup
                   ? lastBackup.error
                     ? `Failed: ${lastBackup.error}`
@@ -489,7 +503,10 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
           <li class="flex items-center justify-between gap-3 px-4 py-2.5">
             <span>
               <span class="font-medium">Last test restore</span>
-              <span class="block text-xs text-fg-muted">
+              <span
+                class="line-clamp-3 text-xs break-words text-fg-muted"
+                title={lastVerify?.error ?? undefined}
+              >
                 {lastVerify
                   ? lastVerify.error
                     ? `Failed: ${lastVerify.error}`
@@ -626,7 +643,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
         {o.problems.length === 0 ? (
           <p class="px-4 py-3 text-fg-muted">No problems reported.</p>
         ) : (
-          <ul class="divide-y divide-line">
+          <ul class="max-h-[32rem] divide-y divide-line overflow-y-auto overscroll-contain">
             {o.problems.map((p, i) => {
               const d = p.detail as {
                 attempt?: number;
@@ -659,13 +676,32 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
                       {KIND_LABEL[p.kind] ?? p.kind}
                     </Badge>
                     {p.fixed && <Badge tone="ok">Fixed</Badge>}
-                    <span>{p.person ?? "Someone"}</span>
+                    <span class="min-w-0 truncate">
+                      {p.person ?? "Someone"}
+                    </span>
                     <span class="text-fg-muted" title={when(p.occurredAt)}>
                       · {ago(p.occurredAt)}
                     </span>
+                    {p.photoId && p.photoState && (
+                      <a
+                        href={
+                          p.photoState === "deleted"
+                            ? "/trash"
+                            : `/?photo=${p.photoId}`
+                        }
+                        class="hit-area ml-auto font-medium whitespace-nowrap text-accent"
+                      >
+                        {p.photoState === "deleted"
+                          ? "In Recently deleted ›"
+                          : "Open photo ›"}
+                      </a>
+                    )}
                   </div>
                   {details && (
-                    <p class="mt-1 text-xs break-words text-fg-muted">
+                    <p
+                      class="mt-1 line-clamp-3 text-xs break-words text-fg-muted"
+                      title={details}
+                    >
                       {details}
                     </p>
                   )}
@@ -683,6 +719,12 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
             Show {o.problems.length - PROBLEMS_SHOWN} more
           </button>
         )}
+        {o.problems.length === PROBLEMS_LISTED && (
+          <p class="px-4 py-2 text-xs text-fg-muted">
+            The latest {PROBLEMS_LISTED} are listed; the counts above cover all
+            30 days.
+          </p>
+        )}
       </AdminSection>
 
       <AdminSection
@@ -692,20 +734,23 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
         description="Started but never finished. They clear themselves after 24 hours."
         class="mb-5 break-inside-avoid"
       >
-        {o.pending.length > 0 && (
+        {o.storage.pending > 0 && (
           <Badge slot="badge" tone="warn">
-            {o.pending.length}
+            {o.storage.pending.toLocaleString("en-US")}
           </Badge>
         )}
         {o.pending.length === 0 ? (
           <p class="px-4 py-3 text-fg-muted">None right now.</p>
         ) : (
-          <ul class="divide-y divide-line">
+          <ul class="max-h-[28rem] divide-y divide-line overflow-y-auto overscroll-contain">
             {o.pending.map((p) => (
               <li class="flex items-center justify-between gap-3 px-4 py-2.5">
                 <span class="min-w-0">
                   <span class="block truncate">{p.originalName}</span>
-                  <span class="text-xs text-fg-muted" title={when(p.createdAt)}>
+                  <span
+                    class="block truncate text-xs text-fg-muted"
+                    title={when(p.createdAt)}
+                  >
                     {size(p.size)} · {p.person ?? "Someone"} ·{" "}
                     {ago(p.createdAt)}
                   </span>
@@ -713,13 +758,22 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
                 <form method="post">
                   <input type="hidden" name="action" value="clear" />
                   <input type="hidden" name="photoId" value={p.id} />
-                  <button type="submit" class="font-medium text-accent">
+                  <button
+                    type="submit"
+                    class="hit-area font-medium text-accent"
+                  >
                     Clear
                   </button>
                 </form>
               </li>
             ))}
           </ul>
+        )}
+        {o.storage.pending > o.pending.length && (
+          <p class="px-4 py-2 text-xs text-fg-muted">
+            The newest {PENDING_LISTED} of{" "}
+            {o.storage.pending.toLocaleString("en-US")} are listed.
+          </p>
         )}
       </AdminSection>
 
@@ -730,7 +784,7 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
         description="Google accounts that can sign in."
         class="mb-5 break-inside-avoid"
       >
-        <ul class="divide-y divide-line">
+        <ul class="max-h-[36rem] divide-y divide-line overflow-y-auto overscroll-contain">
           {o.people.map((p) => (
             <li class="flex items-center justify-between gap-3 px-4 py-2.5">
               <span class="min-w-0">
@@ -740,7 +794,10 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
                     {p.role === "admin" ? "Admin" : "Member"}
                   </Badge>
                   {p.name ? (
-                    <span title={p.joinedAt ? when(p.joinedAt) : undefined}>
+                    <span
+                      class="min-w-0 [overflow-wrap:anywhere]"
+                      title={p.joinedAt ? when(p.joinedAt) : undefined}
+                    >
                       {p.name} · joined {p.joinedAt ? ago(+p.joinedAt) : "?"}
                     </span>
                   ) : (
@@ -881,6 +938,19 @@ const inboxTone = cards.find((c) => c.key === "inbox")!.tone;
 
 <script>
   import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
+
+  // A link to a folded section (/admin#easter-eggs) opens it.
+  const openLinked = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const section = id ? document.getElementById(id) : null;
+    const folded =
+      section?.querySelector<HTMLDetailsElement>(":scope > details");
+    if (!folded) return;
+    folded.open = true;
+    section!.scrollIntoView({ block: "start" });
+  };
+  openLinked();
+  window.addEventListener("hashchange", openLinked);
 
   document
     .querySelector("[data-show-problems]")

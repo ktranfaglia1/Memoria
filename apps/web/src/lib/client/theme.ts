@@ -34,26 +34,59 @@ export function isDarkPage(): boolean {
 /** Saved to the account (family members), not only this device. */
 const savesToAccount = () => "themeAccount" in document.documentElement.dataset;
 
+/** Quick switches save once, this long after the last. */
+const SAVE_DELAY_MS = 700;
+let saveTimer: number | undefined;
+/** The caller waiting on the save, if one is pending. */
+let waiting: ((saved: boolean) => void) | null = null;
+
+async function saveToAccount(theme: Theme, leaving = false): Promise<boolean> {
+  try {
+    const response = await fetch("/api/me/theme", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ theme }),
+      // Still sent if the page is closing.
+      keepalive: leaving,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Switches the page now and remembers the choice. Resolves false if it
- * couldn't be saved to the account (the page still switched).
+ * Switches the page now and remembers the choice. Several quick switches
+ * save only the last, so saves can't arrive out of order. Resolves false if
+ * it couldn't be saved to the account (the page still switched); a switch
+ * overtaken by a later one resolves true.
  */
-export async function chooseTheme(theme: Theme): Promise<boolean> {
+export function chooseTheme(theme: Theme): Promise<boolean> {
   window.memoriaApplyTheme?.(theme);
   try {
     localStorage.setItem(THEME_KEY, theme);
   } catch {
     // No storage: the account (if any) still keeps it.
   }
-  if (!savesToAccount()) return true;
-  try {
-    const response = await fetch("/api/me/theme", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ theme }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
+  if (!savesToAccount()) return Promise.resolve(true);
+  waiting?.(true);
+  window.clearTimeout(saveTimer);
+  return new Promise((resolve) => {
+    waiting = resolve;
+    saveTimer = window.setTimeout(() => {
+      waiting = null;
+      void saveToAccount(theme).then(resolve);
+    }, SAVE_DELAY_MS);
+  });
+}
+
+// Leaving before the save went out: send it now.
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    if (!waiting) return;
+    window.clearTimeout(saveTimer);
+    const resolve = waiting;
+    waiting = null;
+    void saveToAccount(currentTheme(), true).then(resolve);
+  });
 }

@@ -7,19 +7,28 @@ const SHOW_MS = 6000;
 const SCENES: Scene[] = ["sun", "sea", "tree", "heart"];
 
 /**
- * The library just passed 1,000 (or 5,000, 10,000…) photos: a shower of
+ * The library just passed another hundred photos: a shower of
  * little prints and a banner, once on each device.
  */
-export default function Milestone({ mark }: { mark: number }) {
+export default function Milestone({
+  mark,
+  preview = false,
+}: {
+  mark: number;
+  /** Admin → Easter eggs: plays whatever this device has seen. */
+  preview?: boolean;
+}) {
   const [state, setState] = useState<"hidden" | "showing" | "leaving">(
     "hidden",
   );
   useEffect(() => {
-    try {
-      if (Number(localStorage.getItem(MILESTONE_KEY) ?? 0) >= mark) return;
-      localStorage.setItem(MILESTONE_KEY, String(mark));
-    } catch {
-      return;
+    if (!preview) {
+      try {
+        if (Number(localStorage.getItem(MILESTONE_KEY) ?? 0) >= mark) return;
+        localStorage.setItem(MILESTONE_KEY, String(mark));
+      } catch {
+        return;
+      }
     }
     setState("showing");
     const fade = window.setTimeout(() => setState("leaving"), SHOW_MS);
@@ -28,7 +37,7 @@ export default function Milestone({ mark }: { mark: number }) {
       window.clearTimeout(fade);
       window.clearTimeout(end);
     };
-  }, [mark]);
+  }, [mark, preview]);
 
   if (state === "hidden") return null;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
