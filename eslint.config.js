@@ -25,7 +25,13 @@ export default defineConfig([
   },
   {
     languageOptions: {
-      globals: { ...globals.browser, ...globals.node },
+      globals: {
+        ...globals.browser,
+        ...globals.node,
+        // Stamped in at build time (vite.define in apps/web/astro.config.mjs).
+        __MEMORIA_VERSION__: "readonly",
+        __MEMORIA_COMMIT__: "readonly",
+      },
     },
   },
 ]);

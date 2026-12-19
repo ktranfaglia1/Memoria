@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { showToast } from "../lib/client/dialogs.ts";
+import { isIos } from "../lib/client/ios.ts";
+import { INSTALL_READY_EVENT, isInstalled } from "../lib/client/install.ts";
 
 /**
  * The demo's Photos page: a short row of things worth trying, until it's
@@ -7,6 +10,30 @@ import { useState } from "react";
  */
 export default function DemoTour({ year }: { year: number | null }) {
   const [shown, setShown] = useState(true);
+  // Shown where it can be installed: the browser offered (DemoBanner keeps
+  // the offer), or an iPhone, which has no offer but can add it by hand.
+  const [canInstall, setCanInstall] = useState(false);
+  useEffect(() => {
+    if (isInstalled()) return;
+    const check = () =>
+      setCanInstall(isIos() || Boolean(window.memoriaInstall));
+    check();
+    window.addEventListener(INSTALL_READY_EVENT, check);
+    return () => window.removeEventListener(INSTALL_READY_EVENT, check);
+  }, []);
+
+  async function install() {
+    const offer = window.memoriaInstall;
+    if (!offer) {
+      showToast("In Safari, tap Share, then Add to Home Screen.");
+      return;
+    }
+    await offer.prompt();
+    window.memoriaInstall = undefined;
+    setCanInstall(false);
+    if ((await offer.userChoice).outcome === "accepted")
+      showToast("Installed. It resets nightly, like the demo.");
+  }
 
   function dismiss() {
     setShown(false);
@@ -52,6 +79,17 @@ export default function DemoTour({ year }: { year: number | null }) {
             </a>
           </li>
         ))}
+        {canInstall && (
+          <li className="shrink-0">
+            <button
+              type="button"
+              onClick={() => void install()}
+              className="block rounded-full bg-accent-soft px-3.5 py-1.5 font-medium whitespace-nowrap text-fg hover:text-accent"
+            >
+              Install the app
+            </button>
+          </li>
+        )}
         {/* Not a stop like the others: last, quiet, for whoever looks. */}
         <li className="flex shrink-0 items-center pr-1">
           <a

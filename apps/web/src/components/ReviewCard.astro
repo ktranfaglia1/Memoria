@@ -10,10 +10,11 @@ const total = review.photos + review.videos;
 const turns = [-9, 4, 11];
 ---
 
-{/* Early January: a way into the look back at the year just ended. */}
+{/* Early January: a way into the look back at the year just ended. The
+    accent's soft wash: pale on a light page, deep brown on a dark one. */}
 <a
   href={`/year/${review.year}`}
-  class="mt-4 flex items-center gap-4 overflow-hidden rounded-2xl bg-[#3b2a20] px-4 py-2 sm:mt-6 sm:gap-5 sm:py-4 text-white shadow-md sm:px-6"
+  class="mt-4 flex items-center gap-4 overflow-hidden rounded-2xl bg-accent-soft px-4 py-2 sm:mt-6 sm:gap-5 sm:py-4 text-fg shadow-sm sm:px-6"
 >
   <div class="relative h-14 w-20 shrink-0 sm:h-20 sm:w-24" aria-hidden="true">
     {review.picks.slice(0, 3).map((photo, i) => (
@@ -29,7 +30,7 @@ const turns = [-9, 4, 11];
     <p class="font-serif text-lg leading-tight font-medium sm:text-2xl">
       Your {review.year} in photos
     </p>
-    <p class="mt-0.5 truncate text-sm text-white/75">
+    <p class="mt-0.5 truncate text-sm text-fg-muted">
       {total.toLocaleString("en-US")}
       {total === 1 ? " memory." : " memories."}{" "}
       <span class="max-sm:hidden">Take a look back.</span>
@@ -37,7 +38,7 @@ const turns = [-9, 4, 11];
   </div>
   <svg
     viewBox="0 0 24 24"
-    class="size-6 shrink-0 text-white/80"
+    class="size-6 shrink-0 text-fg-muted"
     fill="none"
     stroke="currentColor"
     stroke-width="2"

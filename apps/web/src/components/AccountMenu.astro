@@ -6,6 +6,10 @@ import Icon from "./Icon.astro";
 import { isDemo } from "../lib/server/demo.ts";
 
 const user = Astro.locals.user!;
+const version =
+  __MEMORIA_VERSION__ === "dev"
+    ? "Development build"
+    : `Version ${__MEMORIA_VERSION__}`;
 const name = user.name.trim() || user.email;
 const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
 ---
@@ -111,6 +115,12 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
       <Icon name="signOut" class="size-5 text-fg-muted" />
       {isDemo ? "Leave the demo" : "Sign out"}
     </button>
+    <p
+      class="border-t border-line px-4 py-2 text-xs text-fg-muted"
+      title={__MEMORIA_COMMIT__ ? `Commit ${__MEMORIA_COMMIT__}` : undefined}
+    >
+      Memoria · {version}
+    </p>
   </div>
 </details>
 
