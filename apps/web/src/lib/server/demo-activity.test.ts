@@ -20,13 +20,13 @@ describe("seasonOf", () => {
 });
 
 describe("sampleActivity", () => {
-  it("makes albums by season, and Nana's picks", () => {
+  it("makes albums by season, and Mnemosyne's picks", () => {
     const { albums } = sampleActivity(photos, family, now);
     expect(albums.map((a) => [a.name, a.ids.length])).toEqual([
       ["Fall 2026", 9],
       ["Summer 2026", 9],
       ["Spring 2026", 7],
-      ["Nana's picks", 8],
+      ["Mnemosyne's picks", 8],
     ]);
     for (const album of albums)
       expect(new Set(album.ids).size).toBe(album.ids.length);

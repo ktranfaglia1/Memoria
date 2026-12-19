@@ -132,12 +132,13 @@ function shouldPlayToday(now: ReturnType<typeof newYorkNow>): boolean {
     if (localStorage.getItem(SEASON_OFF_KEY) === "1") return false;
     if (localStorage.getItem(PLAYED_KEY) === dayKey(now)) return false;
     // A milestone celebration plays instead; the season can wait.
-    const milestone =
-      document.querySelector<HTMLElement>("[data-milestone]")?.dataset
-        .milestone;
+    const waiting =
+      document.querySelector<HTMLElement>("[data-milestone]")?.dataset;
     if (
-      milestone &&
-      Number(localStorage.getItem(MILESTONE_KEY) ?? 0) < Number(milestone)
+      waiting?.milestone &&
+      (waiting.preview !== undefined ||
+        Number(localStorage.getItem(MILESTONE_KEY) ?? 0) <
+          Number(waiting.milestone))
     )
       return false;
     localStorage.setItem(PLAYED_KEY, dayKey(now));

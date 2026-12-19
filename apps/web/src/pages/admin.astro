@@ -939,6 +939,19 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
 <script>
   import { confirmDialog, showToast } from "../lib/client/dialogs.ts";
 
+  // A link to a folded section (/admin#easter-eggs) opens it.
+  const openLinked = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const section = id ? document.getElementById(id) : null;
+    const folded =
+      section?.querySelector<HTMLDetailsElement>(":scope > details");
+    if (!folded) return;
+    folded.open = true;
+    section!.scrollIntoView({ block: "start" });
+  };
+  openLinked();
+  window.addEventListener("hashchange", openLinked);
+
   document
     .querySelector("[data-show-problems]")
     ?.addEventListener("click", (event) => {

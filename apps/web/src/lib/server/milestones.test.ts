@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { crossedSince, milestoneFor } from "./milestones.ts";
+import { crossedSince, milestoneFor, previewMilestone } from "./milestones.ts";
+
+describe("previewMilestone", () => {
+  it("is a hundred up to the library's own milestone", () => {
+    expect(previewMilestone(5_432, 0)).toBe(100);
+    expect(previewMilestone(5_432, 0.999)).toBe(5_400);
+  });
+
+  it("goes up to 1,000 for a small library", () => {
+    expect(previewMilestone(40, 0)).toBe(100);
+    expect(previewMilestone(40, 0.999)).toBe(1_000);
+  });
+});
 
 describe("milestoneFor", () => {
   it("is nothing below 100", () => {

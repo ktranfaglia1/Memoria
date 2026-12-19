@@ -52,6 +52,15 @@ export default function DemoTour({ year }: { year: number | null }) {
             </a>
           </li>
         ))}
+        {/* Not a stop like the others: last, quiet, for whoever looks. */}
+        <li className="flex shrink-0 items-center pr-1">
+          <a
+            href="/admin#easter-eggs"
+            className="px-1 py-1.5 whitespace-nowrap text-fg-muted hover:text-accent"
+          >
+            Psst… hidden extras ›
+          </a>
+        </li>
       </ul>
     </section>
   );

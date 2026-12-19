@@ -24,7 +24,11 @@ import {
   parseUserId,
   uploaders,
 } from "../lib/server/gallery.ts";
-import { MILESTONE_FRESH_MS, crossedSince } from "../lib/server/milestones.ts";
+import {
+  MILESTONE_FRESH_MS,
+  crossedSince,
+  previewMilestone,
+} from "../lib/server/milestones.ts";
 import { newComments } from "../lib/server/new-comments.ts";
 import Icon from "../components/Icon.astro";
 import { MAX_SEARCH, parseSearch } from "../lib/server/search.ts";
@@ -60,6 +64,10 @@ const [overview, memories, people, role, openPhoto, videos, unread] =
 const { span, years } = overview;
 // Celebrated on the whole library only: a filtered view's count isn't it.
 const milestone = filtered ? null : crossedSince(span.count, overview.before);
+// ?milestone (Admin → Easter eggs) plays one, whatever this device has seen.
+const milestonePreview = Astro.url.searchParams.has("milestone")
+  ? previewMilestone(span.count)
+  : null;
 
 const byName = filter.by
   ? people.find((person) => person.id === filter.by)?.name
@@ -139,12 +147,19 @@ const showTour =
       openPhoto={openPhoto ?? undefined}
       openComments={Astro.url.searchParams.get("comments") === "1"}
     />
-    {milestone && (
+    {milestonePreview ? (
       <>
         {/* Tells the seasonal show to wait its turn. */}
-        <div data-milestone={milestone} hidden />
-        <Milestone client:only="react" mark={milestone} />
+        <div data-milestone={milestonePreview} data-preview hidden />
+        <Milestone client:only="react" mark={milestonePreview} preview />
       </>
+    ) : (
+      milestone && (
+        <>
+          <div data-milestone={milestone} hidden />
+          <Milestone client:only="react" mark={milestone} />
+        </>
+      )
     )}
   </main>
 </BaseLayout>
