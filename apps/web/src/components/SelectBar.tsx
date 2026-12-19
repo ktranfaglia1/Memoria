@@ -43,7 +43,7 @@ export default function SelectBar({
     <div
       role="toolbar"
       aria-label="Selected photos"
-      className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-lg items-center gap-0.5 rounded-2xl border border-line bg-surface/95 p-1 text-fg shadow-xl backdrop-blur sm:bottom-6 sm:w-fit sm:max-w-none sm:gap-1 sm:p-1.5"
+      className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-lg items-center gap-0.5 rounded-2xl border border-line bg-surface/95 p-1 text-fg shadow-xl backdrop-blur lg:bottom-6 lg:w-fit lg:max-w-none lg:gap-1 lg:p-1.5"
     >
       <button
         type="button"
@@ -58,12 +58,12 @@ export default function SelectBar({
       </button>
       <span
         aria-live="polite"
-        className="shrink-0 pr-1.5 text-sm font-semibold tabular-nums sm:pr-3"
+        className="shrink-0 pr-1.5 text-sm font-semibold tabular-nums lg:pr-3"
       >
         {count.toLocaleString("en-US")}
-        <span className="max-sm:sr-only"> selected</span>
+        <span className="max-lg:sr-only"> selected</span>
       </span>
-      <span aria-hidden="true" className="h-7 w-px shrink-0 bg-line sm:mr-1" />
+      <span aria-hidden="true" className="h-7 w-px shrink-0 bg-line lg:mr-1" />
       <Action
         label={allSelected ? "Clear selection" : "Select all"}
         short={allSelected ? "Clear" : "All"}
@@ -104,13 +104,13 @@ function Action({
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[0.6875rem] font-medium whitespace-nowrap disabled:opacity-40 sm:flex-none sm:flex-row sm:gap-1.5 sm:px-3 sm:py-2 sm:text-sm ${
+      className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[0.6875rem] font-medium whitespace-nowrap disabled:opacity-40 lg:flex-none lg:flex-row lg:gap-1.5 lg:px-3 lg:py-2 lg:text-sm ${
         danger ? "text-danger hover:bg-danger-soft" : "hover:bg-canvas"
       }`}
     >
       <Icon>{icon}</Icon>
-      <span className="sm:hidden">{short}</span>
-      <span className="max-sm:hidden">{label}</span>
+      <span className="lg:hidden">{short}</span>
+      <span className="max-lg:hidden">{label}</span>
     </button>
   );
 }

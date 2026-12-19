@@ -104,7 +104,9 @@ export default function AlbumPicker({ photos, onDone, onClose }: Props) {
                 )}
               </span>
               <span className="min-w-0">
-                <span className="block truncate">{album.name}</span>
+                <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                  {album.name}
+                </span>
                 <span className="text-xs text-fg-muted">
                   {countMedia(
                     album.photoCount - album.videoCount,

@@ -28,8 +28,10 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
   <div class="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-line bg-surface py-1 text-sm text-fg shadow-lg">
     <div class="flex items-center gap-2 border-b border-line py-3 pr-2.5 pl-4">
       <div class="min-w-0 flex-1">
-        <p class="truncate font-medium">{user.name || "Signed in"}</p>
-        <p class="truncate text-xs text-fg-muted">
+        <p class="font-medium [overflow-wrap:anywhere]">
+          {user.name || "Signed in"}
+        </p>
+        <p class="text-xs text-fg-muted [overflow-wrap:anywhere]">
           {isDemo ? "Visiting the demo" : user.email}
         </p>
       </div>
