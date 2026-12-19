@@ -55,45 +55,49 @@ const day = (ms: number | null) =>
 ---
 
 <BaseLayout title="Demo · Memoria" current="admin">
-  <main class="shell pb-6 [--shell-max:47rem]">
-    <p class="mt-7 text-sm">
-      <a href="/admin" class="hit-area text-fg-muted hover:text-fg">
-        ‹ Admin
-      </a>
-    </p>
-    <h1 class="mt-2 font-serif text-3xl font-medium">Demo photos</h1>
-    <p class="text-fg-muted mt-1 text-sm">
-      {`${total} ${total === 1 ? "photo" : "photos"}`}, public to anyone.
-      Location and camera details are removed before upload.
-    </p>
-    {demoUrl && (
-      <p class="mt-3 text-sm">
-        <a
-          href={`${demoUrl}/sign-in?from=family`}
-          data-guest-view
-          class="text-accent font-medium"
-        >
-          View as a guest →
+  <!-- Wide screens: the uploader with the sample-activity card beside it, as
+       on Upload, then the photos across the full width. -->
+  <main class="shell pb-6 [--shell-max:72rem] lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-x-12">
+    <div>
+      <p class="mt-7 text-sm">
+        <a href="/admin" class="hit-area text-fg-muted hover:text-fg">
+          ‹ Admin
         </a>
       </p>
-    )}
+      <h1 class="mt-2 font-serif text-3xl font-medium">Demo photos</h1>
+      <p class="text-fg-muted mt-1 text-sm">
+        {`${total} ${total === 1 ? "photo" : "photos"}`}, public to anyone.
+        Location and camera details are removed before upload.
+      </p>
+      {demoUrl && (
+        <p class="mt-3 text-sm">
+          <a
+            href={`${demoUrl}/sign-in?from=family`}
+            data-guest-view
+            class="text-accent font-medium"
+          >
+            View as a guest →
+          </a>
+        </p>
+      )}
 
-    <DemoUploader client:load originalEdge={DEMO_ORIGINAL_EDGE} />
+      <DemoUploader client:load originalEdge={DEMO_ORIGINAL_EDGE} />
 
-    {removed && (
-      <Alert tone="success" className="mt-4">
-        Removed from the demo.
-      </Alert>
-    )}
+      {removed && (
+        <Alert tone="success" className="mt-4">
+          Removed from the demo.
+        </Alert>
+      )}
 
-    {filled && (
-      <Alert tone="success" className="mt-4">
-        The sample family has new albums, favorites and comments.
-      </Alert>
-    )}
+      {filled && (
+        <Alert tone="success" className="mt-4">
+          The sample family has new albums, favorites and comments.
+        </Alert>
+      )}
+    </div>
 
     {list.length > 0 && (
-      <section class="border-line bg-surface mt-6 rounded-xl border p-4">
+      <section class="border-line bg-surface mt-6 rounded-xl border p-4 lg:mt-7">
         <h2 class="font-serif text-lg font-medium">Make it look lived in</h2>
         <p class="text-fg-muted mt-1 text-sm">
           Albums, favorites and comments from the sample family. Run again after
@@ -119,9 +123,11 @@ const day = (ms: number | null) =>
     )}
 
     {list.length === 0 ? (
-      <p class="text-fg-muted mt-6 text-sm">No photos in the demo yet.</p>
+      <p class="text-fg-muted mt-6 text-sm lg:col-span-2">
+        No photos in the demo yet.
+      </p>
     ) : (
-      <ul class="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <ul class="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:col-span-2 lg:mt-10 lg:grid-cols-6">
         {list.map((p) => (
           <li class="border-line bg-surface overflow-hidden rounded-lg border">
             <img
