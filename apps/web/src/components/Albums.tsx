@@ -87,7 +87,7 @@ export default function Albums({
                 )}
               </span>
             </span>
-            <span className="mt-3 block truncate font-serif text-lg leading-tight font-medium">
+            <span className="mt-3 line-clamp-2 font-serif text-lg leading-tight font-medium [overflow-wrap:anywhere]">
               Favorites
             </span>
             <span className="text-sm text-fg-muted">
@@ -133,7 +133,7 @@ export default function Albums({
                   )}
                 </span>
               </span>
-              <span className="mt-3 block truncate font-serif text-lg leading-tight font-medium">
+              <span className="mt-3 line-clamp-2 font-serif text-lg leading-tight font-medium [overflow-wrap:anywhere]">
                 {album.name}
               </span>
               <span className="text-sm text-fg-muted">
@@ -164,7 +164,7 @@ export default function Albums({
                 </svg>
               </span>
             </span>
-            <span className="mt-3 block truncate font-serif text-lg leading-tight font-medium">
+            <span className="mt-3 line-clamp-2 font-serif text-lg leading-tight font-medium [overflow-wrap:anywhere]">
               Recently deleted
             </span>
             <span className="text-sm text-fg-muted">

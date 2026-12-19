@@ -124,8 +124,8 @@ export default function DateDialog({
             The earliest says {long.format(earliest)}. It was really taken:
           </p>
         )}
-        <div className="mt-3 flex gap-2">
-          <label className="min-w-0 flex-1 text-sm">
+        <div className="mt-3 flex flex-wrap gap-2">
+          <label className="min-w-40 flex-1 text-sm">
             <span className="text-fg-muted">Date</span>
             <input
               type="date"
@@ -138,7 +138,7 @@ export default function DateDialog({
               className="mt-1 block w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 text-base"
             />
           </label>
-          <label className="w-32 shrink-0 text-sm">
+          <label className="min-w-38 flex-1 text-sm sm:flex-none">
             <span className="text-fg-muted">Time</span>
             <input
               type="time"
