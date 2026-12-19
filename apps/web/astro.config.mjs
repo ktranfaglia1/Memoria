@@ -61,5 +61,13 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    // The version (scripts/version.ts) and commit the deploy workflow built;
+    // "dev" anywhere else.
+    define: {
+      __MEMORIA_VERSION__: JSON.stringify(process.env.MEMORIA_VERSION ?? "dev"),
+      __MEMORIA_COMMIT__: JSON.stringify(
+        (process.env.GITHUB_SHA ?? "").slice(0, 7),
+      ),
+    },
   },
 });
