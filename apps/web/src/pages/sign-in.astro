@@ -119,21 +119,32 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
   <main
     class:list={[
       "relative mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 pb-16",
-      isDemo && "md:max-w-lg",
+      // As wide as the description's two lines, whatever the font.
+      isDemo && "md:w-fit md:max-w-none",
     ]}
   >
     <h1 class="flex items-center gap-3 font-serif text-5xl font-medium">
       <Mark class="size-14 shrink-0" />
       Memoria
     </h1>
-    <p class="text-fg-muted mt-3 text-lg text-balance">
-      {isDemo
-        ? "One private place for a whole family's photos and videos. Try it with sample photos."
-        : "Our family's photos, kept together."}
+    <p
+      class:list={[
+        "text-fg-muted mt-3 text-lg text-balance",
+        isDemo && "md:whitespace-nowrap",
+      ]}
+    >
+      {isDemo ? (
+        <>
+          One private place for a whole family's <br class="max-md:hidden" />
+          photos and videos. Try it with sample photos.
+        </>
+      ) : (
+        "Our family's photos, kept together."
+      )}
     </p>
 
     {message && (
-      <Alert tone="error" className="mt-6">
+      <Alert tone="error" className="mt-6 w-0 min-w-full">
         {message}
         {notAllowed && demoUrl && (
           <>
@@ -176,8 +187,8 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
         >
           Enter the demo
         </button>
-        <p class="text-fg-muted mt-4 text-center text-sm text-balance">
-          {" "}
+        {/* Wraps to the column instead of widening it, like the alert. */}
+        <p class="w-0 min-w-full text-fg-muted mt-4 text-center text-sm text-balance">
           No account needed. Only you see your changes, and they reset every
           night.
         </p>
