@@ -405,7 +405,7 @@ export default function Importer({
         <Alert className="mb-5">
           The home PC has {plural(status.waiting, "item")} (
           {size(status.waitingBytes)}) left to copy from the import folder. It
-          works through them while it's on; the admin page lists any it couldn't
+          works through them while it's on, and Admin lists any it couldn't
           find.
         </Alert>
       )}
@@ -434,7 +434,7 @@ export default function Importer({
         {optionBox(
           "skipEdited",
           "Skip Google's edited copies",
-          'Leaves out "-edited" files when their original is there too.',
+          "Leaves out “-edited” files when their original is there too.",
         )}
         {optionBox(
           "skipLivePhotoVideos",
@@ -444,7 +444,7 @@ export default function Importer({
         {optionBox(
           "makeAlbums",
           "Make albums from album folders",
-          'Takeout\'s album folders become albums (not "Photos from 2019" and the like).',
+          "Takeout's album folders become albums (except ones like “Photos from 2019”).",
         )}
         {people.length > 1 && (
           <label className="flex items-center gap-3 py-2">
@@ -650,8 +650,8 @@ function Review({
             </span>
             <span className="block text-fg-muted">
               Not the same file, but Memoria has a photo taken in the same
-              second. Google's "Storage saver" copies look like this. Left
-              unticked, they're imported too.
+              second. Google's “Storage saver” copies look like this. Untick
+              this to import them too.
             </span>
           </span>
         </label>

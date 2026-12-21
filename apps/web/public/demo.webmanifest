@@ -1,7 +1,7 @@
 {
   "name": "Memoria Demo",
   "short_name": "Memoria Demo",
-  "description": "A private family photo library, to try with sample photos",
+  "description": "A private family photo library, filled with sample photos",
   "id": "/",
   "start_url": "/",
   "scope": "/",

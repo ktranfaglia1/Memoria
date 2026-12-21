@@ -99,7 +99,7 @@ export default function Slideshow({
       .catch(() => {
         if (!stale)
           setError(
-            "Couldn't load the photos. Check the connection and try again.",
+            "Couldn't load the photos. Check your connection and try again.",
           );
       });
     return () => {

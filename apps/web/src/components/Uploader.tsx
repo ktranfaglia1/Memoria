@@ -684,8 +684,8 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
         <Alert tone="warning" className="mt-4">
           {countFiles(notUploaded)}{" "}
           {notUploaded.length === 1 ? "wasn't" : "weren't"} uploaded, probably
-          because of a weak connection. Tap Retry, or select the same files
-          again later: anything already in your library is skipped.
+          because of a weak connection. Tap Retry, or choose the same files
+          again later: anything already in the library is skipped.
         </Alert>
       )}
 
@@ -702,7 +702,7 @@ export default function Uploader({ demo = false }: { demo?: boolean }) {
           <div className="flex items-baseline justify-between text-sm">
             <p aria-live="polite">
               {finished} of {items.length} done · {count("done")} uploaded ·{" "}
-              {count("duplicate")} already saved
+              {count("duplicate")} already in library
               {count("skipped") > 0 && ` · ${count("skipped")} skipped`}
               {count("inbox_full") > 0 &&
                 ` · ${count("inbox_full")} wait for backup`}

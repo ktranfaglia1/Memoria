@@ -4,7 +4,7 @@ Runs on the home Windows PC. A sync pass asks the API for photos waiting in the 
 
 It runs in two ways:
 
-- **Live mode** (`pnpm --filter @memoria/agent live`, the usual way): stays running and keeps one outgoing WebSocket open to the site. The site then shows the home computer as on, its **Save them now** button starts a sync, and people can bring back an original (or play a video) that is only on the drive. It syncs each time it connects, so starting up and waking from sleep are covered, and the site asks it to sync 15 minutes after the last of a batch of uploads (at most two hours after the first; `src/lib/server/sync-soon.ts` in the web app). It sends a small ping every 30 seconds; there's no polling for work.
+- **Live mode** (`pnpm --filter @memoria/agent live`, the usual way): stays running and keeps one outgoing WebSocket open to the site. The site then shows the home PC as on, its **Save them now** button starts a sync, and people can bring back an original (or play a video) that is only on the drive. It syncs each time it connects, so starting up and waking from sleep are covered, and the site asks it to sync 15 minutes after the last of a batch of uploads (at most two hours after the first; `src/lib/server/sync-soon.ts` in the web app). It sends a small ping every 30 seconds; there's no polling for work.
 - **One pass** (`pnpm --filter @memoria/agent sync`): syncs once and exits. Handy for testing, and as a fallback.
 
 The PC only makes outgoing connections; nothing on it is exposed to the internet.
@@ -51,7 +51,7 @@ Photos are filed by the date taken from their EXIF data, or by the upload date w
    - **Actions:** Start a program → `scripts\run-live.cmd` in this folder (full path).
    - **Conditions:** untick **Start the task only if the computer is on AC power**.
    - **Settings:** untick **Stop the task if it runs longer than** (it is meant to keep running); tick **If the task fails, restart every** 1 minute, up to 999 times; **If the task is already running:** Do not start a new instance.
-   - Right-click the task → **End** (if it's running), then **Run**. The site's Upload page should then say the home computer is on.
+   - Right-click the task → **End** (if it's running), then **Run**. The site's Upload page should then say the home PC is on.
 
 `scripts\run-agent.cmd` (one pass, then exit) is still there for testing or if you ever want to go back to the old way.
 

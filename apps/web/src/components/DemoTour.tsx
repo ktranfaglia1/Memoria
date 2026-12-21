@@ -32,7 +32,7 @@ export default function DemoTour({ year }: { year: number | null }) {
     window.memoriaInstall = undefined;
     setCanInstall(false);
     if ((await offer.userChoice).outcome === "accepted")
-      showToast("Installed. It resets nightly, like the demo.");
+      showToast("Installed. It resets every night, like the demo.");
   }
 
   function dismiss() {

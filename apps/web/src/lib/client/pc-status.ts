@@ -124,7 +124,7 @@ export interface PcSummary {
   short: string;
   /** A sentence's worth: "The home PC is on". */
   headline: string;
-  /** "On since 2hrs ago", "Last on 3 days ago", or null if never seen. */
+  /** "Connected 2 hr ago", "Last on 3 days ago", or null if never seen. */
   since: string | null;
   /** Saving is possible right now. */
   canSave: boolean;
@@ -140,7 +140,7 @@ export function describePc(
       tone: "accent",
       short: "Saving",
       headline: "Saving to the home PC",
-      since: since === null ? null : `On since ${ago(since)}`,
+      since: since === null ? null : `Connected ${ago(since)}`,
       canSave: false,
     };
   }
@@ -149,7 +149,7 @@ export function describePc(
       tone: "ok",
       short: "PC on",
       headline: "The home PC is on",
-      since: since === null ? null : `On since ${ago(since)}`,
+      since: since === null ? null : `Connected ${ago(since)}`,
       canSave: waiting > 0 && !syncing,
     };
   }

@@ -21,7 +21,7 @@ export async function prepareRepository(
   const root = parse(repoDir).root;
   if (root && !existsSync(root)) {
     throw new Error(
-      `The backup drive isn't connected (${root} not found). Plug in the WD drive and try again.`,
+      `The backup drive isn't connected (${root} not found). Plug it in and try again.`,
     );
   }
   const initialized = existsSync(join(repoDir, "config"));
@@ -41,16 +41,13 @@ export async function prepareRepository(
 
       ${password}
 
-  Save it in your password manager now. Without it, the backup on the WD
-  drive can't be opened, so a lost PC drive could not be restored.
+  Save it in your password manager now. Without it, the backup can't be opened, so a lost PC drive could not be restored.
   ************************************************************************
 `);
   }
   if (await restic.isRepository()) return;
   if (initialized) {
-    throw new Error(
-      "The backup password doesn't open the backup on the WD drive.",
-    );
+    throw new Error("The saved password doesn't open the existing backup.");
   }
   log(`creating the backup repository in ${repoDir}`);
   await restic.init();

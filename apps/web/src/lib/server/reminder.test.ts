@@ -20,7 +20,7 @@ describe("buildReminder", () => {
     const message = buildReminder(base, { now })!;
     expect(message.subject).toBe("Memoria: 12 photos to back up");
     expect(message.text).toContain(
-      "12 photos on the home drive aren't backed up yet.",
+      "12 photos on the home PC aren't backed up yet.",
     );
     expect(message.text).toContain("Last backup: Nov 22, 2026 (7 days ago)");
     expect(message.text).not.toContain("Problems");
@@ -46,9 +46,9 @@ describe("buildReminder", () => {
       },
       { now },
     )!.text;
-    expect(text).toContain("1 photo on the home drive isn't backed up yet.");
+    expect(text).toContain("1 photo on the home PC isn't backed up yet.");
     expect(text).toContain("Last backup: never");
-    expect(text).toContain("Waiting for the PC to sync: 3 photos.");
+    expect(text).toContain("Waiting for the home PC to save: 3 photos.");
     expect(text).toContain("2 failed uploads, 1 sync run with errors");
   });
 });

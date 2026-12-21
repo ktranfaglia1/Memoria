@@ -79,10 +79,10 @@ export function buildReminder(
   if (stats.awaitingBackup === 0 && !force) return null;
   const lines = [
     stats.awaitingBackup > 0
-      ? `${plural(stats.awaitingBackup, "photo")} on the home drive ${stats.awaitingBackup === 1 ? "isn't" : "aren't"} backed up yet.`
-      : "Everything on the home drive is backed up.",
+      ? `${plural(stats.awaitingBackup, "photo")} on the home PC ${stats.awaitingBackup === 1 ? "isn't" : "aren't"} backed up yet.`
+      : "Everything on the home PC is backed up.",
     "",
-    "To back up: plug in the WD drive and double-click Back up now on the PC.",
+    "To back up: on the home PC, plug in the backup drive and double-click Back up now.",
     "",
     `Last backup: ${
       stats.lastBackupAt
@@ -92,12 +92,12 @@ export function buildReminder(
   ];
   if (stats.waitingForPc > 0) {
     lines.push(
-      `Waiting for the PC to sync: ${plural(stats.waitingForPc, "photo")}.`,
+      `Waiting for the home PC to save: ${plural(stats.waitingForPc, "photo")}.`,
     );
   }
   if (stats.uploadFailures7d > 0 || stats.failedSyncRuns7d > 0) {
     lines.push(
-      `Problems this week: ${plural(stats.uploadFailures7d, "failed upload")}, ${plural(stats.failedSyncRuns7d, "sync run")} with errors. Details on the admin page.`,
+      `Problems this week: ${plural(stats.uploadFailures7d, "failed upload")}, ${plural(stats.failedSyncRuns7d, "sync run")} with errors. See the Admin page for details.`,
     );
   }
   lines.push(

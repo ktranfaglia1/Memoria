@@ -53,7 +53,7 @@ export default function AlbumHeader({ album }: { album: Album }) {
   async function remove() {
     if (
       !(await confirmDialog({
-        title: `Delete the album "${name}"?`,
+        title: `Delete the album “${name}”?`,
         message: "Its photos stay in Photos; only the album goes.",
         confirmLabel: "Delete album",
         danger: true,
