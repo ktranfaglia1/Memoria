@@ -40,7 +40,7 @@ export default function DateDialog({
     setError(null);
     if (await onSave(change)) return;
     setSaving(false);
-    setError("Couldn't save that. Check your connection and try again.");
+    setError("Couldn't save the date. Check your connection and try again.");
   }
 
   function submit() {
@@ -121,7 +121,7 @@ export default function DateDialog({
         )}
         {many && together && (
           <p className="mt-2 text-sm text-fg-muted">
-            The earliest says {long.format(earliest)}. It was really taken:
+            The earliest is dated {long.format(earliest)}. It was really taken:
           </p>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
@@ -166,7 +166,7 @@ export default function DateDialog({
             onClick={() => void save({ to: "file" })}
             className="hit-area mt-3 text-sm font-medium text-accent disabled:opacity-60"
           >
-            Go back to the date in the file{many ? "s" : ""}
+            Use the date in the file{many ? "s" : ""}
           </button>
         )}
         <div className="mt-5 flex justify-end gap-3 text-sm">

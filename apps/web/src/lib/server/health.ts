@@ -91,7 +91,7 @@ function pcCard(
       ...base,
       tone: "ok",
       value: "On",
-      detail: pc.since ? `Since ${ago(pc.since)}` : "Connected",
+      detail: pc.since ? `Connected ${ago(pc.since)}` : "Connected",
     };
   }
   if (pc.since === null) {

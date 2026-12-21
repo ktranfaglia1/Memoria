@@ -47,8 +47,8 @@ const nothingYet = log.total === 0 && !plain.includes("?");
     ) : (
       <>
         <p class="mt-1 text-sm text-fg-muted">
-          Every file you've added. Anything listed here arrived safely;
-          permanently removed photos aren't listed.
+          Every file you've added that arrived safely. Permanently removed
+          photos aren't listed.
         </p>
         <UploadLog page="/uploads" query={query} log={log} />
       </>

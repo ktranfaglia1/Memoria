@@ -30,7 +30,7 @@ const theme = fromAccount ? await savedTheme(db, user!.id) : null;
 const demoPreview = isDemo
   ? {
       title: "Memoria: try the demo",
-      text: "A private photo library a family keeps at home. Add photos from any phone; the originals are saved on your own computer. No account needed.",
+      text: "One private place for a whole family's photos and videos. Add them from any phone; the originals are kept on your own computer. No account needed to look around.",
       url: new URL("/", Astro.url.origin).href,
       image: new URL("/demo-preview.png?v=1", Astro.url.origin).href,
     }

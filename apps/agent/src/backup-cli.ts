@@ -35,7 +35,7 @@ async function main(): Promise<number> {
   );
   if (!config.backupRepo) {
     throw new Error(
-      'Set "backupRepo" in config.json to a folder on the WD drive, e.g. "E:\\\\MemoriaBackup".',
+      'Set "backupRepo" in config.json to a folder on the backup drive, e.g. "E:\\\\MemoriaBackup".',
     );
   }
   const release = await acquireLock(

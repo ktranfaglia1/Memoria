@@ -257,7 +257,7 @@ export default function Viewer({
       if (!controller.signal.aborted) {
         setRestore({
           state: "failed",
-          message: "Couldn't reach Memoria. Check the connection.",
+          message: "Couldn't reach Memoria. Check your connection.",
         });
       }
     }
@@ -285,7 +285,7 @@ export default function Viewer({
       onFailed: (quarters) => {
         add(-quarters);
         showToast(
-          "Couldn't turn the photo. Check the connection and try again.",
+          "Couldn't rotate the photo. Check your connection and try again.",
           { tone: "error" },
         );
       },
@@ -314,7 +314,7 @@ export default function Viewer({
     } catch {
       if (controller.signal.aborted) return;
       setSaving(null);
-      showToast("Couldn't get it. Check the connection and try again.", {
+      showToast("Couldn't download it. Check your connection and try again.", {
         tone: "error",
       });
     }
@@ -655,7 +655,7 @@ export default function Viewer({
                   : photo.onDrive
                     ? restoreNote("video")
                     : photo.importing
-                      ? "This video is being saved on the home PC. It can be played here after that."
+                      ? "This video is being saved on the home PC. You can play it here once that's done."
                       : "This video isn't in the cloud right now."}
               </p>
             )}
@@ -664,8 +664,8 @@ export default function Viewer({
           <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white/70">
             No preview yet.
             {photo.originalInCloud
-              ? " The admin page can make one."
-              : " The original is on the home PC; use Get the original below, or make previews from the admin page."}
+              ? " An admin can make one from the Admin page."
+              : " The original is on the home PC; tap Get the original below, or an admin can make a preview from the Admin page."}
           </p>
         )}
       </div>

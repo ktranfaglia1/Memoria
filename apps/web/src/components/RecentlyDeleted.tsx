@@ -79,7 +79,7 @@ export default function RecentlyDeleted({
       action === "purge" &&
       !(await confirmDialog({
         title: `Permanently remove ${what}?`,
-        message: `${n === 1 ? "It" : "They"} can't be restored. Originals already on the home PC are moved to its "Removed from Memoria" folder, not deleted.`,
+        message: `${n === 1 ? "It" : "They"} can't be restored. Originals already on the home PC are moved to its “Removed from Memoria” folder, not deleted.`,
         confirmLabel: "Remove permanently",
         danger: true,
       }))

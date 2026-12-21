@@ -71,7 +71,7 @@ export default function CommentsSheet({ photoId, onClose, onCount }: Props) {
       setSendError(
         error instanceof HttpError
           ? error.message
-          : "Couldn't post that. Check your connection and try again.",
+          : "Couldn't post your comment. Check your connection and try again.",
       );
     } finally {
       setSending(false);

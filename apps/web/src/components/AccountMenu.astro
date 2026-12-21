@@ -173,9 +173,12 @@ const initial = (name.match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
       const saved = chooseTheme(theme);
       flick(theme);
       if (!(await saved)) {
-        showToast("Couldn't save that to your account. Try again.", {
-          tone: "error",
-        });
+        showToast(
+          "Couldn't save your theme. Check your connection and try again.",
+          {
+            tone: "error",
+          },
+        );
       }
     });
   }

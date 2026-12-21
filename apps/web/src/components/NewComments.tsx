@@ -47,9 +47,12 @@ export default function NewComments({ initial }: { initial: NewComment[] }) {
       await markAllSeen(before[0]!.createdAt);
     } catch {
       setComments(before);
-      showToast("Couldn't save that. Check your connection and try again.", {
-        tone: "error",
-      });
+      showToast(
+        "Couldn't mark them as read. Check your connection and try again.",
+        {
+          tone: "error",
+        },
+      );
     }
   }
 

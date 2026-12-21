@@ -308,7 +308,7 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
            it has used to check in. -->
         <div>
           {liveAgents.length === 0 ? (
-            <p class="px-4 py-2.5 text-fg-muted">No agent registered.</p>
+            <p class="px-4 py-2.5 text-fg-muted">No home PC set up yet.</p>
           ) : (
             <ul class="divide-y divide-line">
               {liveAgents.map((agent) => {
@@ -434,14 +434,13 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
           </ul>
         ) : (
           <p class="px-4 py-3 text-fg-muted">
-            No sync runs reported yet. They appear after the PC agent's next
-            run.
+            No syncs yet. They appear here after the home PC's next one.
           </p>
         )}
         {lastRun && (lastRun.error || lastRun.failed > 0) && (
           <div class="px-4 py-3">
             <Alert tone="warning">
-              The last sync had problems; the PC's log has the full story:{" "}
+              The last sync had problems. The details are in the PC's log:{" "}
               <code>
                 %LOCALAPPDATA%
                 <wbr />
@@ -458,13 +457,12 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
         id="backups"
         title="Backups"
         icon="drive"
-        description="Copies of the library on the WD drive."
+        description="Copies of the library on the backup drive."
         class="mb-5 break-inside-avoid"
       >
         <div class="flex flex-wrap gap-1.5 px-4 py-3">
           <Badge tone="ok">
-            {o.storage.backedUp.toLocaleString("en-US")} backed up to the WD
-            drive
+            {o.storage.backedUp.toLocaleString("en-US")} backed up
           </Badge>
           {o.storage.awaitingBackup > 0 && (
             <Badge tone={cards[1].tone === "warn" ? "warn" : "neutral"}>
@@ -485,7 +483,7 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
                   ? lastBackup.error
                     ? `Failed: ${lastBackup.error}`
                     : `${lastBackup.photoCount.toLocaleString("en-US")} newly backed up`
-                  : "On the PC, plug in the WD drive and double-click Back up now."}
+                  : "On the PC, plug in the backup drive and double-click Back up now."}
               </span>
             </span>
             {lastBackup ? (
@@ -511,7 +509,7 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
                   ? lastVerify.error
                     ? `Failed: ${lastVerify.error}`
                     : `${lastVerify.photoCount.toLocaleString("en-US")} photos matched`
-                  : "On the PC, double-click Test restore (with the WD drive plugged in)."}
+                  : "On the PC, plug in the backup drive and double-click Test restore."}
               </span>
             </span>
             {lastVerify ? (
@@ -530,8 +528,8 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
             <span>
               <span class="font-medium">Copy of the database</span>
               <span class="block text-xs text-fg-muted">
-                Albums, comments and favorites. The PC makes one every week, and
-                the next backup takes it too.
+                Albums, comments and favorites. The home PC copies them every
+                week, and the next backup includes that copy.
               </span>
             </span>
             <span title={o.databaseCopyAt ? when(o.databaseCopyAt) : undefined}>
@@ -583,8 +581,8 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
           <div class="grid grid-cols-[7.5rem_1fr] gap-x-3 px-4 py-2.5">
             <dt class="row-span-2 text-fg-muted">Cloud inbox</dt>
             <dd>
-              {size(o.storage.inCloudBytes)} of 9 GB ({o.storage.inCloud}{" "}
-              originals)
+              {size(o.storage.inCloudBytes)} of 9 GB (
+              {count(o.storage.inCloud, "original")})
             </dd>
             <dd class="col-start-2 mt-2 h-1.5 overflow-hidden rounded bg-line">
               <div
@@ -596,12 +594,13 @@ const scrollBox = "max-h-48 overflow-y-auto overscroll-contain";
           <div class="grid grid-cols-[7.5rem_1fr] gap-x-3 px-4 py-2.5">
             <dt class="row-span-2 text-fg-muted">Home drive</dt>
             <dd>
-              {o.storage.onDrive} photos · {size(o.storage.onDriveBytes)}
+              {count(o.storage.onDrive, "photo")} ·{" "}
+              {size(o.storage.onDriveBytes)}
             </dd>
           </div>
           <div class="grid grid-cols-[7.5rem_1fr] gap-x-3 px-4 py-2.5">
             <dt class="row-span-2 text-fg-muted">Previews</dt>
-            <dd>{o.storage.withPreview} photos have a preview</dd>
+            <dd>{o.storage.withPreview.toLocaleString("en-US")} made</dd>
             {o.storage.missingPreview > 0 && (
               <dd class="col-start-2 mt-2">
                 <AdminPreviews

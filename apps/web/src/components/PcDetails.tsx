@@ -48,7 +48,7 @@ export default function PcDetails({
     if (result === "asleep") {
       setNote("The home PC just went to sleep. Try again later.");
     } else if (result === "failed") {
-      setNote("Couldn't reach Memoria. Try again.");
+      setNote("Couldn't reach Memoria. Check your connection and try again.");
     }
     setAsking(false);
   }
@@ -67,21 +67,21 @@ export default function PcDetails({
             {items(waiting)} waiting
           </Badge>
         ) : (
-          <Badge tone="ok">All saved on the PC</Badge>
+          <Badge tone="ok">All saved</Badge>
         )}
       </div>
       <p className="mt-2 text-fg-muted">
         {waiting === 0
-          ? "Everything is saved on the home computer."
+          ? "Everything is saved on the home PC."
           : pc.tone === "accent"
-            ? `Copying ${waiting === 1 ? "it" : "them"} to the home computer now.`
-            : `${waiting === 1 ? "It's" : "They're"} safe in the cloud until the home computer saves ${waiting === 1 ? "it" : "them"}${status.online ? "" : ", next time it's on"}.`}
+            ? `Copying ${waiting === 1 ? "it" : "them"} to the home PC now.`
+            : `${waiting === 1 ? "It's" : "They're"} safe in the cloud until the home PC saves ${waiting === 1 ? "it" : "them"}${status.online ? "" : ", next time it's on"}.`}
       </p>
 
       {sample && (
         <p className="mt-2 border-t border-line pt-2 text-xs text-fg-muted">
-          Simulated in the demo. The real Memoria shows the family's home PC
-          here, live.
+          Simulated in the demo. In the real Memoria, this shows the family's
+          home PC, live.
         </p>
       )}
       {pc.canSave && !sample && (

@@ -684,7 +684,7 @@ export default function Gallery({
 
   function downloadSelected() {
     if (selectedPhotos.length > MAX_DOWNLOAD) {
-      flash(`Choose up to ${MAX_DOWNLOAD} to download at a time.`);
+      flash(`You can download up to ${MAX_DOWNLOAD} at a time.`);
     } else setDownloading(selectedPhotos);
   }
 
@@ -727,7 +727,7 @@ export default function Gallery({
       await setFavorites([...ids], value);
     } catch {
       showFavorite(ids, !value);
-      fail("Couldn't save that. Check your connection and try again.");
+      fail("Couldn't update favorites. Check your connection and try again.");
       return;
     }
     dropUnhearted();
@@ -744,7 +744,7 @@ export default function Gallery({
       await setFavorite(id, favorite);
     } catch {
       showFavorite(ids, !favorite);
-      fail("Couldn't save that. Check your connection and try again.");
+      fail("Couldn't update favorites. Check your connection and try again.");
     }
   }
 
@@ -969,8 +969,8 @@ export default function Gallery({
       </p>
       {filter.search && (
         <p className="mx-auto mt-2 max-w-sm text-sm text-fg-muted">
-          Search looks at dates (“december 2024”), file names, people, albums
-          and comments, not at what's in the picture.
+          Search covers dates (“December 2024”), file names, people, albums and
+          comments, but not what's in the picture.
         </p>
       )}
     </div>
@@ -979,7 +979,7 @@ export default function Gallery({
       <EmptyArt kind="photos" />
       {demo ? (
         <>
-          <p className="mt-4 font-serif text-xl">You cleared them all.</p>
+          <p className="mt-4 font-serif text-xl">You've deleted them all.</p>
           <p className="mt-2 text-sm text-fg-muted">
             They're in{" "}
             <a href="/trash" className="font-medium text-accent">
@@ -990,9 +990,9 @@ export default function Gallery({
         </>
       ) : (
         <>
-          <p className="mt-4 font-serif text-xl">The first photos go here.</p>
+          <p className="mt-4 font-serif text-xl">No photos yet.</p>
           <p className="mt-2 text-sm text-fg-muted">
-            Add some from your phone and everyone will see them.
+            Add some from your phone or computer for everyone to see.
           </p>
           <a
             href="/upload"

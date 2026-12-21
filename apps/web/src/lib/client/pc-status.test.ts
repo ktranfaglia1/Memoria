@@ -9,7 +9,7 @@ describe("describePc", () => {
     expect(describePc(on, ago)).toMatchObject({
       tone: "ok",
       short: "PC on",
-      since: "On since t5",
+      since: "Connected t5",
       canSave: true,
     });
     expect(describePc({ ...on, waiting: 0 }, ago).canSave).toBe(false);

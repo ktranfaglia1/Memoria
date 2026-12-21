@@ -30,30 +30,35 @@ const HOW = [
   {
     icon: "cloud",
     title: "Add from any phone",
-    text: "Photos wait in the cloud until the home PC is on.",
+    text: "Photos go to the cloud first, so you can upload at any time.",
   },
   {
     icon: "home",
     title: "Kept on your own computer",
-    text: "The PC saves and checks every original, then it's backed up.",
+    text: "The home PC saves and checks every original, then backs it up.",
   },
   {
     icon: "eye",
-    title: "Always there to browse",
-    text: "Small copies stay online, so it works with the PC off.",
+    title: "Browse any time",
+    text: "Smaller copies stay online, so browsing works even when the PC is off.",
   },
 ] as const;
 
 // Prints scattered on the table around the card, dropped in one by one.
-// The last three only show on wider screens.
+// The last three only show on wider screens; the last is placed from the middle,
+// so it stays beside the centred text at any width.
 const prints: { scene: Scene; at: string; turn: number }[] = [
-  { scene: "sun", at: "top-[6%] left-[4%]", turn: -12 },
-  { scene: "sea", at: "right-[5%] top-[9%]", turn: 9 },
+  { scene: "sun", at: "top-[2%] left-[4%] sm:top-[6%]", turn: -12 },
+  { scene: "sea", at: "right-[5%] top-[2.5%] sm:top-[9%]", turn: 9 },
   { scene: "heart", at: "bottom-[7%] left-[7%]", turn: 7 },
   { scene: "tree", at: "right-[6%] bottom-[5%]", turn: -8 },
   { scene: "tree", at: "top-[42%] left-[10%] max-lg:hidden", turn: 14 },
   { scene: "sun", at: "right-[11%] top-[45%] max-lg:hidden", turn: -15 },
-  { scene: "sea", at: "top-[3%] left-[38%] max-lg:hidden", turn: 4 },
+  {
+    scene: "sea",
+    at: "top-[3%] right-[calc(50%+16rem)] max-lg:hidden",
+    turn: 4,
+  },
 ];
 ---
 
@@ -62,9 +67,14 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
     class="pointer-events-none fixed inset-0 overflow-hidden"
     aria-hidden="true"
   >
+    {/* The demo's longer text leaves no room for them on a short phone. */}
     {prints.map(({ scene, at, turn }, i) => (
       <div
-        class:list={["absolute", at]}
+        class:list={[
+          "absolute",
+          at,
+          isDemo && "[@media(max-height:52rem)]:max-sm:hidden",
+        ]}
         style={`--turn:${turn}deg;transform:rotate(${turn}deg);animation:settle 0.7s cubic-bezier(0.2,0.8,0.3,1.15) ${0.15 + i * 0.12}s both`}
       >
         <PrintArt
@@ -79,9 +89,9 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
       <Mark class="size-14 shrink-0" />
       Memoria
     </h1>
-    <p class="text-fg-muted mt-3 text-lg">
+    <p class="text-fg-muted mt-3 text-lg text-balance">
       {isDemo
-        ? "A private photo library that a family keeps at home. Look around with sample photos."
+        ? "One private place for a whole family's photos and videos. Try it with sample photos."
         : "Our family's photos, kept together."}
     </p>
 
@@ -114,7 +124,7 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
               </span>
               <span class="min-w-0 text-sm">
                 <strong class="block font-semibold">{title}</strong>
-                <span class="text-fg-muted">{text}</span>
+                <span class="text-fg-muted block text-balance">{text}</span>
               </span>
             </li>
           ))}
@@ -127,8 +137,9 @@ const prints: { scene: Scene; at: string; turn: number }[] = [
         >
           Enter the demo
         </button>
-        <p class="text-fg-muted mt-4 text-center text-sm">
-          No account needed. What you change is yours alone, and resets every
+        <p class="text-fg-muted mt-4 text-center text-sm text-balance">
+          {" "}
+          No account needed. Only you see your changes, and they reset every
           night.
         </p>
       </>

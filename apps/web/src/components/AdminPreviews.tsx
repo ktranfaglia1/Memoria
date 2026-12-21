@@ -83,15 +83,15 @@ export default function AdminPreviews({ missing }: { missing: number }) {
     return (
       <span className="text-sm" aria-live="polite">
         Making previews… {state.done} of {state.total}
-        {state.fetching ? " (getting the original from the home computer)" : ""}
-        . Keep this page open.
+        {state.fetching ? " (getting the original from the home PC)" : ""}. Keep
+        this page open.
       </span>
     );
   }
   if (state.phase === "finished") {
     return (
       <span className="text-sm" aria-live="polite">
-        Made {state.made}
+        Made {state.made} preview{state.made === 1 ? "" : "s"}{" "}
         {state.failed > 0 && `, ${state.failed} failed (see Upload problems)`}.
       </span>
     );
@@ -99,8 +99,8 @@ export default function AdminPreviews({ missing }: { missing: number }) {
   if (state.phase === "asleep") {
     return (
       <span className="text-sm" aria-live="polite">
-        Some originals are only on the home computer, and it isn&apos;t
-        connected. Start the agent in live mode, then{" "}
+        Some originals are only on the home PC, which isn&apos;t connected. Wake
+        it or start its agent, then{" "}
         <button
           type="button"
           onClick={() => void run()}
